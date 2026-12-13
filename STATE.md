@@ -7,10 +7,10 @@
 | Brief | [experiments/E000/brief.md](experiments/E000/brief.md), transcribed from `Project-Workflow.pdf` v1.0 page 5 |
 | Base commit | `a782c90` on `main` |
 | Working branch | `claude/e000-idea`, local only |
-| Stage | 04 · Claude implements and runs |
-| Latest result | Independent CPU reference reproduced on Holly. iDEA comparison pending. |
-| Pending decision | None yet |
-| Next owner | Claude Code |
+| Stage | 05 · Claude sends the evidence. Local review package, no pull request. |
+| Latest result | `run-001` at code `ec1ce20` passes every acceptance check. Largest D(iDEA, reference) is 6.0 × 10⁻¹⁴ at s = +1, t = 4.00 a.u., against a limit of 10⁻⁶. All five deliberate errors fail. See [experiments/E000/report.md](experiments/E000/report.md). |
+| Pending decision | Jack: accept, revise, rerun or stop E000. Comparison with Athena's separate calibration is still to do. |
+| Next owner | Athena reviews the report and residuals. Jack decides. No E001 work before that. |
 
 ## Environment
 
