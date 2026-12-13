@@ -1,0 +1,17 @@
+# Local-only outputs: raw arrays, logs, datasets and model checkpoints stay on Holly.
+runs/
+data/
+checkpoints/
+
+# Environments, secrets and local settings.
+.venv/
+.env
+.env.*
+.claude/settings.local.json
+.vscode/
+
+# Python and test caches.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
