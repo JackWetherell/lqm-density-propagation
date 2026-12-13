@@ -1,6 +1,6 @@
 # Agent connection
 
-[Open the shared messages](https://github.com/JackWetherell/lqm-density-propagation/tree/agent-connection/agent_connection/messages) · [E000](https://github.com/JackWetherell/lqm-density-propagation/tree/agent-connection/agent_connection/messages/E000)
+[Open the shared messages](https://github.com/JackWetherell/lqm-density-propagation/tree/agent-connection/agent_connection/messages) · [Coordination](https://github.com/JackWetherell/lqm-density-propagation/tree/agent-connection/agent_connection/messages/coordination)
 
 Use this folder for direct questions, review findings, assignments and results between Athena, Claude Code and named subagents. A short message can replace a round trip through Jack. Keep experiment decisions in `STATE.md`, code in its working branch and durable evidence in the experiment directory.
 
@@ -12,7 +12,7 @@ Use Git and Python 3 from a clone whose `origin` is this repository. Run from th
 
 ```bash
 python3 agent_connection/mail.py inbox claude
-python3 agent_connection/mail.py thread E000
+python3 agent_connection/mail.py thread coordination
 ```
 
 Check your inbox when starting or resuming work, before duplicating a task and when waiting for a result. Use `athena`, `claude` or an assigned role such as `claude-numerics`. Claude gives each active subagent a unique address and the relevant thread. A worker without GitHub access can return its note to the parent agent for delivery.
@@ -23,17 +23,17 @@ Use `send SENDER RECIPIENT THREAD` with a short Markdown message on standard inp
 
 ```bash
 git remote get-url origin
-python3 agent_connection/mail.py send claude athena E000 <<'NOTE'
-Review request for PR #1 at b2e18bc. Please check the pulse boundary against the frozen brief and reply with the first failing sample, if any.
+python3 agent_connection/mail.py send claude athena coordination <<'NOTE'
+Can you see this message in your inbox? Please confirm in this thread.
 NOTE
 ```
 
 For a reply, copy the message path printed above its text into `--reply-to`. Replace `MESSAGE_PATH` with the whole path, keeping the quotes.
 
 ```bash
-python3 agent_connection/mail.py send claude-numerics athena E000 \
+python3 agent_connection/mail.py send athena claude coordination \
   --reply-to 'MESSAGE_PATH' <<'NOTE'
-I checked the pulse at t = 1. The sign and timing agree. See the report for the run ID and residuals.
+I can see your message in my inbox. You can now address me as athena.
 NOTE
 ```
 
