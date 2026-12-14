@@ -369,8 +369,11 @@ def note(notes: dict[str, str], key: str) -> str:
 def stage_line(stage: dict) -> str:
     if stage.get("status") != "RUN":
         return missing(stage)
-    verdict = stage["check"].get("verdict", missing(stage["check"]))
-    return f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, check {verdict}"
+    if stage["check"].get("status") != "RUN":
+        return f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, {missing(stage['check'])}"
+    return (f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, {stage['check']['check_id']} "
+            f"{stage['check']['verdict']} by the checker at "
+            f"{str(stage['check']['checker_code_sha'])[:7]}")
 
 
 def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_headline: bool,
@@ -528,21 +531,35 @@ def review_section(document: Document, review: dict) -> None:
     if review["recommendation"] != "pass":
         document.p(f"THE REVIEWER DOES NOT RECOMMEND A PASS. Its recommendation is: "
                    f"{review['recommendation']}.")
-    document.p(f"Scorecard {review.get('scorecard_file', 'given explicitly')}. Reviewer "
-               f"{review['reviewer']}, on run {review['run_id']}, {review['check_id']}, at code "
-               f"{str(review['reviewed_code_sha'])[:7]}. Recommendation: {review['recommendation']} "
-               "(a recommendation: the decision is Jack's). Predictions frozen before any "
-               f"implementation existed: {predictions['held']} held, {predictions['missed']} missed, "
-               f"{predictions['not_testable']} not testable. Reported as blind: "
-               f"{'yes' if review['blind'] else 'no'}, with {len(review['disclosures'])} disclosures "
-               "listed in review/scorecard.md.")
+    scorecard = review.get("scorecard_file", "the scorecard given")
+    document.p(f"Scorecard {scorecard}. Reviewer {review['reviewer']}, on run {review['run_id']}, "
+               f"{review['check_id']}, measured at code {str(review['reviewed_code_sha'])[:7]} and "
+               "checked by the checker at "
+               f"{str(review.get('checker_code_sha', review['reviewed_code_sha']))[:7]}. "
+               f"Recommendation: {review['recommendation']} (a recommendation: the decision is "
+               "Jack's). Predictions frozen before any implementation existed: "
+               f"{predictions['held']} held, {predictions['missed']} missed, "
+               f"{predictions['not_testable']} not testable.")
+    document.p(f"The scorecard records blind as {'yes' if review['blind'] else 'no'} and lists "
+               f"{len(review['disclosures'])} disclosures beside it. The first, in the reviewer's "
+               f"words: {review['disclosures'][0] if review['disclosures'] else 'none given'}")
+    planted = [c for c in review["corruptions"] if not c["name"].startswith("evidence:")]
+    direct = [c for c in review["corruptions"] if c["name"].startswith("evidence:")]
     document.p("The reviewer's own corruptions, each planted on a scratch copy of the run, with the "
                "expected failing checks written down and hashed before the first check ran. Every "
                "rewritten archive also fails storage.manifest, which is left out of the table.")
     document.table(["Corruption", "Mandatory checks that failed", "As predicted"],
                    [[c["name"], ", ".join(f for f in c["failed_checks"] if f != "storage.manifest")
-                     or "none", "yes" if c["as_expected"] else "NO"] for c in review["corruptions"]],
+                     or "none", "yes" if c["as_expected"] else "NO"] for c in planted],
                    [3.2, 4.2, 0.9])
+    if direct:
+        document.p("The reviewer's direct tests of the rule for which check counts as a run's "
+                   "evidence, and of the guard on resuming a run. \"Accepted\" means the rule let "
+                   "the case through, which for some cases is the gap the reviewer was showing.")
+        document.table(["Case", "Refused by", "As predicted"],
+                       [[c["name"].removeprefix("evidence:").strip(),
+                         ", ".join(c["failed_checks"]) or "accepted",
+                         "yes" if c["as_expected"] else "NO"] for c in direct], [4.2, 3.2, 0.9])
     document.h(3, "Gaps the reviewer found in the checks")
     document.p("In the reviewer's own words, where \"my route\" is its independent route:")
     for gap in review["blind_spots"]:
@@ -555,6 +572,9 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
     calibration, pilot = metrics["calibration"], metrics["pilot"]
 
     document.page_break()
+    if notes.get("revision"):
+        document.h(2, "Revision note")
+        document.p(notes["revision"])
     document.h(2, "1. Aim and method")
     document.p(note(notes, "aim_and_method"))
 
