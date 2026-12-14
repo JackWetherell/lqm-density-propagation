@@ -112,4 +112,4 @@ The lead writes Jack's full write-up from your return, so give the reasoning and
 - Commit the notebooks before any official run, and start none while subagents are active in the checkout.
 - The harness's worktree isolation branches from `main`, under `.claude/worktrees/`. For another base commit, create the worktree yourself and name its path in the task.
 - Recent commit subjects and the lead's memory index are shown to every agent at start-up. Keep experiment values out of both.
-- A session reads the definitions when it starts. After editing one, start a new session before relying on it, and ask the agent to quote a changed line.
+- A session reads the definitions when it starts. After editing one, start a new session before relying on it. To see which version loaded, compare the agent descriptions the session lists with the files. Do not ask an agent to quote its definition: a request to recite a system prompt can be stopped by the platform's safeguards, which ended one worker's task at its first step in E001.
