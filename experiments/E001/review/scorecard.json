@@ -1,0 +1,237 @@
+{
+  "status": "RUN",
+  "complete": true,
+  "reviewer": "claude-numerics",
+  "reviewed_code_sha": "c5ddd86d8c2020197ddadd37cd046e6860e16153",
+  "run_id": "cal-001",
+  "check_id": "check-001",
+  "blind": true,
+  "disclosures": [
+    "Before the first freeze I listed the file names of experiments/E000 in my worktree, including a report, a residual table and a plot. I opened none of them.",
+    "A line-length scan over experiments/E001/*.py printed a line number and a length for schema.py and test_schema.py. No content was shown.",
+    "The session context showed five recent commit subjects of the pilot branch and the lead's memory index. They hold no values.",
+    "The task told me which kernels the candidate uses (eigsh and expm_multiply). It gave no expected value.",
+    "My notebook from an earlier experiment holds formulas (the lattice f-sum rule, the edge rule) but no numbers. I re-derived them here.",
+    "I run on the same underlying model as the implementers. The independence is in what I was told and in the route I took."
+  ],
+  "predictions": {
+    "held": 89,
+    "missed": 5,
+    "not_testable": 8
+  },
+  "corruptions": [
+    {
+      "name": "control_unmodified",
+      "expected": [],
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "j_link_sign_reversed",
+      "expected": [
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "norm_loss_0.7e-8_all_fields",
+      "expected": [
+        "output.number",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "output.number",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "norm_loss_1.2e-8_all_fields",
+      "expected": [
+        "output.norm",
+        "output.number",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "output.norm",
+        "output.number",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "norm_loss_0.4e-8_all_fields",
+      "expected": [
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "hidden_norm_loss_norm2_only_1.2e-8",
+      "expected": [
+        "output.norm",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "output.norm",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "density_one_frame_late_n_only",
+      "expected": [
+        "independent.reference",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "independent.reference",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "first_moment_one_frame_late_X_only",
+      "expected": [
+        "storage.manifest",
+        "timing.switch_departure",
+        "timing.switch_off",
+        "timing.switch_on"
+      ],
+      "failed_checks": [
+        "storage.manifest",
+        "timing.switch_departure",
+        "timing.switch_off",
+        "timing.switch_on"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "density_change_D_1.2e-6",
+      "expected": [
+        "independent.reference",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "independent.reference",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "density_change_D_0.8e-6",
+      "expected": [
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "v0_offset_1e-9",
+      "expected": [
+        "independent.reference.inputs",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "independent.reference.inputs",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "stored_drive_one_row_late",
+      "expected": [
+        "independent.reference.inputs",
+        "storage.manifest",
+        "timing.first_active",
+        "timing.last_active"
+      ],
+      "failed_checks": [
+        "independent.reference.inputs",
+        "storage.manifest",
+        "timing.first_active",
+        "timing.last_active"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "stray_array_file",
+      "expected": [
+        "storage.problems",
+        "storage.state_files"
+      ],
+      "failed_checks": [
+        "storage.problems",
+        "storage.state_files"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "removed_archive",
+      "expected": [
+        "coverage.missing",
+        "independent.reference",
+        "output.number",
+        "reflection",
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "coverage.missing",
+        "independent.reference",
+        "output.number",
+        "reflection",
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "diagnostics_tampered",
+      "expected": [
+        "storage.manifest"
+      ],
+      "failed_checks": [
+        "storage.manifest"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "frozen_all_fields",
+      "expected": [
+        "independent.reference",
+        "storage.manifest",
+        "timing.switch_departure",
+        "timing.switch_off",
+        "timing.switch_on"
+      ],
+      "failed_checks": [
+        "independent.reference",
+        "storage.manifest",
+        "timing.switch_departure",
+        "timing.switch_off",
+        "timing.switch_on"
+      ],
+      "as_expected": true
+    }
+  ],
+  "blind_spots": [
+    "A reversed flux (reversed time direction or a conjugated state) passes every mandatory check. Only the unlimited row diagnostic.j_link shows it.",
+    "E_kin, E_int, P_same, X2 and N_left are compared with my route without a limit, so a wrong value cannot fail the check. The work-energy relation sees only E_kin + E_int.",
+    "The stored first moment X is not compared with my route and not recomputed from n by any block. A scaled X passes. A consistency value is recorded for tilt cases only.",
+    "In stage a the stored x, t, v0 and u are held only to my own builder (and the pulse intervals to literals). check.py's restatement of the brief's arrays is used in stage b only.",
+    "A mismatch between the recomputed independent outputs and my frozen hashes would be recorded but would not fail the check. The hash list of my frozen diagnostics is not compared.",
+    "Anything below 1e-6 in D passes by design. A planted change of 0.8e-6 passed.",
+    "Conventions the candidate and my route both take from the brief (well shape, interaction form, units) cannot be tested by comparing them.",
+    "All checks are same-grid. Spatial resolution and box size are left to the pilot. The driven density at the end samples reaches 3e-7 bohr^-1 on the nominal 2e grid.",
+    "The candidate and both of my routes share NumPy, the OpenBLAS build and IEEE arithmetic. For two electrons the adapter's own admission eigensolve also shares ARPACK with iDEA."
+  ],
+  "recommendation": "pass",
+  "summary": "Every one of the sixteen stored trajectories agrees with the reviewer's frozen independent densities to 2.5e-13 in D or better, against a limit of 1e-6, and the stored diagnostics agree with the reviewer's own to 2.1e-12 or better, each in its own unit. Of 102 frozen predictions 89 held, 5 missed and 8 could not be tested; no miss concerns the implementation. All 16 of the reviewer's corruptions were caught or passed exactly as predicted beforehand, including a reversed flux, which no mandatory check can see. The reviewer recommends a pass and suggests a limit on the flux comparison and a check of the stored first moment before the pilot."
+}

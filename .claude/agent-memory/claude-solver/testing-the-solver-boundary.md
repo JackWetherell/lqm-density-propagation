@@ -1,0 +1,29 @@
+---
+name: testing-the-solver-boundary
+description: Tests that pinned an iDEA adapter, a reduction and a strict writer, and the pitfalls met on the way (2026-12-13)
+metadata:
+  type: reference
+---
+
+# Testing the solver boundary
+
+Written 2026-12-13 after building an adapter, a reduction module and a strict archive writer. Methods only.
+
+## Tests that carried weight
+
+- **Row mapping, exactly.** Give every interval a different drive row. Check `psi[k+1] = expm(-i dt (H + U_k)) psi[k]` for each k with a dense `scipy.linalg.expm` and a Hamiltonian written out in the test. One test pins every row, the sign of the exponent and the time step. Add the single-interval kick too: frames up to k are bit for bit those of the free run, and frame k + 1 is not.
+- **Capture what iDEA is given.** Monkeypatch `iDEA.methods.interacting.propagate` with a wrapper that records `v_ptrb` and `t` and calls the real function. Then assert on the recorded arrays.
+- **Where the walls are.** Standing waves `sin(j pi (x + L) / (2 L))` sampled on the grid are exact eigenvectors of the truncated three-point matrix, with energy `(1 - cos(j pi dx / (2 L))) / dx**2`, only when L is one spacing beyond the last point. A constant state has kinetic energy `1 / dx` per coordinate from the two wall links, and zero for an operator without walls.
+- **Lattice continuity.** `d n[i] / dt = -(j[i] - j[i-1]) / dx` with `j[i] = Im(conj(psi[i]) psi[i+1]) / dx` holds exactly for the three-point Hamiltonian with any diagonal potential. Test it by evolving a small system exactly (dense `eigh`), sampling finely and integrating the link flux with Simpson's rule. Use a coarse spacing so the spectrum is narrow and Simpson converges.
+- **Physics checks that need no reference.** While a tilt of slope F is on, `X(t) - X(0) = -F (N - dx**2 E_kin(0)) t**2 / 2` to leading order (the lattice double commutator: the bond sum equals the norm minus `dx**2` times the kinetic energy). Over a constant-tilt segment the field-free energy changes by `-F (X(b) - X(a))` to rounding. The second difference of the first moment steps at the first and last driven frames.
+- **No file is opened for writing.** `sys.addaudithook` with a module-level switch records every `open` event whose mode or flags write. Warm the imports first, switch it on around the solver calls, and include one deliberate write afterwards to show the hook sees writes. A hook cannot be removed, so make it inert when the switch is off.
+- **A rejected payload creates no file.** Assert the directory is empty after every rejection, and patch `Path.open` to fail the test if the writer reaches it before the check.
+- **End to end on a tiny grid.** Register a small variant and family in the recipe tables with `monkeypatch.setitem`, then run system, ground state, trajectory, payload and writer for both sectors in well under a second.
+- **Mutation check in scratch.** Copy the modules and tests to scratch, change one line at a time (a sign, a row offset, a disabled check) and confirm a test fails. It takes under a minute for thirty mutants and shows which tests are decorative.
+
+## Pitfalls
+
+- Mixed dx definitions. `x[1] - x[0]` and `(x[-1] - x[0]) / (n - 1)` differ in the last digits. Check uniformity with the mean spacing, and weight sums with the same number the solver normalised with, or the squared norm carries a systematic offset at rounding level.
+- A "doctored" state for an admission test should break one thing. Scaling breaks only the norm. An exact excited eigenstate with its own energy breaks only the node and the ordering. A small admixture of the opposite exchange parity breaks exchange symmetry and, through it, the residual.
+- An admission function that must not raise needs a path for a wrong shape, a non-finite entry, a zero state and a failed independent eigensolve. Use `None`, not NaN, for what could not be computed, so the record stays strict JSON.
+- Tests that run an eigensolver with an unseeded start vector vary at rounding level between runs. Leave three orders of magnitude between the observed value and the tolerance, and repeat the test file a dozen times before trusting it.

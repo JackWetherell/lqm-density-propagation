@@ -1,23 +1,23 @@
 ---
 name: blindness-and-evidence-pitfalls
-description: Reading order that keeps a review blind, how to freeze predictions, what a residual table can and cannot prove
+description: Reading order that keeps a review blind, how to freeze predictions and outputs (file hash or commit in an own worktree), how to plant corruptions on a real checker so one check alone fires, how to score my own predictions, what a residual table can and cannot prove
 metadata:
   type: reference
 ---
 
 # Staying blind, and reading evidence
 
-Entry of 2026-12-13.
+Entries of 2026-12-13 and 2026-12-14.
 
 ## Reading order that worked
 
 1. Definition, handbook, then the brief named in the task.
-2. Hand predictions written to scratch.
-3. Freeze: `sha256sum predictions.md > predictions.sha256` and `date -u`. Never edit the file again. Score it in a separate file.
+2. Hand predictions, with no computation at all.
+3. Freeze. In scratch: `sha256sum predictions.md > predictions.sha256` and `date -u`. In an own worktree: commit that one file, and record the commit hash, the committer time in UTC and the file's SHA-256. Never edit the file again. Score it in a separate file.
 4. Independent calculation, with its outputs hashed the same way.
 5. Only then the mailbox, the state file and the results.
 
-Hand predictions and computed values are scored separately. The hash is what lets the lead see that the first set was not adjusted.
+Hand predictions and computed values are scored separately. The hash is what lets the lead see that the first set was not adjusted. Reread the numbers in the predictions once against their own formulas before the freeze: a range that disagrees with its formula in the last digit is cheap to fix before and impossible after.
 
 ## Places that carry results
 
@@ -27,9 +27,19 @@ The project `CLAUDE.md` and the handbook's "Every task" list tell every agent to
 
 A brief can itself point at a result-bearing file for a command. Ask the lead for the command instead.
 
+## An own worktree at a pre-implementation commit
+
+- It removes the implementation, but not everything: the state file, earlier experiments' directories and other test files are still there. Blindness still needs care.
+- Keep shell globs to my own files. A line-length or lint pass over `*.py` in the experiment directory also opens files I was told to leave alone, and `ls` of a neighbouring experiment shows the names of its report and plots. Neither showed me content, but both had to be disclosed in the return. List my files by name.
+- Outputs are produced before the commit that freezes the code. Tie them together by writing `git hash-object` of each source file into the run record. The blobs in the freeze commit then match and anyone can check.
+- Corrected 2026-12-14: an uncompressed `numpy.savez` archive is byte-deterministic. NumPy gives every member a fixed zip date, so the same arrays under the same keys give the same file hash on the same machine (verified: a checker's recomputed archives reproduced my frozen hashes). I had written the opposite here from memory without checking. A regenerated archive can be compared by hash on one machine, and by array equality across machines or BLAS builds.
+- The run directory is written once. Do a dry run that computes everything in RAM and prints the candidate-free checks, read it, then run the same script with a write flag and diff the two logs.
+
 ## Second-hand summaries
 
 A sentence about an earlier experiment in a definition or task can be wrong in detail. I once read a described fault as real when it was a planted control, and wrote the wrong belief into my predictions. Treat such sentences as hearsay, record them as a blindness caveat, and do not predict from them.
+
+A task may tell me which kernels the candidate uses. That is needed to choose a different route and carries no expected value, but say in the return that the kernel list is as described and not as read.
 
 ## What a residual table can prove
 
@@ -37,3 +47,28 @@ A sentence about an earlier experiment in a definition or task can be wrong in d
 - Agreement of scalars (moments, distances from the initial state) does not bound the distance between arrays. Ask for the arrays.
 - Check which density the table was built from, and whether anything on the path renormalises.
 - Read the label of each planted error against what was actually changed. "Early", "late", "short" and "long" are easy to confuse, and they give different sizes.
+
+## Planting corruptions on a real checker (entry of 2026-12-14)
+
+- Write the expected failing checks for every corruption to a file and hash it before the first check runs. Then the corruption table is itself a set of scored predictions.
+- Copy the run without its `checks/` directory, one copy per corruption, and keep the run ID as the directory name. Change reduced fields with NumPy and rewrite the archive with the same keys and dtypes. A rewritten archive fails any manifest check: say so once and read the other checks.
+- Always include an unmodified control. It must reproduce the official check value for value.
+- To make one check alone fire, pick a case that takes part in no pair check (reflection, uniform shift, stationarity) and has no second reference route. Otherwise two or three checks fire together and none is shown to do the work.
+- Change one field alone to learn which array a check reads: the density only, or the stored first moment only.
+- Sizing tricks. For N electrons a uniform norm loss gives a number error N times the norm error, so a loss between limit/N and the limit trips the number check alone. A density kept at N with a scaled squared norm trips the norm check alone. Moving δ between two grid points of one frame gives D = dx·δ/N exactly and leaves the particle number alone, so a pair just above and just below the limit is easy.
+- A stand-in for a forbidden file is random numbers. Never a state.
+- Read the checker for rows without a limit. A row that only records cannot fail, so a corruption visible only there passes the verdict. That is a finding, not a pass.
+- Check which reference the checker uses (recomputed or frozen), whether a hash mismatch can fail the verdict, and whether stage-specific input checks are applied in the stage under review.
+- The head can move while I review. Read the checker's code SHA from each outcome and diff it against the measurement commit for the files that matter.
+- Think through my own detectors when predicting a planted fault. A signed edge finder under a sign-reversed response reports both edges far away: the two edges exchange roles. I predicted "edges unchanged" and missed.
+- Build the scorecard's counts and tables by script from the measured JSON. Hand-copied numbers drift.
+
+## Scoring my own predictions
+
+- State the rule for round-off floor ranges before counting. I count a floor range as held when the measured value is at or below its upper end, and list separately where it fell below the lower end (my estimate was pessimistic).
+- A prediction that needs a counterfactual the candidate never ran (no interaction, reversed time) is "not testable" against the candidate, even when my own route demonstrates it. Say where it was demonstrated.
+- A loose phrase scores as written. "To the same accuracy" at twice the elapsed time was a miss, because the correction grows as the square of the time.
+
+## What an acceptance table tends to leave unread
+
+Stored diagnostics that no check reads (currents, energy components, pair probabilities) can be wrong while every density check passes. Guards from stored data: recompute moments from the density, lattice continuity for the current, work-energy for the energy sum, norm² against the integrated density. A two-body quantity has no guard from stored one-body data, so compute it in the independent route and freeze it with the densities.

@@ -48,6 +48,19 @@ metadata:
 - Whether densities are renormalised before D. E000 did not renormalise.
 - How a trajectory is reduced over time, how trajectories are aggregated across systems and seeds, the rollout horizon, and the margin within which a simpler model is retained.
 
+Added 2026-12-13, questions a scoring section left open when the metrics were first written:
+
+- For each diagnostic, the reduction over frames (largest, last, mean or sum) and whether it is signed.
+- The reference for number drift: the nominal electron count, the true trajectory's count, or the forecast's own first frame.
+- Whether "integrated" negative mass is integrated over space only or over time as well.
+- Where a horizon starts for a warm start, and which frames then enter the error and the response.
+- Whether the time mean is a plain average over frames or a quadrature.
+- Who withholds the ratio for an undriven run: the score function by the floor alone, or the caller by drive label.
+- What happens when a floor below the stated minimum reaches the scoring function.
+- Whether a forecast with values that are not finite is refused or recorded, and how it is written to strict JSON.
+- Whether phase, peak-time and second-moment errors belong in the per-horizon score or in a separate analysis, and their formulas.
+- Whether the rollout carries the static potential to a predictor, or the predictor holds it.
+
 ## Logistics
 
 - Where shared model code lives if more than one experiment uses it.
