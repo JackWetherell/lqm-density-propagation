@@ -1,6 +1,6 @@
 ---
 name: pitfalls
-description: Traps in baselines, scoring, precision, drive indexing and position inputs found before any model code existed
+description: Traps in baselines, scoring, row alignment, precision, drive indexing and position inputs, from reading the design and from the first NumPy baseline and rollout code
 metadata:
   type: reference
 ---
@@ -14,6 +14,17 @@ Found on 2026-12-13 while reading the proposal, the E000 code and the agent defi
 - **Copy and linear extrapolation cannot move in a free rollout from rest.** The first window is all n₀, so copy returns n₀ and linear extrapolation returns 2n₀ − n₀ = n₀, at every later step as well. Neither sees the drive. In that mode both equal the undriven trajectory and are one baseline, not two. They only differ from each other, and from a frozen trajectory, when scored one step ahead on exact frames or after a warm start. (Algebra.)
 - **Subtracting the undriven density changes nothing by itself.** (n̂ − n_und) − (n − n_und) = n̂ − n, so any difference metric is unchanged. The subtraction only matters once the error is divided by the size of the true response, and that ratio is undefined where the response is zero, such as an undriven control or the frames before a drive starts. (Algebra.)
 - **Linear extrapolation needs two frames.** With a one-frame window it uses more history than the model it is compared with.
+
+Added 2026-12-13 after writing the NumPy baselines, rollout and metrics. Each was run unless marked.
+
+- The first entry above holds bit for bit, not only in algebra: `2*x - x == x` for every finite float, so a cold rollout of linear extrapolation stays exactly at n₀ and its relative error is exactly one.
+- **Row alignment of a prediction array.** Keep the forecast of frame t in row t, with row 0 the given initial density. If the array slips so that row t holds the one-step forecast of frame t + 1, the copy baseline scores a perfect zero. Requiring row 0 to equal n₀ does not catch this, because copy's forecast of frame 1 is n₀. A scoring function cannot detect the slip. Only the producer's tests can, by hand values on a marker trajectory.
+- **A predictor's wrong shape broadcasts silently.** A scalar or a one-point answer assigned into a row fills it. Check the shape before storing.
+- **Frame 0 enters no mean and no extremum.** It is given, not forecast. Including it dilutes the mean error by a guaranteed zero.
+- **Horizons measured from the start dilute a warm start.** The seed frames are exact by construction, so a mean over frames 1 ... h counts them as zero error. Scoring a seeded restart needs its own statement of which frames enter the error and the response, and from where the horizon runs. (Reasoning, not run. No such score existed yet.)
+- **An undriven run can come out "resolved".** That happens if the drift that went into the floor was measured on other runs than the one being scored. Either every undriven drift goes into the floor, or the ratio is withheld by drive label. (Reasoning.)
+- **A resolved rule that takes the floor as an argument does not enforce the floor's lower bound.** A floor of zero quotes a ratio for any nonzero response. Decide whether the function refuses such a floor or trusts its caller, and say which.
+- **Number drift needs a reference.** Against the nominal electron count, the copy baseline inherits the solver's own number error. Against the true trajectory's count it does not. Say which one a score uses.
 
 ## Precision
 
@@ -41,6 +52,7 @@ Found on 2026-12-13 while reading the proposal, the E000 code and the agent defi
 
 ## Working in this repository
 
-- Two pieces of code build windows: the dataset builder for training and the rollout for inference. An off-by-one between them would not show in either one's own tests. Compare them directly on exact frames.
+- Two pieces of code build windows: the dataset builder for training and the rollout for inference. An off-by-one between them would not show in either one's own tests. Compare them directly on exact frames. (2026-12-13: with one shared builder the comparison is still worth running, because the rollout chooses which rows and which interval index to hand it. A "teacher" predictor that returns the true next frame makes the comparison possible. See [[testing-forecast-code]].)
+- A rollout seeded with a slice of a trajectory pads its past with the slice's first frame, not with the true initial density. The window comparison catches it for any history longer than one frame. (Run.)
 - `mail.py inbox` and `thread` fetch the mailbox branch and leave the working tree untouched. `git status` was unchanged after both.
 - In a session without Grep and Glob tools, `grep -rn` and `find` through Bash do the same job.
