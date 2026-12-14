@@ -43,13 +43,19 @@ def _title(ax: plt.Axes, text: str) -> None:
     ax.set_title(text, loc="left", color=INK, fontsize=9.5, fontweight="bold")
 
 
-def _mark_times(ax: plt.Axes, marks: list[tuple[float, str]], *, label: bool) -> None:
-    """Draw a thin vertical rule at each switch time, with its name when `label` is set."""
+def _mark_times(ax: plt.Axes, marks: list[tuple[float, str]], *, label: bool,
+                left: bool = False) -> None:
+    """Draw a thin vertical rule at each switch time, with its name when `label` is set.
+
+    The name sits to the right of its rule, or to the left when `left` is set and the curves
+    start at the rule.
+    """
     for time_au, name in marks:
         ax.axvline(time_au, color=INK_SECONDARY, linewidth=0.8)
         if label:
-            ax.annotate(name, (time_au, 1.0), xycoords=("data", "axes fraction"), xytext=(3, -3),
-                        textcoords="offset points", ha="left", va="top", fontsize=7,
+            ax.annotate(name, (time_au, 1.0), xycoords=("data", "axes fraction"),
+                        xytext=(-3 if left else 3, -3), textcoords="offset points",
+                        ha="right" if left else "left", va="top", fontsize=7,
                         color=INK_SECONDARY, rotation=90)
 
 
@@ -72,7 +78,7 @@ def _signed_limit(*arrays: np.ndarray) -> float:
 
 def headline(path: Path, *, title: str, x_bohr: np.ndarray, t_au: np.ndarray,
              dn_driven: np.ndarray, moment_driven: np.ndarray, moment_zero: np.ndarray,
-             switches: list[tuple[float, str]]) -> None:
+             switches: list[tuple[float, str]], shown_bohr: float | None = None) -> None:
     """The page-1 figure: one driven case, its undriven counterpart and the switch times.
 
     Top: density change n(x, t) - n(x, 0) of the driven run. Bottom: first moment of the driven
@@ -84,6 +90,8 @@ def headline(path: Path, *, title: str, x_bohr: np.ndarray, t_au: np.ndarray,
     mesh = top.pcolormesh(t_au, x_bohr, dn_driven.T, cmap=SIGNED, shading="nearest",
                           norm=TwoSlopeNorm(0.0, -limit, limit), rasterized=True)
     _style(top, grid=False)
+    if shown_bohr is not None:
+        top.set_ylim(-shown_bohr, shown_bohr)
     top.set_ylabel("Position (bohr)", color=INK_SECONDARY, fontsize=8)
     _title(top, title)
     bar = fig.colorbar(mesh, ax=top, pad=0.01, aspect=14)
@@ -144,11 +152,15 @@ def calibration(path: Path, *, t_au: np.ndarray, moments: dict[str, dict[str, np
                         fontsize=7.5, color=INK_SECONDARY)
         _title(bottom, f"{SECTOR_LABEL[sector]}: D to the independent route")
         bottom.set_xlabel("Time (a.u.)", color=INK_SECONDARY, fontsize=8)
-    axes[0, 0].legend(loc="best", frameon=False, labelcolor=INK_SECONDARY, fontsize=8)
+    # The moment panels are full of curves. The band between the residuals and the limit in
+    # the lower panels is empty, so the legend goes there.
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    axes[1, 0].legend(handles, labels, loc="center left", frameon=False,
+                      labelcolor=INK_SECONDARY, fontsize=8)
     _save(fig, path)
 
 
-def matched_responses(path: Path, *, examples: list[dict]) -> None:
+def matched_responses(path: Path, *, examples: list[dict], shown_bohr: float | None = None) -> None:
     """Density change per electron for matched one- and two-electron runs, one row per example.
 
     Each example has `label`, `x_bohr`, `t_au`, and `dn` as a dict sector -> array (K+1, G) of
@@ -167,6 +179,8 @@ def matched_responses(path: Path, *, examples: list[dict]) -> None:
                                  cmap=SIGNED, shading="nearest", rasterized=True,
                                  norm=TwoSlopeNorm(0.0, -limit, limit))
             _title(ax, f"{example['label']} · {SECTOR_LABEL[sector].lower()}")
+            if shown_bohr is not None:
+                ax.set_ylim(-shown_bohr, shown_bohr)
             if column == 0:
                 ax.set_ylabel("Position (bohr)", color=INK_SECONDARY, fontsize=8)
             if row == rows - 1:
@@ -196,7 +210,7 @@ def branch_and_breathing(path: Path, *, t_au: np.ndarray, branch_title: str,
                   label=SECTOR_LABEL[sector])
     left.set_yscale("log")
     left.minorticks_off()
-    _mark_times(left, [(branch_time_au, "drives differ from here")], label=True)
+    _mark_times(left, [(branch_time_au, "drives differ from here")], label=True, left=True)
     _title(left, branch_title)
     left.set_xlabel("Time (a.u.)", color=INK_SECONDARY, fontsize=8)
     left.set_ylabel("Distance D", color=INK_SECONDARY, fontsize=8)
@@ -296,10 +310,23 @@ def signal(path: Path, *, families: list[str], response: dict[str, np.ndarray],
                        edgecolor=INK_SECONDARY, linewidth=1.0, zorder=3)
         ax.set_xscale("log")
         ax.minorticks_off()
-        ax.axvline(threshold[sector], color=INK_SECONDARY, linewidth=1.0, dashes=(6, 4))
-        ax.annotate("Resolved above", (threshold[sector], 1.0), xycoords=("data", "axes fraction"),
-                    xytext=(4, -3), textcoords="offset points", ha="left", va="top", fontsize=7.5,
-                    color=INK_SECONDARY)
+        finite = values[np.isfinite(values) & (values > 0)]
+        low, high = finite.min() / 3, finite.max() * 3
+        if threshold[sector] >= low:
+            low = threshold[sector] / 3
+            ax.axvline(threshold[sector], color=INK_SECONDARY, linewidth=1.0, dashes=(6, 4))
+            ax.annotate("Resolved above", (threshold[sector], 1.0),
+                        xycoords=("data", "axes fraction"), xytext=(4, -3),
+                        textcoords="offset points", ha="left", va="top", fontsize=7.5,
+                        color=INK_SECONDARY)
+        else:
+            # The threshold is many decades below every point. Drawing it would squeeze the
+            # data into a corner, so it is named instead.
+            ax.annotate(f"Resolved above {_power(threshold[sector])}, far off this scale",
+                        (0.0, 1.0), xycoords="axes fraction", xytext=(4, -3),
+                        textcoords="offset points", ha="left", va="top", fontsize=7.5,
+                        color=INK_SECONDARY)
+        ax.set_xlim(low, high)
         ax.set_yticks(positions, families)
         _title(ax, SECTOR_LABEL[sector])
         ax.set_xlabel(f"Response size S over {horizon_au:g} a.u.", color=INK_SECONDARY, fontsize=8)

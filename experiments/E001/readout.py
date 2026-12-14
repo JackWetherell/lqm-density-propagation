@@ -113,6 +113,7 @@ def stage_summary(run_dir: Path | None, name: str) -> dict:
         "planned_trajectories": record.get("planned_trajectories"),
         "stored_trajectories": len(run.archives),
         "quarantined": record.get("quarantined", {}), "not_admitted": record.get("not_admitted", {}),
+        "admissions": record.get("admissions", {}),
         "manifest_sha256": record.get("manifest_sha256"),
         "resources": {
             "wall_s": sum(s.get("wall_s", 0.0) for s in sessions),
@@ -330,6 +331,78 @@ def sentinel_summary(pilot: dict) -> dict:
             "meets_criterion": complete and all(r <= check.READINESS_RATIO for r in ratios)}
 
 
+def add_end_densities(sentinels: dict, pilot_dir: Path) -> None:
+    """Record, for each sentinel under B+, the largest density at the outermost grid points.
+
+    The reviewer saw driven tails reach the walls in the calibration, so the box study reports
+    this beside the edge populations: over all frames, the larger of the first and last grid
+    point, in bohr^-1, on the nominal grid and on the wider one.
+    """
+    if sentinels.get("status") != "MEASURED":
+        return
+    run = check.load_run(pilot_dir)
+    for row in sentinels["rows"]:
+        family, sector = row["system"].split(".")
+        for variant in ("nom", "wide"):
+            stored = run.trajectory(check.tid(family, sector, variant, "B+"))
+            row[f"end_density_{variant}"] = None if stored is None else float(
+                max(stored["n"][:, 0].max(), stored["n"][:, -1].max()))
+            if stored is not None and variant == "nom":
+                row["end_density_initial"] = float(max(stored["n"][0, 0], stored["n"][0, -1]))
+
+
+DEPARTURE_LEVELS = (1e-6, 1e-4)
+
+
+def add_box_departure_times(sentinels: dict, pilot_rows: list[dict]) -> None:
+    """Record when each sentinel's nominal run first differs from its wider-box run.
+
+    For drive B+, the first time at which D between the two exceeds each of DEPARTURE_LEVELS,
+    read from the residual rows, or None if it never does. This says up to what time the
+    nominal box is free of its walls at that level.
+    """
+    if sentinels.get("status") != "MEASURED":
+        return
+    for row in sentinels["rows"]:
+        family, sector = row["system"].split(".")
+        series = sorted((float(r["time_au"]), float(r["measured"])) for r in pilot_rows
+                        if r["comparison_id"] == "resolution.wide.raw" and r["family"] == family
+                        and r["sector"] == sector and r["drive"] == "B+")
+        row["wide_first_above"] = {
+            f"{level:g}": next((time for time, d in series if d > level), None)
+            for level in DEPARTURE_LEVELS}
+
+
+def admission_extremes(pilot: dict) -> dict:
+    """Return the smallest gaps and the largest exchange asymmetry among admitted pilot systems."""
+    records = {system: record for system, record in pilot.get("admissions", {}).items()
+               if record.get("admitted")}
+    result = {}
+    for key, smallest in (("gap_ha", True), ("singlet_triplet_gap_ha", True),
+                          ("exchange_asymmetry", False)):
+        values = {system: record[key] for system, record in records.items()
+                  if record.get(key) is not None}
+        if values:
+            system = (min if smallest else max)(values, key=values.get)
+            result[key] = {"system": system, "value": values[system]}
+    return result
+
+
+REVIEW_KEYS = ("status", "complete", "reviewer", "reviewed_code_sha", "run_id", "check_id", "blind",
+               "disclosures", "predictions", "corruptions", "blind_spots", "recommendation", "summary")
+
+
+def load_review(review_path: Path | None) -> dict:
+    """Read the reviewer's scorecard. A missing or incomplete scorecard is evidence not run."""
+    if review_path is None or not review_path.exists():
+        return not_run("the independent review has not been recorded", "claude-numerics")
+    review = json.loads(review_path.read_text(encoding="utf-8"))
+    absent = [key for key in REVIEW_KEYS if key not in review]
+    if absent:
+        return not_run(f"the reviewer's scorecard lacks {', '.join(absent)}", "claude-numerics")
+    return review
+
+
 def scale_up_rule(calibration: dict, pilot: dict, classes: list[dict], sentinels: dict,
                   reproductions: list[dict], review: dict) -> dict:
     """Evaluate the proposed dataset-readiness rule of section 7, condition by condition.
@@ -409,16 +482,16 @@ def build(calibration_dir: Path | None, pilot_dir: Path | None, reproduction_dir
         classes = class_summary(scores, table)
     sentinels = sentinel_summary(pilot) if pilot.get("status") == "RUN" else not_run(
         "the pilot has not been run")
+    if pilot.get("status") == "RUN":
+        add_end_densities(sentinels, pilot_dir)
+        add_box_departure_times(sentinels, pilot_rows)
 
     reproductions = []
     for directory in reproduction_dirs:
         comparison = json.loads((directory / "comparison.json").read_text(encoding="utf-8"))
         comparison.pop("trajectories", None)
         reproductions.append(comparison)
-    if review_path is not None and review_path.exists():
-        review = json.loads(review_path.read_text(encoding="utf-8"))
-    else:
-        review = not_run("the independent review has not been recorded", "claude-numerics")
+    review = load_review(review_path)
 
     rule = scale_up_rule(calibration, pilot, classes, sentinels, reproductions, review)
     verdict, reasons = overall_verdict(calibration, pilot, rule)
@@ -443,6 +516,7 @@ def build(calibration_dir: Path | None, pilot_dir: Path | None, reproduction_dir
         "calibration": calibration, "pilot": pilot, "floors": floors,
         "sample": sample_counts(pilot, table), "reliability": reliability,
         "class_summary": classes, "scores": scores, "scale_up_rule": rule,
+        "admission_extremes": admission_extremes(pilot) if pilot.get("status") == "RUN" else {},
         "reproductions": reproductions or not_run("no clean-clone reproduction was given",
                                                   "claude-repro"),
         "review": review,

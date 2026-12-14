@@ -151,8 +151,15 @@ def test_with_reproductions_and_a_review_the_verdict_follows_the_rule(tiny_runs,
         assert compare_runs.main([str(recorded), str(repeated), "--out", str(directory)]) == 0
         comparisons.append(directory)
     review = tmp_path / "scorecard.json"
-    review.write_text(json.dumps({"status": "RUN", "complete": True, "summary": "Recorded for the test."}),
-                      encoding="utf-8")
+    scorecard = {
+        "status": "RUN", "complete": True, "reviewer": "claude-numerics", "reviewed_code_sha": "0" * 40,
+        "run_id": "cal-t01", "check_id": "check-001", "blind": True, "disclosures": ["One, for the test."],
+        "predictions": {"held": 3, "missed": 1, "not_testable": 2},
+        "corruptions": [{"name": "planted_for_the_test", "expected": "one check",
+                         "failed_checks": ["storage.manifest", "output.norm"], "as_expected": True}],
+        "blind_spots": ["A gap, for the test."], "recommendation": "pass",
+        "summary": "Recorded for the test."}
+    review.write_text(json.dumps(scorecard), encoding="utf-8")
     out = tmp_path / "readout"
     metrics = report.generate(tiny_runs["calibration_dir"], tiny_runs["pilot_dir"], out,
                               reproduction_dirs=comparisons, review_path=review,
@@ -164,6 +171,17 @@ def test_with_reproductions_and_a_review_the_verdict_follows_the_rule(tiny_runs,
     assert statuses["reproducibility"] == statuses["independent_review"] == "MET"
     text = (out / "report.md").read_text(encoding="utf-8")
     assert "pilot-r01 (partial)" in text and "Recorded for the test." in text
+    assert "3 held, 1 missed, 2 not testable" in text and "• A gap, for the test." in text
+    # The manifest failure every rewritten archive causes is left out of the corruption table.
+    assert "| planted_for_the_test | output.norm | yes |" in text
+
+    # A scorecard without its required keys is evidence not run, and blocks the verdict.
+    review.write_text(json.dumps({"status": "RUN", "complete": True}), encoding="utf-8")
+    blocked = report.generate(tiny_runs["calibration_dir"], tiny_runs["pilot_dir"], tmp_path / "again",
+                              reproduction_dirs=comparisons, review_path=review,
+                              notes_path=out / "no-notes.md", skip_tests=True)
+    assert blocked["verdict"] == "BLOCKED"
+    assert blocked["review"]["reason"].startswith("the reviewer's scorecard lacks reviewer")
 
 
 def test_notes_may_quote_measured_values_by_name_only(generated, tmp_path):
@@ -223,3 +241,33 @@ def test_table_formatters_for_counts_and_limits():
     assert report.limit(2.5e-3, "max", "1") == "≤ 2.5 × 10⁻³"
     assert report.limit(1, "min", "checks") == "≥ 1" and report.limit(0, "max", "files") == "≤ 0"
     assert report.limit(None, "info", "1") == "none"
+
+
+def test_box_study_extras_are_measured_from_the_archives(generated, tiny_runs):
+    import numpy as np
+
+    _, metrics = generated
+    rows = {row["system"]: row for row in metrics["reliability"]["sentinels"]["rows"]}
+    assert sorted(rows) == ["A3.1e", "A3.2e", "D3.1e", "D3.2e", "S3.1e", "S3.2e"]
+    row = rows["D3.2e"]
+    with np.load(tiny_runs["pilot_dir"] / "trajectories" / "D3.2e.nom.Bp.npz") as archive:
+        n = archive["n"]
+    assert row["end_density_nom"] == max(n[:, 0].max(), n[:, -1].max())
+    assert row["end_density_initial"] == max(n[0, 0], n[0, -1])
+    assert set(row["wide_first_above"]) == {"1e-06", "0.0001"}
+    extremes = metrics["admission_extremes"]
+    assert set(extremes) == {"gap_ha", "singlet_triplet_gap_ha", "exchange_asymmetry"}
+    assert extremes["singlet_triplet_gap_ha"]["system"].split(".")[1] == "2e"
+
+
+def test_the_shipped_notes_quote_only_values_that_exist(generated):
+    # Every {name} in report_notes.md must be a measured value of a complete pair of runs.
+    _, metrics = generated
+    named = report.facts(metrics)
+    import re
+
+    wanted = set(re.findall(r"\{([a-zA-Z0-9_]+)\}", report.NOTES.read_text(encoding="utf-8")))
+    # Values that need evidence the module fixture does not hold: review and reproductions.
+    later = {name for name in wanted if name.startswith(("repro_", "predictions_", "corruptions_",
+                                                         "review_", "cal_frozen", "box_departure_"))}
+    assert wanted - later <= set(named), sorted(wanted - later - set(named))

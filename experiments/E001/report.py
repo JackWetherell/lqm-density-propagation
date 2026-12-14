@@ -49,6 +49,7 @@ SCOPE = ("This pilot can establish that the implementation agrees with an indepe
 SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 TEST_COMMAND = ("-m", "pytest", "-q", "experiments/E001", "agent_connection")
 MIN_READOUT_FIGURE = 0.20  # smallest height of the page-1 figure, as a fraction of the page
+SHOWN_BOHR = 8.0  # the heat maps show positions within this distance of the centre
 
 
 # --------------------------------------------------------------------------------------------
@@ -203,7 +204,12 @@ def to_pdf(document: Document, path: Path, figure_dir: Path, footer: str) -> int
 # --------------------------------------------------------------------------------------------
 
 def facts(metrics: dict) -> dict[str, str]:
-    """Return the named, formatted measured values that the notes may quote."""
+    """Return the named, formatted measured values that the notes may quote.
+
+    Every check of both stages is here under `cal_<id>` or `pilot_<id>`, with the dots of the
+    ID written as underscores: the worst value with its case and time, and `..._value` for the
+    number alone. The rest are the totals and extremes the discussion needs.
+    """
     reliability = metrics["reliability"]
     values = {
         "verdict": metrics["verdict"],
@@ -212,17 +218,112 @@ def facts(metrics: dict) -> dict[str, str]:
         "min_density": located(reliability["minimum_density"], " bohr⁻¹"),
         "worst_half_time_step_d": located(reliability["half_time_step"]),
     }
+    for prefix, stage in (("cal", metrics["calibration"]), ("pilot", metrics["pilot"])):
+        if stage.get("status") != "RUN":
+            continue
+        resources = stage["resources"]
+        values[f"{prefix}_run"] = stage["run_id"]
+        values[f"{prefix}_code"] = str(stage["code_sha"])[:7]
+        values[f"{prefix}_wall_s"] = fixed(resources.get("wall_s"), 0)
+        values[f"{prefix}_peak_mib"] = fixed(resources.get("peak_rss_mib"), 0)
+        values[f"{prefix}_disk"] = mebibytes(resources.get("run_dir_bytes"))
+        values[f"{prefix}_state_files"] = str(resources.get("wavefunction_files_written"))
+        if stage["check"].get("status") != "RUN":
+            continue
+        covered = stage["check"]["coverage"]
+        values[f"{prefix}_stored"] = f"{covered['present']} of {covered['expected']}"
+        values[f"{prefix}_verdict"] = stage["check"]["verdict"]
+        for record in stage["check"]["checks"]:
+            key = f"{prefix}_{record['id'].replace('.', '_')}"
+            worst = record["worst"]
+            values[key] = "no value" if worst is None else (
+                f"{measured(worst['value'], record['units'])} at {worst['case']}"
+                + ("" if worst["time_au"] is None else f", t = {worst['time_au']:.2f} a.u."))
+            values[key + "_value"] = "no value" if worst is None else measured(worst["value"],
+                                                                              record["units"])
+    calibration_check = metrics["calibration"].get("check", {})
+    if "faults" in calibration_check:
+        caught = [fault["caught"] for fault in calibration_check["faults"]]
+        values["cal_faults_caught"] = f"{sum(caught)} of {len(caught)}"
+    frozen = calibration_check.get("frozen_hashes", {})
+    if frozen.get("status") == "RUN":
+        states = list(frozen["files"].values())
+        values["cal_frozen_match"] = f"{states.count('match')} of {len(states)}"
+
+    review = metrics["review"]
+    if review.get("status") == "RUN":
+        for key, count in review["predictions"].items():
+            values[f"predictions_{key}"] = str(count)
+        expected = [c["as_expected"] for c in review["corruptions"]]
+        values["corruptions_as_predicted"] = f"{sum(expected)} of {len(expected)}"
+        values["review_recommendation"] = review["recommendation"]
+    if isinstance(metrics["reproductions"], list):
+        for comparison in metrics["reproductions"]:
+            key = "repro_" + comparison["reproduction_run"].replace("-", "_")
+            values[key + "_d"] = sci((comparison["worst"] or {}).get("max_d"))
+            values[key + "_n"] = str(comparison["trajectories_compared"])
+            values[key + "_identical"] = str(comparison["bitwise_identical"])
+
+    for sector, floor in metrics["floors"].items():
+        if "floor" in floor:
+            values[f"floor_{sector}"] = sci(floor["floor"], 0)
     sentinels = reliability["sentinels"]
     if sentinels.get("status") == "MEASURED":
         for variant, name in (("wide", "box"), ("fine", "grid")):
             worst = sentinels["worst"][variant]
             values[f"worst_{name}_ratio"] = ("not measured" if worst is None else
                                              f"{fixed(worst['ratio'], 3)} for {worst['system']}")
+            raw = [(row["details"].get(f"{variant}.B+") or {}).get("max_raw_d")
+                   for row in sentinels["rows"]]
+            raw = [value for value in raw if value is not None]
+            values[f"largest_{name}_d"] = sci(max(raw)) if raw else "not measured"
+        outside = [(row["details"].get("wide.B+") or {}).get("max_mass_outside_nominal_box", 0.0)
+                   for row in sentinels["rows"]]
+        values["largest_mass_outside"] = sci(max(outside))
+        ends = [row["end_density_nom"] for row in sentinels["rows"]
+                if row.get("end_density_nom") is not None]
+        starts = [row["end_density_initial"] for row in sentinels["rows"]
+                  if row.get("end_density_initial") is not None]
+        if ends and starts:
+            values["largest_end_density"] = sci(max(ends))
+            values["largest_initial_end_density"] = sci(max(starts))
+        values["readiness_ratio"] = f"{sentinels['criterion']:g}"
+        for level in readout.DEPARTURE_LEVELS:
+            times = [(row.get("wide_first_above") or {}).get(f"{level:g}") for row in sentinels["rows"]]
+            times = [time for time in times if time is not None]
+            if times:
+                # d6 and d4: the times at which D first exceeds 1e-6 and 1e-4.
+                name = f"box_departure_d{round(-np.log10(level))}"
+                values[name + "_earliest"] = fixed(min(times), 2)
+                values[name + "_latest"] = fixed(max(times), 2)
+    for key, entry in metrics.get("admission_extremes", {}).items():
+        values[f"extreme_{key}"] = f"{measured(entry['value'], 'hartree')} for {entry['system']}"
     projection = metrics["projection"]
     if projection.get("status") == "ESTIMATE":
         values["dataset_v1_hours"] = fixed(projection["wall_hours"], 1)
         values["dataset_v1_gib"] = fixed(projection["disk_gib"], 2)
-    for summary in metrics["class_summary"]:
+        for sector in check.SECTORS:
+            values[f"seconds_per_trajectory_{sector}"] = fixed(projection[sector]["mean_wall_s"], 2)
+
+    classes = metrics["class_summary"]
+    if classes:
+        values["resolved_total"] = (f"{sum(c['resolved'] for c in classes)} of "
+                                    f"{sum(c['driven_planned'] for c in classes)}")
+        medians = [c["median_response"] for c in classes if "median_response" in c]
+        values["median_response_low"], values["median_response_high"] = sci(min(medians)), sci(max(medians))
+        weakest = min((c["weakest"] for c in classes if "weakest" in c), key=lambda w: w["S"])
+        values["weakest_case"] = f"{weakest['family']} {weakest['drive']}"
+        values["weakest_response"] = sci(weakest["S"])
+        for name, label in (("copy_exact_history", "copy"), ("linear_exact_history", "linear")):
+            ratios = [c["forecast"][name]["median_R"] for c in classes
+                      if "median_R" in c.get("forecast", {}).get(name, {})]
+            worst = [c["forecast"][name]["worst_R"] for c in classes
+                     if "worst_R" in c.get("forecast", {}).get(name, {})]
+            if ratios:
+                values[f"{label}_R_low"], values[f"{label}_R_high"] = (fixed(min(ratios), 4),
+                                                                      fixed(max(ratios), 4))
+                values[f"{label}_R_worst_family"] = fixed(max(worst), 4)
+    for summary in classes:
         key = f"{summary['sector']}_{summary['class']}"
         values[f"resolved_{key}"] = f"{summary['resolved']} of {summary['driven_planned']}"
         if "median_response" in summary:
@@ -327,7 +428,7 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_h
                                 ("free_rollout_from_rest", "free rollout from rest")):
                 ratios = [c["forecast"][name]["median_R"] for c in rows
                           if "forecast" in c and "median_R" in c["forecast"].get(name, {})]
-                parts.append(f"{label} R = {fixed(float(np.median(ratios)), 3) if ratios else 'not quoted'}")
+                parts.append(f"{label} R = {fixed(float(np.median(ratios)), 4) if ratios else 'not quoted'}")
             forecast_parts.append(f"{figures.SECTOR_LABEL[sector]}, median over classes at {final:g} a.u.: "
                                   + ", ".join(parts) + ".")
         signal_text = " ".join(signal_parts)
@@ -395,6 +496,33 @@ def checks_table(document: Document, stage: dict) -> None:
                "limit that informs the decision and does not fail the check.")
 
 
+def review_section(document: Document, review: dict) -> None:
+    """The independent reviewer's scorecard: predictions, own corruptions and remaining gaps."""
+    document.h(3, "Independent review")
+    if review.get("status") != "RUN":
+        document.p(missing(review))
+        return
+    predictions = review["predictions"]
+    document.p(f"Reviewer {review['reviewer']}, on run {review['run_id']} at code "
+               f"{str(review['reviewed_code_sha'])[:7]}. Recommendation: {review['recommendation']} "
+               "(a recommendation: the decision is Jack's). Predictions frozen before any "
+               f"implementation existed: {predictions['held']} held, {predictions['missed']} missed, "
+               f"{predictions['not_testable']} not testable. Reported as blind: "
+               f"{'yes' if review['blind'] else 'no'}, with {len(review['disclosures'])} disclosures "
+               "listed in review/scorecard.md.")
+    document.p("The reviewer's own corruptions, each planted on a scratch copy of the run, with the "
+               "expected failing checks written down and hashed before the first check ran. Every "
+               "rewritten archive also fails storage.manifest, which is left out of the table.")
+    document.table(["Corruption", "Mandatory checks that failed", "As predicted"],
+                   [[c["name"], ", ".join(f for f in c["failed_checks"] if f != "storage.manifest")
+                     or "none", "yes" if c["as_expected"] else "NO"] for c in review["corruptions"]],
+                   [3.2, 4.2, 0.9])
+    document.h(3, "Gaps the reviewer found in the checks")
+    document.p("In the reviewer's own words, where \"my route\" is its independent route:")
+    for gap in review["blind_spots"]:
+        document.p("• " + gap)
+
+
 def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], shown: set[str],
                    captions: dict[str, str]) -> None:
     """The pages after the readout, in the order section 9 gives."""
@@ -430,6 +558,7 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
             matched = missing(frozen)
         document.p("Independent outputs recomputed by the checker against the hashes the reviewer "
                    "froze before seeing the implementation: " + matched)
+        review_section(document, metrics["review"])
         document.p(note(notes, "calibration"))
         if "calibration.png" in shown:
             document.figure("calibration.png", captions["calibration.png"])
@@ -449,13 +578,26 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
         if sentinels.get("status") == "MEASURED":
             document.h(3, "Resolution study")
             document.table(
-                ["Sentinel", "Wider box ratio", "Finer grid ratio", "Mass outside the nominal box",
-                 "Largest edge population, nominal box"],
-                [[row["system"], fixed(row["wide_ratio"], 4), fixed(row["fine_ratio"], 4),
+                ["Sentinel", "Wider box: ratio", "Wider box: largest D", "Finer grid: ratio",
+                 "Finer grid: largest D", "Mass beyond the nominal walls",
+                 "End-point density, nominal: start, largest (bohr⁻¹)",
+                 "Wider box: D first above 10⁻⁶, 10⁻⁴ (a.u.)"],
+                [[row["system"], fixed(row["wide_ratio"], 4),
+                  sci((row["details"].get("wide.B+") or {}).get("max_raw_d")),
+                  fixed(row["fine_ratio"], 4),
+                  sci((row["details"].get("fine.B+") or {}).get("max_raw_d")),
                   sci((row["details"].get("wide.B+") or {}).get("max_mass_outside_nominal_box")),
-                  ", ".join(sci(v) for v in (row["details"].get("wide.B+") or {}).get(
-                      "edge_population_nominal", []))] for row in sentinels["rows"]],
-                [1, 1.2, 1.2, 1.8, 2.2])
+                  f"{sci(row.get('end_density_initial'))}, {sci(row.get('end_density_nom'))}",
+                  ", ".join("never" if time is None else f"{time:.2f}"
+                            for time in (row.get("wide_first_above") or {}).values())]
+                 for row in sentinels["rows"]],
+                [0.9, 0.8, 1.0, 0.8, 1.0, 1.1, 1.8, 1.3])
+            document.p("Drive B+ in every row. A ratio is the summed absolute difference of the "
+                       "induced responses over the summed absolute nominal response, over space and "
+                       f"time, against a proposed limit of {sentinels['criterion']:g}. The largest D "
+                       "is taken over frames. The mass beyond the nominal walls is the largest "
+                       "population, over time, that the wider run holds outside ±12.9 bohr. These "
+                       "comparisons estimate sensitivity and are not an error bound.")
 
     document.h(2, "4. Dataset audit and prediction")
     if metrics["class_summary"]:
@@ -467,8 +609,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
               f"{c['resolved']} (rule: {c['resolved_needed']})", sci(c.get("median_response")),
               (f"{c['weakest']['family']} {c['weakest']['drive']}, {sci(c['weakest']['S'])}"
                if "weakest" in c else "none"),
-              fixed((c.get("forecast", {}).get("copy_exact_history") or {}).get("median_R"), 3),
-              fixed((c.get("forecast", {}).get("linear_exact_history") or {}).get("median_R"), 3)]
+              fixed((c.get("forecast", {}).get("copy_exact_history") or {}).get("median_R"), 4),
+              fixed((c.get("forecast", {}).get("linear_exact_history") or {}).get("median_R"), 4)]
              for c in metrics["class_summary"]], [0.7, 1.2, 1.2, 1.5, 1.1, 1.8, 0.8, 0.8])
         document.p("R is the median over families of each family's median over its resolved driven "
                    "trajectories, for one-step forecasts from exact histories averaged over "
@@ -555,8 +697,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
                                         readout.FINAL_HORIZON_AU)
             rows.append([trajectory_id, sci(final["S"], 2), "yes" if final["resolved"] else "no",
                          sci(final["max_d"], 2), sci(copy["E"], 2), sci(linear["E"], 2),
-                         "not quoted" if copy["R"] is None else fixed(copy["R"], 3),
-                         "not quoted" if linear["R"] is None else fixed(linear["R"], 3)])
+                         "not quoted" if copy["R"] is None else fixed(copy["R"], 4),
+                         "not quoted" if linear["R"] is None else fixed(linear["R"], 4)])
         document.table(["Trajectory", f"S ({readout.FINAL_HORIZON_AU:g} a.u.)", "Resolved",
                         "Max D from n₀", "Copy E", "Linear E",
                         "Copy R", "Linear R"], rows, [1.8, 1.1, 0.95, 1.2, 1.1, 1.1, 0.95, 0.95])
@@ -629,13 +771,15 @@ def make_figures(metrics: dict, figure_dir: Path) -> dict[str, str]:
         if zero is not None:
             figures.headline(figure_dir / "headline.png", title=f"{chosen}: density change and first moment",
                              x_bohr=driven["x"], t_au=driven["t"], dn_driven=driven["n"] - driven["n"][0],
-                             moment_driven=driven["X"], moment_zero=zero["X"], switches=switches)
+                             moment_driven=driven["X"], moment_zero=zero["X"], switches=switches,
+                             shown_bohr=SHOWN_BOHR)
             captions["headline.png"] = (
                 f"Figure 1. {chosen}, chosen by rule: the two-electron reversal drive (B+) with the "
                 f"largest response size S over {readout.FINAL_HORIZON_AU:g} a.u. Top: density change "
                 "from the initial density. "
                 "Bottom: first moment of the driven run and of its undriven counterpart. Vertical "
-                "rules mark the four drive switch times.")
+                f"rules mark the four drive switch times. Positions beyond ±{SHOWN_BOHR:g} bohr are "
+                "not drawn.")
 
     examples = []
     for family in ("S3", "D3", "A3"):
@@ -646,11 +790,12 @@ def make_figures(metrics: dict, figure_dir: Path) -> dict[str, str]:
                              "dn": {sector: (pair[sector]["n"] - pair[sector]["n"][0])
                                     / schema.N_ELECTRONS[sector] for sector in check.SECTORS}})
     if examples:
-        figures.matched_responses(figure_dir / "matched.png", examples=examples)
+        figures.matched_responses(figure_dir / "matched.png", examples=examples, shown_bohr=SHOWN_BOHR)
         captions["matched.png"] = (
             "Figure 3. Matched one- and two-electron responses to the same tilt in the three "
             "sentinel families, one per class. Density change per electron from the initial "
-            "density. The two panels of a row share one colour scale centred on zero.")
+            "density. The two panels of a row share one colour scale centred on zero. Positions "
+            f"beyond ±{SHOWN_BOHR:g} bohr are not drawn.")
 
     family = "D3"
     branch = {s: (run.trajectory(check.tid(family, s, "nom", "B+")),
@@ -720,8 +865,8 @@ def make_figures(metrics: dict, figure_dir: Path) -> dict[str, str]:
         captions["signal.png"] = (
             f"Figure 6. Response size S over {readout.FINAL_HORIZON_AU:g} a.u. for the six driven "
             "trajectories of every pilot "
-            "family. A filled dot is resolved: above ten times the sector's numerical floor, the "
-            "dashed rule. A hollow dot is not.")
+            "family, one row per family and one dot per drive. A filled dot is resolved: above ten "
+            "times the sector's numerical floor. A hollow dot is not.")
 
     methods = {"Copy, exact history": "copy_exact_history", "Linear, exact history": "linear_exact_history",
                "Free rollout from rest": "free_rollout_from_rest"}
