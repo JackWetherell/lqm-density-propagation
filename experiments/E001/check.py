@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import sys
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -32,6 +33,7 @@ import numpy as np
 
 import blocks
 import calibration
+import evidence
 import families
 import faults
 import independent
@@ -79,35 +81,54 @@ EDGE_STRIP_BOHR = 1.0
 
 
 class Run(NamedTuple):
-    """A run directory as the checker sees it."""
+    """A run directory as the checker sees it.
+
+    `unreadable` collects, per trajectory ID, why an archive that exists could not be loaded.
+    `manifest_problem` says why a manifest that exists could not be read.
+    """
 
     run_dir: Path
     run_id: str
     record: dict | None
     manifest: dict | None
     archives: dict[str, Path]
+    unreadable: dict[str, str]
+    manifest_problem: str | None
 
     def trajectory(self, trajectory_id: str) -> dict[str, np.ndarray] | None:
-        """Load one stored trajectory, or return None when its archive is absent."""
+        """Load one stored trajectory, or return None when it is absent or cannot be read.
+
+        A damaged archive is recorded in `unreadable` and treated as missing evidence, so the
+        check finishes with a failure on record instead of stopping half way.
+        """
         path = self.archives.get(trajectory_id)
-        if path is None:
+        if path is None or trajectory_id in self.unreadable:
             return None
-        with np.load(path, allow_pickle=False) as archive:
-            return {key: archive[key] for key in archive.files}
+        try:
+            with np.load(path, allow_pickle=False) as archive:
+                return {key: archive[key] for key in archive.files}
+        except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile) as error:
+            self.unreadable[trajectory_id] = f"{type(error).__name__}: {error}"
+            return None
 
 
 def load_run(run_dir: Path) -> Run:
     """Open a run directory without trusting it: archives are found by listing the folder."""
     record_path, manifest_path = run_dir / "run.json", run_dir / "manifest.json"
     record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else None
-    document = manifest.load(manifest_path) if manifest_path.exists() else None
+    document, manifest_problem = None, None
+    if manifest_path.exists():
+        try:
+            document = manifest.load(manifest_path)
+        except (OSError, ValueError, TypeError) as error:
+            manifest_problem = f"{type(error).__name__}: {error}"
     archives = {}
     for path in sorted((run_dir / "trajectories").glob("*.npz")):
         try:
             archives[schema.trajectory_id_from_archive_name(path.name)] = path
         except ValueError:
             continue  # the storage audit reports a file with a name outside the grammar
-    return Run(run_dir, run_dir.name, record, document, archives)
+    return Run(run_dir, run_dir.name, record, document, archives, {}, manifest_problem)
 
 
 def tid(family: str, sector: str, variant: str, drive: str) -> str:
@@ -208,14 +229,24 @@ def input_blocks(trajectory_id: str, trajectory: dict, x: np.ndarray, t: np.ndar
 
 
 def admission_blocks(run: Run, system_id: str) -> list[Block]:
-    """Hold a system's recorded ground-state diagnostics to the limits of section 2."""
+    """Hold a system's recorded ground state to section 2, and fail on any recorded rejection.
+
+    The measured diagnostics are held to their limits one by one. The last block is the
+    admission decision itself, with the generator's reasons: a state can be rejected for an
+    ordering, phase, shape or finiteness reason while every number here is inside its limit,
+    and a family with a rejected state is quarantined and has no trajectory to check. Without
+    this block such a run would have nothing left that could fail.
+    """
     family, sector, variant = system_id.split(".")
     scope = {"family": family, "sector": sector, "grid": variant}
     admission = ((run.record or {}).get("admissions") or {}).get(system_id)
     limits = [("residual_ha", "eigenpair residual", "hartree", RESIDUAL_TOL_HA, "max"),
               ("norm_error", "abs(state norm - 1)", "1", STATE_NORM_TOL, "max"),
               ("min_signed_amplitude", "smallest signed amplitude", "a.u.", -NODE_TOL, "min"),
-              ("gap_ha", "excitation gap", "hartree", GAP_MIN_HA, "min")]
+              ("max_imaginary_amplitude", "largest imaginary amplitude", "a.u.", NODE_TOL, "max"),
+              ("gap_ha", "excitation gap", "hartree", GAP_MIN_HA, "min"),
+              ("energy_error_ha", "abs(iDEA energy - independent lowest energy)", "hartree",
+               RESIDUAL_TOL_HA, "max")]
     if sector == "2e":
         limits.append(("exchange_asymmetry", "exchange asymmetry", "a.u.", EXCHANGE_TOL, "max"))
     result = []
@@ -224,6 +255,14 @@ def admission_blocks(run: Run, system_id: str) -> list[Block]:
         reason = "" if admission is not None else "no admission record in run.json"
         result.append(blocks.scope_block(f"admission.{key}", quantity, units, value, threshold,
                                          direction, reason=reason, **scope))
+    if admission is None:
+        admitted, reason = float("nan"), "no admission record in run.json"
+    else:
+        admitted = 1.0 if admission.get("admitted") is True else 0.0
+        reason = "; ".join(admission.get("reasons") or []) or (
+            "" if admitted else "rejected with no reason recorded")
+    result.append(blocks.scope_block("admission.admitted", "ground state admitted", "1 = yes",
+                                     admitted, 1, "min", reason=reason, **scope))
     return result
 
 
@@ -236,6 +275,8 @@ def absent(trajectory_id: str, run: Run, comparison_id: str, quantity: str = "D"
         reason = f"family {family} is quarantined: {record['quarantined'][family]}"
     elif trajectory_id in record.get("not_admitted", {}):
         reason = f"ground state not admitted: {record['not_admitted'][trajectory_id]}"
+    elif trajectory_id in run.unreadable:
+        reason = f"archive cannot be read: {run.unreadable[trajectory_id]}"
     else:
         reason = "trajectory archive not found"
     return blocks.missing_block(trajectory_id, comparison_id, quantity, units, threshold, reason)
@@ -253,9 +294,10 @@ def storage_blocks(run: Run) -> tuple[list[Block], dict]:
                            reason="; ".join(tree["problems"][:5])),
     ]
     if run.manifest is None:
+        reason = (f"the manifest cannot be read: {run.manifest_problem}" if run.manifest_problem
+                  else "no manifest: the run did not complete")
         result.append(blocks.scope_block("storage.manifest", "manifest problems", "problems",
-                                         float("nan"), 0, "max",
-                                         reason="no manifest: the run did not complete"))
+                                         float("nan"), 0, "max", reason=reason))
     else:
         problems = manifest.verify(run.run_dir, run.manifest)
         result.append(blocks.scope_block("storage.manifest", "manifest problems", "problems",
@@ -652,6 +694,18 @@ def resolution_blocks(run: Run, family: str, sector: str, row: dict) -> tuple[li
     result, summary = [], {}
     n_electrons = schema.N_ELECTRONS[sector]
     nominal_wall = VARIANTS["nom"][1]
+    # Each variant is a system of its own, with its own ground state and its own undriven run.
+    # Both are held to the same checks as a nominal system, on the variant's own grid, before
+    # anything is compared across grids.
+    for variant in RESOLUTION_VARIANTS:
+        result += admission_blocks(run, schema.make_system_id(family, sector, variant))
+        zero_id = tid(family, sector, variant, "Z")
+        zero = run.trajectory(zero_id)
+        if zero is None:
+            result.append(absent(zero_id, run, "stationarity"))
+        else:
+            result.append(blocks.distance_block(zero_id, "stationarity", zero["n"], zero["n"][0],
+                                                zero))
     for drive in RESOLUTION_DRIVES:
         nominal_id = tid(family, sector, "nom", drive)
         nominal = run.trajectory(nominal_id)
@@ -785,37 +839,56 @@ def next_check_dir(run_dir: Path) -> Path:
     """Create and return a new checks/check-NNN directory. A check never replaces another."""
     parent = run_dir / "checks"
     parent.mkdir(exist_ok=True)
-    numbers = [int(p.name.split("-")[1]) for p in parent.glob("check-*")]
+    numbers = [number for path in parent.glob("check-*")
+               if (number := evidence.check_number(path)) is not None]
     path = parent / f"check-{max(numbers, default=0) + 1:03d}"
     path.mkdir()
     return path
 
 
+def provenance_blocks(run: Run) -> list[Block]:
+    """Hold a run to one source revision: every session, and the manifest, name the same commit.
+
+    A run resumed at another commit would hold archives from two versions of the code under
+    one manifest that names only the last.
+    """
+    sessions = (run.record or {}).get("sessions") or []
+    revisions = sorted({str(session.get("code_sha")) for session in sessions})
+    header = (run.manifest or {}).get("header", {})
+    if run.manifest is not None and header.get("source_revision") is not None:
+        revisions = sorted(set(revisions) | {str(header["source_revision"])})
+    return [blocks.scope_block(
+        "provenance.revisions", "distinct source revisions among sessions and manifest",
+        "revisions", len(revisions) if sessions else float("nan"), 1, "max",
+        reason=", ".join(revision[:7] for revision in revisions) if sessions
+        else "no session is recorded in run.json")]
+
+
+def prerequisite_blocks(calibration_dir: Path) -> tuple[list[Block], dict | None]:
+    """Hold the pilot to a calibration whose latest check is a finished, current PASS."""
+    try:
+        provenance, reason = generator.passed_calibration(calibration_dir), ""
+    except evidence.EvidenceError as error:
+        provenance, reason = None, str(error)
+    return [blocks.scope_block("prerequisite.calibration", "calibration accepted as passed",
+                               "1 = yes", 1.0 if provenance else 0.0, 1, "min",
+                               family=CALIBRATION_FAMILY, reason=reason)], provenance
+
+
 def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
           family_filter: tuple[str, ...] | None = None) -> dict:
-    """Check one run and write its outcome. Returns the outcome."""
+    """Check one run and write its outcome. Returns the outcome.
+
+    An attempt always ends with an outcome on disk. If the checks themselves cannot be
+    completed, the outcome says so, with verdict REVIEW and the error, so that an unfinished
+    directory never stands between an older PASS and whoever asks for the run's evidence.
+    """
     run = load_run(run_dir)
     check_dir = next_check_dir(run_dir)
-    if stage == "a":
-        expected = calibration_ids()
-        result, extra = stage_a(run, check_dir)
-    else:
-        expected = pilot_ids(family_filter)
-        result, extra = stage_b(run, family_filter)
-    covered = coverage(run, expected)
-    result.append(blocks.scope_block(
-        "coverage.missing", "planned trajectories not stored", "trajectories",
-        len(covered["missing"]), 0, "max", reason=", ".join(covered["missing"][:8])))
-    result.append(blocks.scope_block(
-        "coverage.unexpected", "stored trajectories the stage does not plan", "trajectories",
-        len(covered["unexpected"]), 0, "max", reason=", ".join(covered["unexpected"][:8])))
-
     record = run.record or {}
     sessions = record.get("sessions") or [{}]
-    failures = blocks.mandatory_failures(result)
     outcome = {
         "experiment": "E001", "stage": stage, "run_id": run.run_id, "check_id": check_dir.name,
-        "verdict": "PASS" if not failures else "REVIEW", "failed_checks": failures,
         "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "checker_code_sha": generator.git("rev-parse", "HEAD"),
         "checker_code_dirty": bool(generator.git("status", "--porcelain")),
@@ -823,13 +896,44 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
         "manifest_sha256": manifest.sha256(run.manifest) if run.manifest else None,
         "brief_sha256": generator.sha256_file(BRIEF),
         "partial": bool(family_filter), "family_filter": list(family_filter or []),
-        "calibration": None, "coverage": covered, "checks": blocks.summarise(result), **extra,
+        "calibration": None,
     }
-    if stage == "b":
-        outcome["calibration"] = (generator.passed_calibration(calibration_dir)
-                                  if calibration_dir else None)
-    outcome["residual_rows"] = blocks.write_csv(check_dir / "residuals.csv", result, stage,
-                                                run.run_id)
+    try:
+        if stage == "a":
+            expected = calibration_ids()
+            result, extra = stage_a(run, check_dir)
+        else:
+            expected = pilot_ids(family_filter)
+            result, extra = stage_b(run, family_filter)
+            if calibration_dir is not None:
+                prerequisite, outcome["calibration"] = prerequisite_blocks(calibration_dir)
+                result += prerequisite
+        result += provenance_blocks(run)
+        covered = coverage(run, expected)
+        result.append(blocks.scope_block(
+            "coverage.missing", "planned trajectories not stored", "trajectories",
+            len(covered["missing"]), 0, "max", reason=", ".join(covered["missing"][:8])))
+        result.append(blocks.scope_block(
+            "coverage.unexpected", "stored trajectories the stage does not plan", "trajectories",
+            len(covered["unexpected"]), 0, "max", reason=", ".join(covered["unexpected"][:8])))
+        result.append(blocks.scope_block(
+            "storage.unreadable", "archives that cannot be read", "files", len(run.unreadable),
+            0, "max", reason="; ".join(f"{key}: {why}" for key, why in
+                                       sorted(run.unreadable.items())[:5])))
+        failures = blocks.mandatory_failures(result)
+        outcome.update({"verdict": "PASS" if not failures else "REVIEW", "failed_checks": failures,
+                        "coverage": covered, "checks": blocks.summarise(result),
+                        "unreadable": dict(run.unreadable), **extra})
+        outcome["residual_rows"] = blocks.write_csv(check_dir / "residuals.csv", result, stage,
+                                                    run.run_id)
+    except Exception as error:  # noqa: BLE001 - whatever stops the check must be put on record
+        log.exception("The check could not be completed")
+        outcome.update({"verdict": "REVIEW", "failed_checks": ["checker.error"],
+                        "error": f"{type(error).__name__}: {error}",
+                        "coverage": {"expected": 0, "present": len(run.archives), "missing": [],
+                                     "quarantined_families": [], "quarantined_trajectories": [],
+                                     "unexpected": []},
+                        "checks": [], "residual_rows": 0, "unreadable": dict(run.unreadable)})
     with (check_dir / "outcome.json").open("x", encoding="utf-8") as handle:
         json.dump(blocks.strict_json(outcome), handle, indent=2, sort_keys=True,
                   allow_nan=False)
@@ -862,6 +966,8 @@ def print_summary(outcome: dict) -> None:
                   + ("" if first["step"] is None else f", t = {first['time_au']:.2f} a.u."))
         for item in record["missing"]:
             print(f"          missing {item['case']}: {item['reason']}")
+    if outcome.get("error"):
+        print(f"  The check could not be completed: {outcome['error']}")
     print(outcome["verdict"])
 
 

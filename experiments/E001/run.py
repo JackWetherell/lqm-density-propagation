@@ -40,6 +40,7 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 import numpy as np  # noqa: E402
 import scipy  # noqa: E402
 
+import evidence  # noqa: E402
 import families  # noqa: E402
 import manifest  # noqa: E402
 import recipes  # noqa: E402
@@ -109,14 +110,11 @@ def passed_calibration(calibration_dir: Path) -> dict:
     """Return the provenance of a calibration run whose latest check passed, or raise.
 
     The pilot uses the calibration only as a prerequisite. Nothing from it enters a trajectory.
+    "Latest" is the most recent attempt by number. An attempt that did not finish, a verdict
+    other than PASS, or archives that changed since the check all withdraw the prerequisite
+    (see evidence.py). Raises evidence.EvidenceError with the reason.
     """
-    outcomes = sorted(calibration_dir.glob("checks/*/outcome.json"))
-    if not outcomes:
-        raise RuntimeError(f"{calibration_dir} has no check outcome. Run check.py --stage a first.")
-    outcome = json.loads(outcomes[-1].read_text(encoding="utf-8"))
-    if outcome.get("stage") != "a" or outcome.get("verdict") != "PASS":
-        raise RuntimeError(f"The latest check of {calibration_dir} is not a passed stage a: "
-                           f"stage {outcome.get('stage')!r}, verdict {outcome.get('verdict')!r}")
+    outcome = evidence.accepted_check(calibration_dir, "a")
     return {"run_id": outcome["run_id"], "check_id": outcome["check_id"],
             "manifest_sha256": outcome["manifest_sha256"],
             "source_revision": outcome["run_code_sha"]}
@@ -147,7 +145,8 @@ def existing_archives(trajectory_dir: Path) -> dict[str, dict]:
     return found
 
 
-def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict) -> None:
+def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict,
+             record_path: Path) -> None:
     """Propagate and store every case not yet stored, family by family.
 
     A family whose nominal ground state fails admission in either sector is quarantined whole:
@@ -211,7 +210,9 @@ def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict
                 raise RuntimeError(f"{file['file']} fails its audit after writing: "
                                    f"{audit['problems']}")
             stored[trajectory_id] = {**file, "role": case.role, "wall_s": wall_s, "cpu_s": cpu_s,
-                                     "peak_rss_mib": peak_rss_mib(), **summary}
+                                     "peak_rss_mib": peak_rss_mib(), **summary,
+                                     "session": len(record["sessions"]) - 1}
+            write_record(record_path, record)
             log.info("Stored %s in %.2f s: %s", trajectory_id, wall_s, summary)
         del prepared
 
@@ -219,6 +220,50 @@ def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict
 def peak_rss_mib() -> float:
     """Return the peak resident memory of this process so far, in MiB."""
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
+def resumable_record(record_path: Path, *, stage: str, run_id: str, code_sha: str | None,
+                     family_filter: tuple[str, ...] | None, brief_sha256: str,
+                     calibration: dict | None, found: dict[str, dict]) -> dict:
+    """Return the record of an interrupted run, or raise if this session may not continue it.
+
+    A resumed run must be the same run: the same stage, run ID, family filter, brief,
+    calibration and source revision as the session that started it. Otherwise one manifest
+    would name a single revision for archives written by two. Every archive the record
+    already lists must also still be on disk with the hash recorded for it. Raises
+    RuntimeError naming the first difference, and changes nothing.
+    """
+    if not record_path.exists():
+        raise RuntimeError(f"{record_path.parent} has no run record, so what its first session "
+                           "ran cannot be established. Start a fresh run ID.")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    first = (record.get("sessions") or [{}])[0]
+    same_calibration = None if calibration is None else {
+        key: calibration[key] for key in ("run_id", "manifest_sha256", "source_revision")}
+    recorded_calibration = None if record.get("calibration") is None else {
+        key: record["calibration"].get(key) for key in ("run_id", "manifest_sha256",
+                                                        "source_revision")}
+    expected = [
+        ("stage", record.get("stage"), stage),
+        ("run ID", record.get("run_id"), run_id),
+        ("family filter", record.get("family_filter"), list(family_filter) if family_filter else None),
+        ("brief SHA-256", record.get("brief_sha256"), brief_sha256),
+        ("calibration", recorded_calibration, same_calibration),
+        ("source revision", first.get("code_sha"), code_sha),
+    ]
+    for name, recorded, now in expected:
+        if recorded != now:
+            raise RuntimeError(f"Cannot resume {run_id}: its {name} was {recorded!r} and this "
+                               f"session's is {now!r}. Start a fresh run ID.")
+    missing = sorted(set(record["trajectories"]) - set(found))
+    if missing:
+        raise RuntimeError(f"The run record lists archives that are not on disk: {missing}")
+    changed = sorted(trajectory_id for trajectory_id, entry in record["trajectories"].items()
+                     if entry["sha256"] != found[trajectory_id]["sha256"])
+    if changed:
+        raise RuntimeError(f"Cannot resume {run_id}: archives differ from the hashes recorded "
+                           f"for them: {changed}")
+    return record
 
 
 def build_manifest(cases: list[recipes.Case], record: dict, header: dict) -> dict:
@@ -269,17 +314,22 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     (run_dir / "trajectories").mkdir(parents=True, exist_ok=resume)
 
     record_path = run_dir / "run.json"
-    if record_path.exists():
-        record = json.loads(record_path.read_text(encoding="utf-8"))
+    code_sha = git("rev-parse", "HEAD")
+    brief_sha256 = sha256_file(BRIEF)
+    found = existing_archives(run_dir / "trajectories")
+    if resume:
+        record = resumable_record(record_path, stage=stage, run_id=run_id, code_sha=code_sha,
+                                  family_filter=family_filter, brief_sha256=brief_sha256,
+                                  calibration=calibration, found=found)
     else:
         record = {"experiment": "E001", "stage": stage, "run_id": run_id, "sessions": [],
                   "admissions": {}, "quarantined": {}, "not_admitted": {}, "trajectories": {}}
     record["not_admitted"] = {}
 
-    found = existing_archives(run_dir / "trajectories")
     unknown = sorted(set(found) - set(record["trajectories"]))
     for trajectory_id in unknown:
-        # Written by a session that died before it could save its record.
+        # Written by a session that died between storing the archive and saving its record.
+        # The check above has already held this session to that session's source revision.
         audit = found[trajectory_id]
         record["trajectories"][trajectory_id] = {
             "file": audit["file"], "sha256": audit["sha256"], "n_bytes": audit["n_bytes"],
@@ -287,18 +337,18 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
                 schema.make_system_id(c.family_id, c.sector, c.variant), c.drive_id)
                 == trajectory_id),
             "recovered_on_resume": True}
-    missing = sorted(set(record["trajectories"]) - set(found))
-    if missing:
-        raise RuntimeError(f"The run record lists archives that are not on disk: {missing}")
 
-    session = {"command": command, "started_utc": utc_now(), "code_sha": git("rev-parse", "HEAD"),
+    session = {"command": command, "started_utc": utc_now(), "code_sha": code_sha,
                "code_dirty": code_dirty, "resumed": resume, "archives_found": len(found),
                **environment()}
     record["sessions"].append(session)
-    record.update({"brief_sha256": sha256_file(BRIEF), "calibration": calibration,
+    record.update({"brief_sha256": brief_sha256, "calibration": calibration,
                    "family_filter": list(family_filter) if family_filter else None,
                    "partial": bool(family_filter), "planned_trajectories": len(cases),
                    "status": "running"})
+    # On disk before the first trajectory, and again after each one, so that a session that
+    # dies leaves a record of what it was and what it had stored.
+    write_record(record_path, record)
 
     file_handler = logging.FileHandler(run_dir / "log.txt", encoding="utf-8")
     file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
@@ -307,7 +357,7 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     try:
         log.info("Stage %s, run %s, code %s, dirty %s, %d cases, %d already stored", stage,
                  run_id, session["code_sha"], code_dirty, len(cases), len(found))
-        generate(cases, run_dir, run_id, record)
+        generate(cases, run_dir, run_id, record, record_path)
         header = {
             "manifest_version": manifest.MANIFEST_VERSION, "experiment": manifest.EXPERIMENT,
             "stage": stage, "run_id": run_id, "schema_version": schema.SCHEMA_VERSION,

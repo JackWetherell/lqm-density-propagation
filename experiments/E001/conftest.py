@@ -137,3 +137,36 @@ def rewrite_archive():
         np.savez(path, **fields)
 
     return rewrite
+
+
+@pytest.fixture
+def clone_run(tmp_path: Path):
+    """Return a function that copies a run directory whole, its checks included."""
+    import shutil
+
+    def clone(run_dir: Path, name: str) -> Path:
+        target = tmp_path / name
+        shutil.copytree(run_dir, target)
+        return target
+
+    return clone
+
+
+@pytest.fixture
+def refresh_manifest():
+    """Return a function that rewrites a copied run's manifest to match its archives.
+
+    This mimics a generator that stored a wrong trajectory honestly: the archive and the
+    manifest agree with each other, so only a check of the physics can notice.
+    """
+    import manifest
+
+    def refresh(run_dir: Path) -> None:
+        document = manifest.load(run_dir / "manifest.json")
+        for row in document["trajectories"]:
+            row.update(manifest.file_record(run_dir / "trajectories" / row["file"]))
+        (run_dir / "manifest.json").unlink()
+        manifest.write(run_dir / "manifest.json", manifest.build(document["header"],
+                                                                 document["trajectories"]))
+
+    return refresh
