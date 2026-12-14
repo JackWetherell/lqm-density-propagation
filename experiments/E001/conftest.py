@@ -34,7 +34,12 @@ def apply_tiny(patch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
     import check
     import independent
+    import readout
     import recipes
+
+    # The tiny runs end at 1.4 a.u., so the report's horizons shrink with them.
+    patch.setattr(readout, "HORIZONS_AU", (0.5, 1.0, 1.4))
+    patch.setattr(readout, "FINAL_HORIZON_AU", 1.4)
 
     dx = 2 * WALL_BOHR / (TINY_POINTS + 1)
     pad = 4
