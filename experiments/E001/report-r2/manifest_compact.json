@@ -1,0 +1,1542 @@
+[
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.k40.D+",
+  "role": "calibration",
+  "sha256": "663ea0d75d620e47a5c3018991e5a8bc565e4cf10c9d6d55fce6e7f73ace4260",
+  "n_bytes": 133768
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.nom.T+",
+  "role": "calibration",
+  "sha256": "c19e89c0874aa106f3063746fdc3f52c1bcf91ecf6b8a1bf67c4e0d601be76bd",
+  "n_bytes": 2005768
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.nom.T+U",
+  "role": "calibration",
+  "sha256": "4cea43852bd6c4fffd5020c86de4565a3c9dcc409c806de41f8e3f17f082f60a",
+  "n_bytes": 2005776
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.nom.T-",
+  "role": "calibration",
+  "sha256": "7eb05709f0e54072510c80e909c10c7060f544be33e9adb76100b1dfa36b9e78",
+  "n_bytes": 2005768
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.nom.Z",
+  "role": "calibration",
+  "sha256": "bf660dbf16f7f74de9da5cbd89e98869466df413660b3843a3fefc99d090b756",
+  "n_bytes": 2005760
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.red.T+",
+  "role": "calibration",
+  "sha256": "3eecb0d3e6a9cb077f5df6037cede71f1dc2c254991e14205e2fbd0b3fbdb0f7",
+  "n_bytes": 528136
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.red.T-",
+  "role": "calibration",
+  "sha256": "747701077693366abca07e7527527e1d5c924aa6003c503bd9715687452967d0",
+  "n_bytes": 528136
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.1e.red.Z",
+  "role": "calibration",
+  "sha256": "d092ed7942c40268c80f7c5877f61dfb52ed5f223a8871e8bbab45008028060d",
+  "n_bytes": 528128
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.k40.D+",
+  "role": "calibration",
+  "sha256": "8efcb37282053c008337f5f53b9b73e8c2cdb1bc91c5cdc241d830a06265cf15",
+  "n_bytes": 134340
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.nom.T+",
+  "role": "calibration",
+  "sha256": "0746f302b21d09a1cd87ae5bcb7ab0b95edda4ae713824cac32d186581ce37a9",
+  "n_bytes": 2011140
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.nom.T+U",
+  "role": "calibration",
+  "sha256": "9191056d9176c83d0550e5f1d59dc94dfa6d4fc72a85c01b35c72b1e8551e4e3",
+  "n_bytes": 2011148
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.nom.T-",
+  "role": "calibration",
+  "sha256": "f360ee8d309d68b0105dfca698ffb44fdb6d405382bbdf67b00183dcc6c64a27",
+  "n_bytes": 2011140
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.nom.Z",
+  "role": "calibration",
+  "sha256": "7cbbb90692d530e4a1d28abc735f83e9d69ca996d197443d0332727286b9ff39",
+  "n_bytes": 2011132
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.red.T+",
+  "role": "calibration",
+  "sha256": "e85bb9e733a6de3176fc4069fcdc59a940149e3a92dcc727f02808a21751ae1b",
+  "n_bytes": 533508
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.red.T-",
+  "role": "calibration",
+  "sha256": "261bcf18f194c3901a73ca86e11a2dc0166d31ceb921c88751d626a7f591f2f7",
+  "n_bytes": 533508
+ },
+ {
+  "run_id": "cal-001",
+  "trajectory_id": "CAL.2e.red.Z",
+  "role": "calibration",
+  "sha256": "5530caca78f27c0c6d10b46cf1957057ef64cd939815d716fd9ce7655ace3795",
+  "n_bytes": 533500
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "472ad9be3612c56fd7d8909e4c704bedfd69d222e61a03202fc666952d1ad0b7",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "7a60f008359f8ba360cfa276be33e373a7768ff614ad06b1883d6c4082b2527a",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.L",
+  "role": "pilot",
+  "sha256": "3d3b41cae89bb547b82f690f1fb84e1b53b267d4f7335334c95e88be4148945f",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "98012284b1e07d6baf0310320b5702fc870148cd2913387ff6bf6680cf8d356e",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "b497c95ec2c35805bb00cd5727e627b84af723e4c03056238b76331f869bedfe",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.W",
+  "role": "pilot",
+  "sha256": "0ae4c14dacbb44eba153b49ac8f024ffecf9910ecd15e6e50e32907e7db4bedd",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "ebb9bf6ae0881672e6fd4f1e63b6a6380afc863e6c15da6569440faa016c2fe0",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "5473f9c579ebfb14628d6a351a1bf87f9bd23706727558077fd79780d624a16e",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "2d61bc8cc8ec165fbda1d09e7ae4986ad961dc6a625841cfb0896bf6feab00e4",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.L",
+  "role": "pilot",
+  "sha256": "89c2164afa29be835db2df35b53e4ef8c3f327a44f1f5ec5ecad0f281e1880f3",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "6792011a12f615d3b67e77ed47aa80e416d2f39b612c1cbc38c93638dedaecc5",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "0bed0f16c0e4ecf77490c7f018c99a6f79ee90e56c80eecac79d48f6ee8513f7",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.W",
+  "role": "pilot",
+  "sha256": "d903df0547e35aa689b4cfc5e61590a4f6490c1110d02826f7d968da9d8c46f6",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A1.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "f8bf3f90b87b6d4e5ef1acf3029521bf2f2295c33f6e75ee493e8b7a1b92d5a1",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "590e774001908cb1b09c65082ffe0213db05fac6f4447986f558e57875d3ea70",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "8f96572bd001c06086f9ce327c68c421ed017d22b51e49ea2ad2676f8505725c",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.L",
+  "role": "pilot",
+  "sha256": "b26f04a0c0670e1b63c037bf6e20ca796f3f918791108c8838dc65de07f4192d",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "840a21ea2b9a889d1708e62186eb63a3d23bf6aefac840eec85c99791df853d1",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "d298e7ad2cf03f5bb87cadbf642615a5d8db9f91b514e0139583fdf4495ae86d",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.W",
+  "role": "pilot",
+  "sha256": "68aba3a344b964b939717337aa5ce7a2712053c27e4a807a646267e6a5d372c2",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "1ed08ec93fcb6edba54d2aaec996b145a420ff0860209dbb8f1da49e99aa5450",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "59253651f19e6b83a8fd283d74fb2ff63b28ef88de78fecacb65c9ce4825a591",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "9d1fe2a4ae3972799d10d8cb98cbe4db57237228f99baefa5751a7c033938035",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.L",
+  "role": "pilot",
+  "sha256": "f59933660b1ad4b7c0a47b3e7be5d191aac260fcb08f9c3cc09b4ef6d6bb4417",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "e3c5f0976044ed52936149ee48f5f2afdb65423853fc9de5a6965fdd432b7ea1",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "5e5db601ae1dcdae3cd9d770567971bf42fad9cf0541a9cbb24eb112570cac34",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.W",
+  "role": "pilot",
+  "sha256": "a4d8aedb08f5e753cb42d25b83e0c7dc6957dc23df0c47b9879b70376367f41f",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A2.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "8616d77c2c569089f971aaf86114defcbbaa3241ff7bfc9c683e4d93f24a66a1",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.fine.B+",
+  "role": "resolution",
+  "sha256": "180e50dd11e48aa3304744c37575611944bd24f070f1958957a69e66eed79783",
+  "n_bytes": 3991340
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.fine.Z",
+  "role": "resolution",
+  "sha256": "05bb95fbb612b56381827105fdd2f509225ed3c9b8a862932a1a7cf07c83e676",
+  "n_bytes": 3991332
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.hdt.B+",
+  "role": "resolution",
+  "sha256": "e2ec8385137ab118c8f3f70fc673b5d647609769dbd634c7eb2076b3186cfb42",
+  "n_bytes": 4002564
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.hdt.Z",
+  "role": "resolution",
+  "sha256": "458080c7335adaae86db8f73c6b261fb04cb5f0ac3e25d8168296f6fd20ceaef",
+  "n_bytes": 4002556
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "fec33a0e3290d8e7fd686fbe9bea45c6a12469542b0aeb3b6516ef6ff8831198",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "885aca7e22b41cf4940cef37c913e073154ab7dd576f8d772c7ca6bb4b6ae9f1",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.L",
+  "role": "pilot",
+  "sha256": "084a69ccbf99295d79a193bb94267d175b41df11fe56aae58f61b142d1d97eba",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "374cf306eaf951f1110d8230fda61ce11bece612cda6162c19dfbdbfd1daa962",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "a1fe6551348cec350da534f095ae0241b32b2224ec88f616929560b4e9412ab8",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.W",
+  "role": "pilot",
+  "sha256": "a0d539d087e472a71d07b371f018023c5dc7ef7bf1203711e589cc9a139512fd",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "3b4f75c0a7e249143494636e817df329f75743200b02691d5ffa0573f79e9856",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.wide.B+",
+  "role": "resolution",
+  "sha256": "5cb517f93cac59f4f2f428c6cb823b8af37f8ec95729b045dcde6810cfe4a121",
+  "n_bytes": 2621452
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.1e.wide.Z",
+  "role": "resolution",
+  "sha256": "7d3aea411fec189a00199f93539542b8d7808bfcffeb772dbefdc4d3a1756205",
+  "n_bytes": 2621444
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.fine.B+",
+  "role": "resolution",
+  "sha256": "a9da53068293a9069067e79cdb08b158fe02136bae6b2e58d20e6172c4be2492",
+  "n_bytes": 3996712
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.fine.Z",
+  "role": "resolution",
+  "sha256": "d34f9b88b856af07d3be771154bf5fe95458209df48b9e2b92e3de7709a1be74",
+  "n_bytes": 3996704
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.hdt.B+",
+  "role": "resolution",
+  "sha256": "75316e876c67a91e37599e30403fc77a1285d3555895f179f92fda28fc03e4aa",
+  "n_bytes": 4013056
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.hdt.Z",
+  "role": "resolution",
+  "sha256": "e31d00abd19b93cee38bd7d6154341e2ac2f032f5a727a3e67e818ea9c538139",
+  "n_bytes": 4013048
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "a3d8ef50db4d18f228fa61db00ac24e33f6fd2aad790374b54590e4fae12a84e",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "6e3b33d543242fd2dd18d600e259a6232d9e5bd1b64d532714fce4e92945d022",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.L",
+  "role": "pilot",
+  "sha256": "6eb9c08ae519d4e9e22ce889def58a7bbd15a9d2bf5df21aab8190e403639136",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "6a4feec887bb24237a526f009e75f5e86a0fe022d6f3c2a33ebe6693c9994afc",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "5cfb8933770bb505d5159d6e6f42f4066452d394fa15246eaf26133e9487032d",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.W",
+  "role": "pilot",
+  "sha256": "d9ef5ae89720be3ef3f2793e323dbec841ae60ec47b1884083ef9f63e9456144",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "afd4c0e671457703d0d86242214e60ac5aeb79130c7d2054df6e2bad1b55286d",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.wide.B+",
+  "role": "resolution",
+  "sha256": "ac68ffdb61c1647e9febdc6fac6fa3253f251d2a20f88857c1aaee19db7dc552",
+  "n_bytes": 2626824
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A3.2e.wide.Z",
+  "role": "resolution",
+  "sha256": "6092dc7497a87c9a1b1c3a8931959f4f501081ce83adc34b1a631d7ecba8ea39",
+  "n_bytes": 2626816
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "9aae9f8dfb09f1423dec6a7130306644e9161fa2b28a8ce7fade66a32613cfce",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "2c00c6757aa535df8ceecee6bf3be1ec7498df66bfff2566f3f9feb5d6f3d10c",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.L",
+  "role": "pilot",
+  "sha256": "edc864a3e7ef8442cdbf812d3d1b155838798cf97dcc700c2835428d2df95d46",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "fa6189754f9dca8061f6a46c95c1dabbf3711876c135145f0d02ac79bfc72d21",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "d6d827b911d19b3291afa0094964036001718ade740a43edd37ed0b6a8dec76f",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.W",
+  "role": "pilot",
+  "sha256": "efa24f1fb59104d62f0922e8aada9c1076ef84fb813bcbdc445e36698081de04",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "fa102f9af452b8886ce575e877991a737935f01e38edd28e39521972bf18d309",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "5e7e4eee767aa8227a2b509d6418e8c70c23c291a9ff5e31e70ed23e5a81ed06",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "bba710ff2bc4e5a7c773a9a5ef7747751ebbf69342c35c66593ad493b8fbb3a3",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.L",
+  "role": "pilot",
+  "sha256": "0f29bc8020195dd764ab7320d5ef392a0780b821f695b5f945b19fb4315db826",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "9781a51e1ffabd15d74bbc004c29d6347b8766d1458b69ba7001bdd7e360ee66",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "c759843a985da4110869b18ebd22a764315423e0227505bfacc14738393026f3",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.W",
+  "role": "pilot",
+  "sha256": "06e5a5d48e6585986582fb778e00e46eb61cdf30aa13f2bfaa9d210c6d214281",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "A4.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "3d2c141df596dc987bb60dee4e93f2a1daa7dd50bd411be7c4806caee1ddfc3f",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "d2ec12464bce7c1b219e4f4e14ec2f1c17f4543d1ecb59b5b253f54f0d12442d",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "3edcf94909015ae91fa0d82c6c8a8d745f4a77919efd55688271fb3ae14baa41",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.L",
+  "role": "pilot",
+  "sha256": "47ab7073ca53a54c7720d290cfc03785745b42e53c997759440393337f8915bf",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "5afccd228d9deb99fde94a64802439080e3bceeb4474e21d55151d57580ba9a2",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "6c7cd8671ebe671340ab42a4275477763b46ee698b4023b0589019cb20233a28",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.W",
+  "role": "pilot",
+  "sha256": "4242512c7d96242aab9995fc906787125264659da117febabac94ac3bf6a02a6",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "3585c3edc93e170e0d27637795460d5be74ae63fcb6e84d85c08d87f14a69a75",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "b68e43bb6f15177bd6fc855398b0c7d4224dffc22d36c082b0a85edad1c15bbb",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "652e08ee93e3cda07994244be6a6f605b9df1d303910a9d8319cf3d707e6ce6c",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.L",
+  "role": "pilot",
+  "sha256": "5d6d9f42d5933df54da35a6f2744bb74969085c800c4df3ad61c761557816ec2",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "c1129cb345fe2dcc0bdf92a9e0d2db552c2c6f0939aa47c415b96f7eb10b2960",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "9a218927cf22c5b4cee640de589ea41e613e04630acf60cd48980837a62448fd",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.W",
+  "role": "pilot",
+  "sha256": "ff3c9eb9a044887cb4159f9ed5098412f9008b56bf4d48fa1f8af20ffa0be4a3",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D1.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "7b741149bd82c57da13a803d7db8d96c4fea16251650606390a5cf9cb261ec0d",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "9f13ed72b9b618cae3a5827e41178dc184d391623624ce674a5c892c33644837",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "18b736f7119a307e4b76bd514e98e436199649dc238d7227a7f4af33499522f6",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.L",
+  "role": "pilot",
+  "sha256": "0de4faf81eecf81bd88081c57af3c626a84961a1e2504da489b9a12be60eff17",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "3b065bbf72b527f766e8c1bc64bb13f43b9d3a247c0b98ea26c31ef9c931bcc5",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "87f448f2306e7e0bccfd1a6090b0618b2c58fd107d85d889d6c9305896e1d474",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.W",
+  "role": "pilot",
+  "sha256": "b3e87034c20ae489d6209149d54501e8b5cf27796ca55748df9427baa81972fe",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "70c321950b4eab69670d289c60d41e7bfe48617fd5ef03e9c9d3b86545df7fa8",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "9d8bc19faa16309f66202f1b62ab51c766da411f5ec5bc3f3e5946884d9443dc",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "8dbbd4bc73ff65fbf144a6232d7950b2c4faae85c0b25d20c2cf444cb4f2e255",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.L",
+  "role": "pilot",
+  "sha256": "be9822a875cb102bf8442fdc7bd3ff6126f7f998bc29fb8843501de5c040e107",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "7eed40fffbca8b83a672b58cc33b11eda201df55496533df94e781aa1740e7bb",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "75cacdea69f6bc86cec70c5cbc5fabcaa087b422c48284a2c00aaf9bb1da33d6",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.W",
+  "role": "pilot",
+  "sha256": "c62b4a0b7544f308977b4e4b69df29bb643d41a16b952dafd91b0d486a0aa654",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D2.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "917725468aab0c3e24f43e65ca0795d7682266ff42b2744818070872b7b9fbc7",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.fine.B+",
+  "role": "resolution",
+  "sha256": "c0accacd01efe956fafa54d52c890dd2f46ce54a7581d2f84f1ddca78836244f",
+  "n_bytes": 3991340
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.fine.Z",
+  "role": "resolution",
+  "sha256": "f654b73d0418b20d45fbb057a9b3472cc16d868373a79fda9de26165a2ff95cd",
+  "n_bytes": 3991332
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.hdt.B+",
+  "role": "resolution",
+  "sha256": "ac412811c6051d2aee3eeddff533231c4fbd75c83f3f493b693dfe653a9377b6",
+  "n_bytes": 4002564
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.hdt.Z",
+  "role": "resolution",
+  "sha256": "a5f38875e86b02e2fc37375434c8a634ad1bb3649cc86f9b910e182ce8df9708",
+  "n_bytes": 4002556
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "568c9fd3d7419284eb4cc2f0590e8d82d244046613b1378d560e172b301e119f",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "ff5f9de1eb74c1c144592ae325f499c164f330063b9de321401d7ced08fab101",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.L",
+  "role": "pilot",
+  "sha256": "dc4fa59e6aa4004a50f181b80741b98faec5c7c346aebee10e836ffdd6974a88",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "2f6d847a5e218e6fc9208e2f9ebab16068ee48518eb894f863a76c58c6013486",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "52d0678f3d80747faf6a625e3777e095fd7c6a461070d7dadcf7b2bdc1f62d06",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.W",
+  "role": "pilot",
+  "sha256": "2523f750c00281fdc01e0e4e567e3552152b10e240d910be641db858050b774d",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "2ed015afefe2523dedb55ef40e848978bdde29abcfadb7d5ee09e843f893e23c",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.wide.B+",
+  "role": "resolution",
+  "sha256": "503750eee180ea68463f2d87a0cca13f320020652e6e58f20439d3622eb8fb0a",
+  "n_bytes": 2621452
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.1e.wide.Z",
+  "role": "resolution",
+  "sha256": "14e77b7d14b7e3b936dd751a3f140e1641f954cda00ee75eb159357f2bdf54bc",
+  "n_bytes": 2621444
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.fine.B+",
+  "role": "resolution",
+  "sha256": "ab4f4bb1e6d30c0f4d6de70c473756856300830005d14d05bf0cd4edbf26527e",
+  "n_bytes": 3996712
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.fine.Z",
+  "role": "resolution",
+  "sha256": "b57c2de2c4f9f55a2768c9affee941ac9d8bd3365043a254c80fdfe41e8e8583",
+  "n_bytes": 3996704
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.hdt.B+",
+  "role": "resolution",
+  "sha256": "79aa7c913f9631e6320301e336e26ff48abcc4bb596ce9cc031ce24b887d2046",
+  "n_bytes": 4013056
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.hdt.Z",
+  "role": "resolution",
+  "sha256": "0cd57a3840dc10fb0d0f7e07aa60ca87aa8da355b7199a540db7fc0bb3e2407c",
+  "n_bytes": 4013048
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "8d753df5b9d0aafc1c2c0e644f72df1dc4958892a749a3ddae6693d2a7f9ea00",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "189f9c4037738ff0fa047d7a26d6c34afcf982279ae815e48e3876267da90ec4",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.L",
+  "role": "pilot",
+  "sha256": "8fea43711ec3fd56c5bef668351b985c876d17de3b204d7594d73a9bea24f2de",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "bcb728999208668654d4d4072ffb48601466e5be66ca4868f225557fef479f05",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "fa6de8182306d99d12f58dc29da480da224487140a6dd5c0743d1f69b06cc27b",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.W",
+  "role": "pilot",
+  "sha256": "fcf71340042b5e9ada70f1be48f78d2d6ce86bd3c97de2e6249d85d02794a4a0",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "dd45dde5ba2f072a5040dec5f07f40970e03accf952217e6a84ab13ddd7d540a",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.wide.B+",
+  "role": "resolution",
+  "sha256": "32cfa7ea486dbd8b4de71dfc0a5c2ad50b81e15868323a99aec926f938696bba",
+  "n_bytes": 2626824
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D3.2e.wide.Z",
+  "role": "resolution",
+  "sha256": "95fb516a63e893c2abbaa43fcb92107da67544da6b7353da2ebf64e859d1e061",
+  "n_bytes": 2626816
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "153e0ea731401a12cfab03e636b102cc6b0c4cac01cbd1e97bf13aa5b74be9c9",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "6c59b8dee238cc6a92c35d15c9c7837aed876de2e3b4ee5098b94a0b12e04cd6",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.L",
+  "role": "pilot",
+  "sha256": "0b21d8aa5e9f77058b50766c7c9f946ecf7adaa10d62417d336312e9cfc8a61f",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "34d21ac5a572970392ccdb7d6bfdfe9d2756f6bd294f0ba7612552d6ad3ab38b",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "dc69513218ea12acd1d144d93e9d0e910753332b368b8070ef3397b5eae577e8",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.W",
+  "role": "pilot",
+  "sha256": "ca3a84d8e10fce2d3eea08414b576826e4a84a1be112381c6b67c951ca6fad66",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "e8cffa656e0102653fb1e1a38641ca5625e44d47e386291ea98d170bededea0d",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "ae28a9cb1175a1fe58d1f04094df67e4b634e38613ee711ece7b32ecb3cfc4b2",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "76c3929e8b73735f29a679189495cb929642a05cee9652265cc2a8a2d5253228",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.L",
+  "role": "pilot",
+  "sha256": "fb8084cda7d383c7002ebef8657e228dd985d54a68b521177c87582fb78192fa",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "dcfe223169dfe1b434d90a1a7d70fba0164b9ae4b895b81c27d5b84514410f3c",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "df74e6fd4781992dc454075293bc62264e4c5bae8c120f95ef393cf47a9a2262",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.W",
+  "role": "pilot",
+  "sha256": "40d1105cdc21f27fc7b8bbb5a811d029b7b0a363bcfb33664c909163265e3120",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "D4.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "3efc263309c7f2111d671fd04d755c715c4d8f57f9d6dc7b68bf2b65a11f820d",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "5dea84a25031351a902a94d8d4a8dd33fef56d72407d4c7822517462f49a41de",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "02552a091f31a1cefe44f09a6817440b0d83950fd186c22dd0804cb5ea0b6462",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.L",
+  "role": "pilot",
+  "sha256": "78ffc869c3ddfa335cc0922554aba87fe240b808bd39157960ffec7f96d615cd",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "5c8d13d9a3879364b4ad74c0feec38df068ab0c517abdae2d875b51654a6e710",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "a9daa488f7e04412d69e6e48dae9d831c206d69ef2e67c34d1c3981065e6fdb5",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.W",
+  "role": "pilot",
+  "sha256": "b8782eaf41cf5ef84d05239892b23d114865b2bc3a193e153b24ca04163c3a97",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "ec534f40c90a38e3b86fd14ed301b679ede6e274590f082eff19f50277973870",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "a6f13aca313694060385e370d1330e880d32cd538c62fb7a50fcc9d27d7596f6",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "b0df144522926b58b4daa0ca7388471070097e92984d406af1a951c8bd0946dd",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.L",
+  "role": "pilot",
+  "sha256": "cc069535fb478f3d29de399c1f64d183bf86986578b0ded38c4f01e7737bc705",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "8053e6ad7fcfd5c507e24828932532a29bc17e57df11b7f750df0dc39dd85a2c",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "83eda1bb3d3e824eb553913252b309f07f87ec15351615bfa8e0db62f8991dfd",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.W",
+  "role": "pilot",
+  "sha256": "59d304c1da044bc2b7a6764862d4cde9ce58c02ede70785e576305dad65f75f2",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S1.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "8c8c5fb4cccbd02c197e601becf15d648ab8f4785cdd759b1a0ad7562ed1d4a8",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "2bbad74642beffe135ae3c2a2420e599ea315e3d4a0552904852663203491ee7",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "308781cb5585b6f826cc68db319473f8b71da0ca89af00e482ea1578df916698",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.L",
+  "role": "pilot",
+  "sha256": "14d23fa86fa081eeb75b4d70dfb90f6d77662ddbde5a32ccf79c0aac5d28e34a",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "d725315268f9b864e16671f3e99e062adca1ede969b19cf46fc306e9aedf165c",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "7155303bc5d256c794f396c8023f823eaf1926d0aa80f4bb16c305b7d9991f10",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.W",
+  "role": "pilot",
+  "sha256": "50a85ec2737bbd0f2477c8f6792e6e11a59ea11e4480d947f21a635b0dd0a9c2",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "4364f34b1827146b92bfa9062932db48ffaa16e6911243e62c8a1054c22bd22b",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "33c83f05dc9d7c7441fede275bc5f20258bdc1a5d6895e4f8f42cc64e9ae23a7",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "47fc569707473c728e787058e892a5af9a807ee7552a007eeb62aab1edc54abf",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.L",
+  "role": "pilot",
+  "sha256": "62a46462126f4d77ebee67a28f9122a7c6b5b6eb4f51374cd8fa10aead8b43cb",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "c1320a83e69ff3b77873296287f996408caade1b9cc26bde5d0a1ab6d930d45a",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "0f5b81975b3f05951f11758793527fa809f642e9b9eb852652c2706e8b0820d2",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.W",
+  "role": "pilot",
+  "sha256": "1721fe3c730a3f3abd6cf73892fd672fd4587e03e5512efb6d28096395efc77a",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S2.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "80cf93fbf3173bc63a6f3a8f865b416dc25cdefd4997e6b3c1bf7859f857e338",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.fine.B+",
+  "role": "resolution",
+  "sha256": "306158cda440dc2c7d03a7cfdd24fa197645209f44aa14ab301193f450c1c99b",
+  "n_bytes": 3991340
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.fine.Z",
+  "role": "resolution",
+  "sha256": "7d890e8ea13d533ae57c932a33ff4efc64853c6c7fbe62dd485fd75cd11aeb6a",
+  "n_bytes": 3991332
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.hdt.B+",
+  "role": "resolution",
+  "sha256": "dd39df1ed840726de720742474582cc9bcaaa474439e11abb8a519a467307875",
+  "n_bytes": 4002564
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.hdt.Z",
+  "role": "resolution",
+  "sha256": "d0f7d69f4087eb7032cb4551b3d55d08575689890ece5a64cb2ee2b4d5834959",
+  "n_bytes": 4002556
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "085e04f15aadc4779c736463b0836f5a3b35bc996b6f750ce6613383bd75c87c",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "775005d9255897dfd38df66ff598827bda990b6895f715bcc5c962b11045c47a",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.L",
+  "role": "pilot",
+  "sha256": "6e831dfaadf4ddc3ea2af4811898d83077eb5f22c75ac3f0cc1006f6c0730ed5",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "629d325cb056170cf33247a8f48aeeb092de139c700f76b028309b3d43660e38",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "16ff986394c606c0d410debf52e5c7a28931959eb81799437324858e4c37a6fe",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.W",
+  "role": "pilot",
+  "sha256": "74634c88303d64e472f59f1dfb9f0977bf30f07d308249d07dd8f08db7ea9283",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "245003853d7114dc184b6a353a8033d2e4fee835d8a270199dfffe23543c6dfe",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.wide.B+",
+  "role": "resolution",
+  "sha256": "e1d3a4c88b5135fd743ec041f10cbb25a134413426e4f82c3e39e756564fbfb4",
+  "n_bytes": 2621452
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.1e.wide.Z",
+  "role": "resolution",
+  "sha256": "bd43307097e2c2b78dc71aee0acbb0a9542a8801f2d22f838f1d71d5016f122e",
+  "n_bytes": 2621444
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.fine.B+",
+  "role": "resolution",
+  "sha256": "3ac910061a1f10fc02a3190d787262061256845f84ce100631db50a55c9820a5",
+  "n_bytes": 3996712
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.fine.Z",
+  "role": "resolution",
+  "sha256": "dbce92b2042ce4db44d765918882e3c5d6fc91c6a80d273a008b515bd4df6ab8",
+  "n_bytes": 3996704
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.hdt.B+",
+  "role": "resolution",
+  "sha256": "557910863e1442976ceebb4b90aeb3c31c52efa6dc8e64a27f943e623be57f58",
+  "n_bytes": 4013056
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.hdt.Z",
+  "role": "resolution",
+  "sha256": "11c00f14853af3484603111908fa8587d63b590e29cae613ff53de504a2c803a",
+  "n_bytes": 4013048
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "7f4dcfbbfe15cdf2666ff7f63bc5d2d6953e4c60129d4d4297cd2d511a44074d",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "4193c6e35ea232db7dbda14517499a906cc06fdf3eb981a26eea67f6669a4a25",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.L",
+  "role": "pilot",
+  "sha256": "608a832a4f34da9196fe817b341cd98601f0c221d4536463456cbcd6448f7833",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "399882dc1f41cb439d00e50a757cc8eab9cca97900182af3670a626d4a2a2fcc",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "461fd9228ac30ec7684684d238d89ae2a63841d2e3d664fff360c384811b1306",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.W",
+  "role": "pilot",
+  "sha256": "0bc1813647146656ede2f9d1b7f6e18e3ad1e7e90befbab041f5e7d5d143b10a",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "a45e8961b292282e2dae8c2b69a3fcd66ba4b744992919dd61479b63aa18609f",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.wide.B+",
+  "role": "resolution",
+  "sha256": "496fa360d5a63fdf74197bab0d7df25a2813bbdcfb2e0904dc95dd0c49827468",
+  "n_bytes": 2626824
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S3.2e.wide.Z",
+  "role": "resolution",
+  "sha256": "b367132620df60ae44f2468ab89c87b1f0f843d960c48dd4218d11631430e257",
+  "n_bytes": 2626816
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.B+",
+  "role": "pilot",
+  "sha256": "4bef8e68d3c4ae5ba67c2b3a061c474934a9e7ec5f5790d583af9dc731280522",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.B-",
+  "role": "pilot",
+  "sha256": "b375065ade49690c99e5f15f4037af9f56cff0909ea0265cb00eb6d2cb63ec39",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.L",
+  "role": "pilot",
+  "sha256": "21e4714c17c163cf6259267b2cf815641ee6b04e04b915f35a1fa49bf4ccb75b",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.T+",
+  "role": "pilot",
+  "sha256": "0a89b461659cb9b1b308fff565aec99481e84e8290c01c91a1651d8c634d6731",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.T-",
+  "role": "pilot",
+  "sha256": "f8548868bba5d20913774b2ed751931c4b97f382bfa2f9e7aa785d9ea760c747",
+  "n_bytes": 2005764
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.W",
+  "role": "pilot",
+  "sha256": "ec1e33fbcbd63dbcaf1f6f361e9fc9c26e32d3dc48224049a6c813b3b343b8c4",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.1e.nom.Z",
+  "role": "pilot",
+  "sha256": "fa222b178775148107c4e0a89081ef1a973e337d2923d60566f32d5a0eebe656",
+  "n_bytes": 2005756
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.B+",
+  "role": "pilot",
+  "sha256": "87dd3261f8039b0c237c1ee587da3e49fc0f3165acda934d3e5c8ddd92d092d4",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.B-",
+  "role": "pilot",
+  "sha256": "dd6c2c79315f3a95c046cdd9dd2e8971e9be5cb37c944f54f9e25c00de0f8160",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.L",
+  "role": "pilot",
+  "sha256": "6ac8c4af2f9fd47c23780e695a5ac0acc70500b63db714259e5a03dc74106a02",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.T+",
+  "role": "pilot",
+  "sha256": "e70bc0249f51432afadaac501b1f6a4d488d4041bac62a175b93b0d1e6a85a7f",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.T-",
+  "role": "pilot",
+  "sha256": "c6b80c5d6758cde4291ec027204c91e83bf0a5dbc1f743d3b42bc583f89a6306",
+  "n_bytes": 2011136
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.W",
+  "role": "pilot",
+  "sha256": "0b4f3e6e514bd20ff465379c56f95a4ab9800723687b5e4c447b4966c810551a",
+  "n_bytes": 2011128
+ },
+ {
+  "run_id": "pilot-001",
+  "trajectory_id": "S4.2e.nom.Z",
+  "role": "pilot",
+  "sha256": "c9512bcbda808a1be60f3dfe66e6b485c5af95e0d4aa7875817df29055623215",
+  "n_bytes": 2011128
+ }
+]
