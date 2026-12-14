@@ -6,13 +6,14 @@
 | Issue | None linked |
 | Brief | [experiments/E001/brief.md](experiments/E001/brief.md), Athena's Revision 1 of 14 December 2026 UTC. SHA-256 `c6423f6f17973c915ec850af63e4773f7b006e666056a907f30a3af57d620fca`. |
 | Base commit | `440d981` on `main`, the revision the brief was reviewed at |
-| Working branch | `claude/e001-pilot`, local only |
+| Working branch | `claude/e001-pilot`, local only, not pushed |
 | Merged evidence | E000: [PR #1](https://github.com/JackWetherell/lqm-density-propagation/pull/1) from `claude/e000-idea` merged at `a4ea7c7`. Jack accepted E000 on 2026-12-13. |
-| Stage | E001 implementation and tests. No official E001 run exists yet. E001a (calibration) comes first, then E001b (twelve matched families). E001c is a proposal for later approval. |
+| Stage | E001a (calibration) and E001b (pilot of twelve matched families) are complete and reported. Work has stopped for Jack's decision. E001c has not started. |
+| Runs | Calibration `cal-001` at code `c5ddd86`. Pilot `pilot-001` at code `a2b5bce`. The two commits differ only in review and notebook files. Clean-clone reproductions `cal-r01`, `cal-r02` and `pilot-r01` (partial: S1, D1, A1). All under `runs/E001/`, local. |
 | Subagents | Five workers are defined in [.claude/agents/](.claude/agents/), with shared rules in [.claude/subagents.md](.claude/subagents.md), merged in [PR #5](https://github.com/JackWetherell/lqm-density-propagation/pull/5) at `440d981`. |
-| Latest result | E000 `run-001` at code `ec1ce20` passes every acceptance check. Largest D(iDEA, reference) is 6.0 × 10⁻¹⁴ at s = +1, t = 4.00 a.u., against a limit of 10⁻⁶. All five deliberate errors fail. See [experiments/E000/report.md](experiments/E000/report.md) and the errata under Decisions. |
-| Pending decision | After the E001 pilot report, Jack chooses whether to freeze Dataset v1, revise the physics or sampling, or stop. |
-| Next owner | Claude implements E001 with the five workers, runs E001a and E001b, and returns the lab report to Jack. |
+| Latest result | E001 report verdict **READY FOR REVIEW**: every condition of the proposed readiness rule is met. Calibration: largest D to the independent route 2.5 × 10⁻¹³ against 10⁻⁶, all 14 planted faults rejected. Pilot: 204 of 204 trajectories stored, no family quarantined, 144 of 144 driven trajectories resolved, no state file written. Box and grid response ratios at most 0.027 and 0.028 against a proposed 0.10, with the nominal box differing from the wider box by D up to 2.6 × 10⁻³ late in the run. See [experiments/E001/report/report.md](experiments/E001/report/report.md) and [report.pdf](experiments/E001/report/report.pdf). The independent reviewer recommends a pass, in [experiments/E001/review/scorecard.md](experiments/E001/review/scorecard.md). |
+| Pending decision | Jack chooses whether to freeze Dataset v1, revise the physics or sampling, or stop. The lead recommends settling the box with one small study before freezing. |
+| Next owner | Jack decides on E001. Athena reviews the evidence and settles the open points for a Revision 2 of the brief. |
 
 ## Environment
 
