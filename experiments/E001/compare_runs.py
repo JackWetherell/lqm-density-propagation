@@ -4,11 +4,13 @@ Run from the project root, after both runs have been checked with check.py:
 
     python experiments/E001/compare_runs.py RECORDED_RUN_DIR REPRODUCTION_RUN_DIR --out DIR
 
-A reproduction may be partial: every trajectory it holds must exist in the recorded run, on
-the same grid and with the same recipe, and agree in density to the limit of section 8 of
-brief.md (maximum D <= 1e-6). The control verdicts of the two checks must be identical and
-neither run may hold a state file. Bitwise equality is reported and not required, because the
-eigensolver's start vector cannot be seeded. Writes comparison.json to a new directory.
+A reproduction may be partial, but it must be complete for what it declares: every trajectory
+that its stage and family filter plan must be stored in it and in the recorded run, on the
+same grid and with the same recipe, and agree in density to the limit of section 8 of brief.md
+(maximum D <= 1e-6). Both runs must have a finished latest check that still describes their
+archives. The control verdicts of the two checks must be identical and neither run may hold a
+state file. Bitwise equality is reported and not required, because the eigensolver's start
+vector cannot be seeded. Writes comparison.json to a new directory.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 import check
+import evidence
 import schema
 import validate
 from distance import density_distance
@@ -30,10 +33,26 @@ DISTANCE_TOL = 1e-6
 INPUT_ATOL = 1e-12
 
 
-def latest_outcome(run_dir: Path) -> dict | None:
-    """Return the most recent check outcome of a run, or None when it was never checked."""
-    outcomes = sorted(run_dir.glob("checks/*/outcome.json"))
-    return json.loads(outcomes[-1].read_text(encoding="utf-8")) if outcomes else None
+def current_outcome(run_dir: Path) -> tuple[dict | None, list[str]]:
+    """Return a run's latest check outcome and why it cannot be relied on, if it cannot.
+
+    The outcome must be the most recent attempt, finished, and still describe the archives
+    (see evidence.py). Its verdict is not judged here: a reproduction is asked to reproduce
+    the recorded verdict, whatever it was.
+    """
+    outcome, _, problem = evidence.latest_check(run_dir)
+    if outcome is None:
+        return None, [problem]
+    return outcome, evidence.stale_reasons(run_dir, outcome)
+
+
+def planned_ids(record: dict | None) -> list[str] | None:
+    """Return the trajectory IDs a run declares it should hold, from its stage and filter."""
+    if not record or record.get("stage") not in ("a", "b"):
+        return None
+    if record["stage"] == "a":
+        return check.calibration_ids()
+    return check.pilot_ids(tuple(record["family_filter"]) if record.get("family_filter") else None)
 
 
 def compare_trajectory(recorded: dict, reproduced: dict, sector: str) -> dict:
@@ -86,15 +105,35 @@ def compare(recorded_dir: Path, reproduction_dir: Path) -> dict:
     """Compare two checked runs and return the comparison record."""
     recorded, reproduced = check.load_run(recorded_dir), check.load_run(reproduction_dir)
     trajectories, problems = {}, []
-    for trajectory_id, path in reproduced.archives.items():
-        if trajectory_id not in recorded.archives:
-            problems.append(f"{trajectory_id} is not in the recorded run")
+
+    # The scope is what the reproduction declares, not what happens to be left in its folder.
+    reproduced_record = reproduced.record or {}
+    expected = planned_ids(reproduced.record)
+    if expected is None:
+        problems.append("the reproduction has no run record that states its stage")
+        expected = sorted(reproduced.archives)
+    missing = [t for t in expected if t not in reproduced.archives]
+    extra = sorted(set(reproduced.archives) - set(expected))
+    absent_from_recorded = [t for t in expected if t not in recorded.archives]
+    if missing:
+        problems.append(f"the reproduction lacks {len(missing)} planned trajectories: {missing[:6]}")
+    if extra:
+        problems.append(f"the reproduction holds trajectories its stage does not plan: {extra[:6]}")
+    if absent_from_recorded:
+        problems.append(f"the recorded run lacks {len(absent_from_recorded)} of them: "
+                        f"{absent_from_recorded[:6]}")
+
+    for trajectory_id in expected:
+        if trajectory_id not in reproduced.archives or trajectory_id not in recorded.archives:
+            continue
+        first, second = recorded.trajectory(trajectory_id), reproduced.trajectory(trajectory_id)
+        if first is None or second is None:
+            problems.append(f"{trajectory_id}: an archive cannot be read")
             continue
         sector = schema.parse_trajectory_id(trajectory_id)[1]
-        entry = compare_trajectory(recorded.trajectory(trajectory_id),
-                                   reproduced.trajectory(trajectory_id), sector)
+        entry = compare_trajectory(first, second, sector)
         entry["bitwise_identical"] = (
-            hashlib.sha256(path.read_bytes()).hexdigest()
+            hashlib.sha256(reproduced.archives[trajectory_id].read_bytes()).hexdigest()
             == hashlib.sha256(recorded.archives[trajectory_id].read_bytes()).hexdigest())
         trajectories[trajectory_id] = entry
         if max(entry["inputs"].values()) > INPUT_ATOL:
@@ -102,24 +141,37 @@ def compare(recorded_dir: Path, reproduction_dir: Path) -> dict:
         if not entry["max_d"] <= DISTANCE_TOL:
             problems.append(f"{trajectory_id}: max D {entry['max_d']:.3e} exceeds {DISTANCE_TOL:.0e}")
     if not trajectories:
-        problems.append("the reproduction holds no trajectory")
+        problems.append("no trajectory could be compared")
 
-    differences = verdict_differences(latest_outcome(recorded_dir), latest_outcome(reproduction_dir))
+    recorded_outcome, recorded_stale = current_outcome(recorded_dir)
+    reproduced_outcome, reproduced_stale = current_outcome(reproduction_dir)
+    problems += [f"recorded run: {reason}" for reason in recorded_stale]
+    problems += [f"reproduction: {reason}" for reason in reproduced_stale]
+    differences = verdict_differences(recorded_outcome, reproduced_outcome)
     problems += [f"verdict differs: {item}" for item in differences]
     state_files = {"recorded": validate.audit_run_tree(recorded_dir)["state_files"],
                    "reproduction": validate.audit_run_tree(reproduction_dir)["state_files"]}
     if any(state_files.values()):
         problems.append(f"state files present: {state_files}")
 
+    def revision(run: check.Run) -> str | None:
+        return ((run.record or {}).get("sessions") or [{}])[-1].get("code_sha")
+
+    def check_id(outcome: dict | None) -> str | None:
+        return None if outcome is None else outcome.get("check_id")
+
     worst_id = max(trajectories, key=lambda key: trajectories[key]["max_d"], default=None)
-    reproduced_record = reproduced.record or {}
     return {
         "recorded_run": recorded.run_id, "reproduction_run": reproduced.run_id,
-        "recorded_code_sha": ((recorded.record or {}).get("sessions") or [{}])[-1].get("code_sha"),
-        "reproduction_code_sha": (reproduced_record.get("sessions") or [{}])[-1].get("code_sha"),
+        "stage": reproduced_record.get("stage"),
+        "recorded_code_sha": revision(recorded), "reproduction_code_sha": revision(reproduced),
+        "recorded_manifest_sha256": (recorded.record or {}).get("manifest_sha256"),
+        "reproduction_manifest_sha256": reproduced_record.get("manifest_sha256"),
+        "recorded_check_id": check_id(recorded_outcome),
+        "reproduction_check_id": check_id(reproduced_outcome),
         "partial": bool(reproduced_record.get("partial")),
         "family_filter": reproduced_record.get("family_filter"),
-        "trajectories_compared": len(trajectories),
+        "trajectories_planned": len(expected), "trajectories_compared": len(trajectories),
         "bitwise_identical": sum(entry["bitwise_identical"] for entry in trajectories.values()),
         "worst": None if worst_id is None else {"trajectory_id": worst_id, **trajectories[worst_id]},
         "max_abs_density_difference_per_bohr": max(
@@ -143,7 +195,8 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(comparison, handle, indent=2, sort_keys=True)
         handle.write("\n")
     worst = comparison["worst"]
-    print(f"Compared {comparison['trajectories_compared']} trajectories of "
+    print(f"Compared {comparison['trajectories_compared']} of "
+          f"{comparison['trajectories_planned']} planned trajectories of "
           f"{comparison['reproduction_run']} with {comparison['recorded_run']}"
           + (" (partial reproduction)" if comparison["partial"] else ""))
     if worst:
