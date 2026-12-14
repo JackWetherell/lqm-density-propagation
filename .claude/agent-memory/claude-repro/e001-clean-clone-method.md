@@ -14,3 +14,12 @@ metadata:
 - `validate.audit_run_tree(dir)` can be called by plain path on a run directory in the main checkout (read-only).
 - Spot check by hand: dx from `x[1]-x[0]`, N from the `sector` scalar (`1e`/`2e`), D per frame is `dx*|a-b|.sum(axis=1)/(2N)`. Run helper scripts with `python -I`; pass paths as arguments.
 - The environment's `OMP/MKL` thread variables are unset on this machine; only the two exported ones are set.
+
+## Stage-b partial pilot (added 2026-12-13)
+
+- Pilot commands add `--families S1,D1,A1` to `run.py --stage b` and `check.py --stage b`; `--calibration` points at a calibration run in the same clone (needs its own fresh `cal-<id>`, run and checked first). `compare_runs.py` takes no family flag and picks up `partial` from the runs. About 90 s for the partial run, about 1 s for its check.
+- `bc` is not installed here. Time commands with `date +%s%N` arithmetic in bash. Wrap each command in a small script that logs to scratch and prints rc, wall and the log tail.
+- `run.json`, the manifest `header` and `outcome.json` all carry `partial` and `family_filter`; `run.json` has `planned_trajectories`. The manifest `trajectories` list entries carry `family_id`, `drive_id`, `file`; sector is in the file name (`.1e.`/`.2e.`). Archive file names replace `+` with `p` and `-` with `m`.
+- A filtered check drops the `resolution.*` rows (they need S3/D3/A3) and shrinks coverage, leak comparisons and window-count scope. Diff outcome `checks` as dicts keyed on `id` and list the unmatched ids separately; the "worst" case names differ because the scope differs.
+- Archive keys for spot checks: `n` (density, frames x grid), `x`, `t`, `v0`, `u`, `sector`.
+- Plain `python -I` with `sys.path.insert(0,'experiments/E001')` is enough to import `validate` in a clone.
