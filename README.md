@@ -6,23 +6,23 @@ Start with a nondegenerate ground state, a fixed interaction and a specified spi
 
 | Read in order | What to take from it |
 | --- | --- |
-| 1. This README | Current scope, first task and how to resume work |
+| 1. This README | Current scope, setup and how to resume work |
 | 2. [Project proposal](Project-Proposal.pdf) | Physics, model, competing explanations and experiments E000–E004 |
 | 3. [Project workflow](Project-Workflow.pdf) | Roles, GitHub handoffs, evidence requirements and the complete E000 specification on the last page |
+| 4. [Visual guide to the model](vizualisation/LQM-Architecture.pdf) | Follow one patch through the four encoder blocks, read out a density and test what each layer encodes. |
 
-**Starting point** · The independent CPU reference has been checked. The local iDEA comparison is pending. There is no trained LQM result in this package. These three files can initialise an empty repository. After onboarding, use the latest accepted `STATE.md` and linked brief for progress.
+**E000 calibration.** [The iDEA run](experiments/E000/report.md) passed the [frozen checks](experiments/E000/brief.md) on 79 interior points. Its largest density distance from the independent reference was 6.00 × 10⁻¹⁴. The 128-point transformer is a proposed design. See [STATE.md](STATE.md) for the next decision.
 
-## First session with Claude Code
+## Set up a checkout
 
-Paste this prompt in a session opened at the repository root.
+Use the project environment for both the independent reference and iDEA. The recorded run used Python 3.11.4 and `iDEA-latest==1.1.0` from PyPI. From the repository root, create the environment once and reuse it.
 
-> Read README.md, Project-Proposal.pdf and Project-Workflow.pdf in full. If needed, extract both PDFs with pdftotext -layout. Read any existing project instructions, STATE.md and active experiment brief. Check the Git root, branch, changes, remote, assigned issue and running jobs. Preserve existing work.
->
-> Summarise our research question, explain how the model starts from one density, and distinguish E000 from training. Tell Jack which inputs and permissions are available, what is missing, and your plan for the first CPU run.
->
-> Work on E000 within the agreed scope. If only the three onboarding files exist, create a local branch, a minimal STATE.md, .gitignore and experiments/E000/brief.md from the workflow. Restore the independent reference using the instructions below. Keep iDEA separate. Record any incompatibility with the specified physics. Do not substitute another solver for iDEA.
->
-> Return the branch and commit, tests, run ID, largest discrepancy, report and next decision. If the local solver is unavailable, finish the independent checks and mark the comparison pending. Do not train, scale up, or change the frozen tolerances. Use only the GitHub actions Jack has authorised.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-lock.txt
+```
+
+Read [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md), then check the [shared mailbox](agent_connection/README.md) and the active brief. Messages on the separate `agent-connection` branch are public. Keep unpublished results and private data out of them.
 
 ## Current scientific choices
 
@@ -57,10 +57,10 @@ If remote access is unavailable, hand off a reviewed archive of tracked files wi
 
 ## Reproduce the independent E000 check
 
-The solver below uses NumPy and SciPy on CPU. It is included so these three documents are sufficient to start. Materialise it once on the working branch. The command checks its SHA-256 and refuses to replace a different file. If an existing project has its own reviewed reference, reconcile differences first.
+The tracked [reference](experiments/E000/reference.py) uses NumPy and SciPy on CPU. The optional checksum check below verifies it against the embedded copy and restores it only if missing.
 
 ```bash
-python3 - <<'PY'
+.venv/bin/python - <<'PY'
 from pathlib import Path
 from hashlib import sha256
 
@@ -82,18 +82,18 @@ print("Verified", dest)
 PY
 ```
 
-Use a project-local Python environment. If `uv` is available, these commands run the reference in isolation and leave the iDEA installation untouched. An existing environment with NumPy and SciPy can run the same script directly.
+Run the reference with the project interpreter.
 
 ```bash
-OPENBLAS_NUM_THREADS=1 uv run --no-project --with numpy --with scipy python experiments/E000/reference.py
+OPENBLAS_NUM_THREADS=1 .venv/bin/python experiments/E000/reference.py
 ```
 
 The reference prints 15 selected rows. At time 4 a.u. the signed first moments for cases 0, +1 and −1 should be approximately 0, −0.2005034247 and +0.2005034247 bohr. Compare numerically, allowing floating-point differences. A match here verifies only the reference.
 
-After an **independent iDEA run**, replace the example run ID below with its actual ID. Use the full-array comparison, including all 81 times.
+The [run instructions](experiments/E000/report.md#commands) show how to generate the local iDEA output. Replace the example run ID below with the ID of your independent run. Use the full-array comparison, including all 81 times.
 
 ```bash
-OPENBLAS_NUM_THREADS=1 uv run --no-project --with numpy --with scipy python experiments/E000/reference.py --check runs/E000/run-001/idea.npz
+OPENBLAS_NUM_THREADS=1 .venv/bin/python experiments/E000/reference.py --check runs/E000/run-001/idea.npz
 ```
 
 Keep a failing case. A successful comparison is evidence for the proposed pilot at this discretisation. It cannot establish continuum accuracy or model performance.

@@ -6,11 +6,11 @@
 | Issue | None linked |
 | Brief | [experiments/E000/brief.md](experiments/E000/brief.md), transcribed from `Project-Workflow.pdf` v1.0 page 5 |
 | Base commit | `a782c90` on `main` |
-| Working branch | `claude/e000-idea`, local only |
-| Stage | 05 · Claude sends the evidence. Local review package, no pull request. |
+| Merged evidence | [PR #1](https://github.com/JackWetherell/lqm-density-propagation/pull/1) from `claude/e000-idea` merged at `a4ea7c7`. |
+| Stage | E000 evidence is on `main`. [PR #2](https://github.com/JackWetherell/lqm-density-propagation/pull/2) added [agent coordination](agent_connection/README.md). The scientific decision is separate. |
 | Latest result | `run-001` at code `ec1ce20` passes every acceptance check. Largest D(iDEA, reference) is 6.0 × 10⁻¹⁴ at s = +1, t = 4.00 a.u., against a limit of 10⁻⁶. All five deliberate errors fail. See [experiments/E000/report.md](experiments/E000/report.md). |
-| Pending decision | Jack: accept, revise, rerun or stop E000. Comparison with Athena's separate calibration is still to do. |
-| Next owner | Athena reviews the report and residuals. Jack decides. No E001 work before that. |
+| Pending decision | Whether to accept, revise, rerun or stop E000. |
+| Next owner | Jack decides on E000. Record the decision and agree a brief before E001. |
 
 ## Environment
 
@@ -21,7 +21,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
 ```
 
-Holly uses Python 3.11.4. `requirements-lock.txt` records all 103 resolved packages. `requirements.txt` lists the five the project uses directly. Where the README says `uv run --no-project --with numpy --with scipy python`, use `.venv/bin/python`.
+Holly uses Python 3.11.4. `requirements-lock.txt` records all 103 resolved packages. `requirements.txt` lists the five the project uses directly.
 
 ## Decisions
 
