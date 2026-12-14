@@ -8,6 +8,7 @@ checkpoints/
 .env
 .env.*
 .claude/settings.local.json
+.claude/worktrees/
 .vscode/
 
 # Python and test caches.
