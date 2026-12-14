@@ -319,13 +319,8 @@ def signal(path: Path, *, families: list[str], response: dict[str, np.ndarray],
                         xycoords=("data", "axes fraction"), xytext=(4, -3),
                         textcoords="offset points", ha="left", va="top", fontsize=7.5,
                         color=INK_SECONDARY)
-        else:
-            # The threshold is many decades below every point. Drawing it would squeeze the
-            # data into a corner, so it is named instead.
-            ax.annotate(f"Resolved above {_power(threshold[sector])}, far off this scale",
-                        (0.0, 1.0), xycoords="axes fraction", xytext=(4, -3),
-                        textcoords="offset points", ha="left", va="top", fontsize=7.5,
-                        color=INK_SECONDARY)
+        # A threshold many decades below every point is left off: drawing it would squeeze the
+        # data into a corner. The caption says where it is.
         ax.set_xlim(low, high)
         ax.set_yticks(positions, families)
         _title(ax, SECTOR_LABEL[sector])

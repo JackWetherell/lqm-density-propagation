@@ -667,13 +667,18 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
     if isinstance(reproductions, dict):
         document.p("Clean-clone reproduction: " + missing(reproductions))
     else:
-        document.table(["Recorded run", "Reproduction", "Trajectories", "Largest D", "Bitwise identical",
-                        "Verdict differences", "State files", "Result"],
+        document.table(["Recorded", "Reproduction", "Count", "Largest D", "Bitwise identical",
+                        "Verdict differences", "State files: recorded, repeat", "Result"],
                        [[r["recorded_run"], r["reproduction_run"] + (" (partial)" if r["partial"] else ""),
                          r["trajectories_compared"], sci((r["worst"] or {}).get("max_d"), 2),
                          r["bitwise_identical"], "; ".join(r["verdict_differences"]) or "none",
-                         str(r["state_files"]), "PASS" if r["ok"] else "REVIEW"] for r in reproductions],
-                       [1.1, 1.5, 1, 1, 1, 2, 1.6, 0.8])
+                         f"{r['state_files']['recorded']}, {r['state_files']['reproduction']}",
+                         "PASS" if r["ok"] else "REVIEW"] for r in reproductions],
+                       [1.0, 1.6, 0.9, 1.3, 0.9, 1.6, 1.5, 0.7])
+        document.p("Each reproduction ran the brief's commands from a clean clone at the commit of "
+                   "the recorded run. Count is the number of trajectories compared. Bitwise identity is "
+                   "not expected, "
+                   "because iDEA's eigensolver cannot be seeded.")
     review = metrics["review"]
     document.p("Independent review: " + (missing(review) if review.get("status") == "NOT RUN"
                                          else review.get("summary", "recorded")))
@@ -867,7 +872,10 @@ def make_figures(metrics: dict, figure_dir: Path) -> dict[str, str]:
             f"Figure 6. Response size S over {readout.FINAL_HORIZON_AU:g} a.u. for the six driven "
             "trajectories of every pilot "
             "family, one row per family and one dot per drive. A filled dot is resolved: above ten "
-            "times the sector's numerical floor. A hollow dot is not.")
+            "times the sector's numerical floor. A hollow dot is not. The resolved threshold is "
+            + " and ".join(f"{sci(threshold[s], 0)} for {figures.SECTOR_LABEL[s].lower()}"
+                           for s in check.SECTORS)
+            + ". Where that lies below the axis it is not drawn.")
 
     methods = {"Copy, exact history": "copy_exact_history", "Linear, exact history": "linear_exact_history",
                "Free rollout from rest": "free_rollout_from_rest"}
