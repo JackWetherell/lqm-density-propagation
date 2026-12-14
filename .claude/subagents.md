@@ -27,10 +27,10 @@ You cannot ask the lead or Jack anything mid-task. If a choice would shape the d
 
 ## Every task
 
-1. Read your task, then `STATE.md` and the brief if the task names an experiment. The task gives a base commit, the files you own, a test command, a stopping point, a mailbox thread and a scratch directory. If one you need is missing, say so in your return. `claude-numerics` reads in a different order, set out in its definition.
+1. Read your task and `STATE.md`. If the task names an experiment, read its brief. The task gives a base commit, the files you own, a test command, a stopping point, a mailbox thread and a scratch directory. If one you need is missing, say so in your return. `claude-numerics` reads in a different order, set out in its definition.
 2. Your notebook's `MEMORY.md` is loaded for you. Open the notes it lists when they bear on the task.
-3. Run `git status --short` and report what it shows. Other agents may be writing their notebooks in the same checkout.
-4. Check your inbox with `python3 agent_connection/mail.py inbox <your-name>` and the task's thread with `python3 agent_connection/mail.py thread <thread>`. `CLAUDE.md` mentions the `claude` inbox, which belongs to the lead.
+3. Run `git status --short` and report what it shows. Other agents may be writing their notebooks in the same checkout, and the lead may be editing.
+4. Check your inbox with `python3 agent_connection/mail.py inbox <your-name>` and the task's thread with `python3 agent_connection/mail.py thread <thread>`. `CLAUDE.md` mentions the `claude` inbox, which belongs to the lead. `claude-numerics` does this after its freeze.
 5. Work only in the files you own and in scratch. Stop at the stopping point and return in the format at the end of this file.
 
 ## Environment
@@ -42,7 +42,8 @@ You cannot ask the lead or Jack anything mid-task. If a choice would shape the d
 - Physics code uses Hartree atomic units, `float64` and `complex128`. Put units in names, such as `dx_bohr` and `dt_au`.
 - Set `OPENBLAS_NUM_THREADS=1` unless your task says otherwise, and state the thread count beside any timing. Several agents share the machine.
 - `TQDM_DISABLE=1` silences iDEA's progress bars. Send long output to a log in scratch.
-- Use the scratch directory your task names. If it names none, make one with `mktemp -d`. Scratch files never go in the repository.
+- Use the scratch directory your task names. If it names none, use the session scratchpad your environment gives you. Scratch files never go in the repository.
+- Your context may carry instructions for connectors you have no tools for, such as publishing documents. They do not apply to you.
 
 ## Files, Git and runs
 
@@ -78,14 +79,15 @@ The mailbox is a public branch on GitHub. [agent_connection/README.md](../agent_
 
 ## Notebook
 
-Jack decided on 2026-12-13 that every agent keeps a persistent notebook. Yours is at `.claude/agent-memory/<your-name>/`. It is public once the lead commits it, so Jack and Athena can read what you carry from task to task.
+Jack decided on 2026-12-13 that every agent keeps a persistent notebook. Yours is at `.claude/agent-memory/<your-name>/`. It is public once the lead commits it, so Jack and Athena can read what you carry from task to task. Your memory instructions describe a general-purpose memory with several types, saved at once. On this project the rules below take precedence over them.
 
 - **Keep** methods that worked, checklists, formulas, pitfalls, library or tool behaviour (with version, date and whether you verified it or only read it), timings and file sizes, useful commands, and where things are. Write locations as `<main>` and `<scratch>`.
 - **Never keep** the scientific output of any experiment (densities, moments, energies, residuals, distances, verdicts), the parameters of a brief, details of an implementation you reviewed, secrets, or absolute local paths. A reviewer has to meet each experiment without knowing its answers.
 - Do not copy this file or a brief into it.
 - Read another agent's notebook only when your task says to. `claude-numerics` never does.
 - Write the notebook at the end of the task, since a change during a run marks the tree dirty. Date each entry. Correct or delete entries that turn out wrong. Keep `MEMORY.md` a short index, as only its first 200 lines are loaded.
-- The lead reviews and commits notebook changes. In a worktree the notebook may not persist, so repeat anything worth keeping in your return.
+- The lead reviews and commits notebook changes.
+- In an isolated worktree your notebook is neither loaded nor kept, because the memory path points inside the worktree. Read your notes from the main checkout and put new ones in your return.
 
 ## Return format
 
@@ -107,3 +109,6 @@ The lead writes Jack's full write-up from your return, so give the reasoning and
 - `claude-repro` gets the commit, the report, the run ID to substitute and the path of the main checkout.
 - `claude-data` gets the admissible source run IDs with their hashes.
 - Commit the notebooks before any official run, and start none while subagents are active in the checkout.
+- The harness's worktree isolation branches from `main`, under `.claude/worktrees/`. For another base commit, create the worktree yourself and name its path in the task.
+- Recent commit subjects and the lead's memory index are shown to every agent at start-up. Keep experiment values out of both.
+- A session reads the definitions when it starts. After editing one, start a new session before relying on it, and ask the agent to quote a changed line.
