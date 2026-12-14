@@ -1,0 +1,134 @@
+"""Shared fixtures for the E001 tests: the whole pipeline on grids small enough to run in seconds.
+
+The entry points take their sizes from three tables written by three authors: `recipes.VARIANTS`
+(the generator), `check.VARIANTS` with the pilot table of brief.md (the checker) and
+`independent.VARIANTS` (the reviewer's route). `apply_tiny` shrinks all three consistently, so a
+test exercises the real code paths of both stages on 32 grid points and 28 intervals.
+
+Nothing here writes a wavefunction. The tiny runs go through the same strict writer as the
+official ones, into pytest's temporary directory.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("TQDM_DISABLE", "1")
+
+WALL_BOHR = 12.9
+TINY_POINTS, TINY_INTERVALS = 32, 28
+PULSE_SHRINK = 10  # the pilot's pulse lengths and start indices are divided by this
+
+
+def apply_tiny(patch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Shrink every grid, time span and pilot pulse, in all three modules that state them.
+
+    The walls stay at 12.9 bohr, which the reviewer's route requires. The nominal grid becomes
+    the brief's reduced grid (32 points), and the other variants keep their relation to it:
+    `wide` adds four sites at each end, `fine` halves the spacing, `hdt` halves the time step.
+    The calibration pulses are literals of the brief (intervals 0 to 19, and 5 to 24 of 40),
+    so every calibration variant keeps at least that many intervals.
+    """
+    import check
+    import independent
+    import recipes
+
+    dx = 2 * WALL_BOHR / (TINY_POINTS + 1)
+    pad = 4
+    tiny = {
+        "nom": (TINY_POINTS, dx, WALL_BOHR, 0.05, TINY_INTERVALS),
+        "red": (16, 2 * WALL_BOHR / 17, WALL_BOHR, 0.05, TINY_INTERVALS),
+        "wide": (TINY_POINTS + 2 * pad, dx, WALL_BOHR + pad * dx, 0.05, TINY_INTERVALS),
+        "fine": (2 * TINY_POINTS + 1, dx / 2, WALL_BOHR, 0.05, TINY_INTERVALS),
+        "hdt": (TINY_POINTS, dx, WALL_BOHR, 0.025, 2 * TINY_INTERVALS),
+        "k40": (TINY_POINTS, dx, WALL_BOHR, 0.05, 40),
+    }
+    for name, (points, spacing, wall, dt, intervals) in tiny.items():
+        patch.setitem(recipes.VARIANTS, name, recipes.Variant(points, spacing, wall, dt, intervals))
+        patch.setitem(check.VARIANTS, name, (points, wall, dt, intervals))
+        if name in independent.VARIANTS:
+            patch.setitem(independent.VARIANTS, name,
+                          independent.Variant(n_points=points, dx_bohr=spacing, n_intervals=intervals))
+
+    rows = ["id,class,A1,c1,w1,A2,c2,w2,F,m,q"]
+    for family_id in recipes.PILOT_FAMILIES:
+        family = recipes.FAMILIES[family_id]
+        m, q = family.pulse_intervals // PULSE_SHRINK, family.second_pulse_start // PULSE_SHRINK
+        patch.setitem(recipes.FAMILIES, family_id,
+                      family._replace(pulse_intervals=m, second_pulse_start=q))
+        wells = [f"{value:g}" for well in family.wells for value in well]
+        wells += [""] * (6 - len(wells))
+        rows.append(",".join([family_id, family.cls, *wells, f"{family.tilt_ha_per_bohr:g}",
+                              str(m), str(q)]))
+    brief = tmp_path / "brief.md"
+    brief.write_text("Tiny pilot table for tests.\n\n```csv\n" + "\n".join(rows) + "\n```\n",
+                     encoding="utf-8")
+    patch.setattr(check, "BRIEF", brief)
+
+
+@pytest.fixture
+def tiny_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Apply the tiny tables for one test."""
+    apply_tiny(monkeypatch, tmp_path)
+
+
+@pytest.fixture(scope="session")
+def tiny_runs(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    """Run and check both stages once on the tiny tables. Returns paths and outcomes.
+
+    The tables are restored before the fixture returns. A test that calls the checker or the
+    report generator on these runs again asks for `tiny_tables` as well.
+    """
+    import check
+    import run
+
+    root = tmp_path_factory.mktemp("e001-tiny")
+    runs = root / "runs"
+    with pytest.MonkeyPatch.context() as patch:
+        apply_tiny(patch, root)
+        calibration_dir, pilot_dir = runs / "cal-t01", runs / "pilot-t01"
+        calibration_record = run.execute("a", calibration_dir, allow_dirty=True, command="test")
+        calibration_outcome = check.check("a", calibration_dir)
+        pilot_record = run.execute("b", pilot_dir, calibration_dir=calibration_dir,
+                                   allow_dirty=True, command="test")
+        pilot_outcome = check.check("b", pilot_dir, calibration_dir=calibration_dir)
+    return {"root": root, "calibration_dir": calibration_dir, "pilot_dir": pilot_dir,
+            "calibration_record": calibration_record, "calibration_outcome": calibration_outcome,
+            "pilot_record": pilot_record, "pilot_outcome": pilot_outcome}
+
+
+@pytest.fixture
+def copy_run(tmp_path: Path):
+    """Return a function that copies a run directory, without its checks, for a test to damage."""
+    import shutil
+
+    def copy(run_dir: Path, name: str = "copy-001") -> Path:
+        target = tmp_path / name
+        shutil.copytree(run_dir, target, ignore=shutil.ignore_patterns("checks", "readout"))
+        return target
+
+    return copy
+
+
+@pytest.fixture
+def rewrite_archive():
+    """Return a function that changes fields of a stored archive in place.
+
+    Used on copies only, to plant an error in reduced data. `change` receives the dict of
+    arrays and edits it.
+    """
+    import numpy as np
+
+    import schema
+
+    def rewrite(run_dir: Path, trajectory_id: str, change) -> None:
+        path = run_dir / "trajectories" / schema.archive_name(trajectory_id)
+        with np.load(path, allow_pickle=False) as archive:
+            fields = {key: archive[key].copy() for key in archive.files}
+        change(fields)
+        np.savez(path, **fields)
+
+    return rewrite

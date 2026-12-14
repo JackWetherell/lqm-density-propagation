@@ -1,0 +1,403 @@
+"""Generate E001 trajectories with iDEA and store reduced data only.
+
+Run from the project root, from a clean tree, with a fresh run directory:
+
+    python experiments/E001/run.py --stage a --run-dir runs/E001/cal-001
+    python experiments/E001/run.py --stage b --run-dir runs/E001/pilot-001 --calibration runs/E001/cal-001
+
+Stage a is the calibration of section 3 of brief.md and stage b the pilot of section 4. Each
+trajectory is propagated in RAM, reduced to densities and diagnostics, and written as one
+archive through the strict writer. No wavefunction reaches the disk. Hartree atomic units.
+
+A run directory is written once. An interrupted run is continued with --resume, which audits
+the archives already present, solves the ground states again and carries on. The manifest is
+written only when every planned case is either stored or recorded as not admitted.
+
+This module never reads a reference, an independent output or a check outcome, apart from
+confirming that the calibration named by --calibration passed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.metadata
+import json
+import logging
+import os
+import platform
+import resource
+import shlex
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+# iDEA draws a progress bar for every propagation. tqdm reads this when it is first imported.
+os.environ.setdefault("TQDM_DISABLE", "1")
+
+import numpy as np  # noqa: E402
+import scipy  # noqa: E402
+
+import families  # noqa: E402
+import manifest  # noqa: E402
+import recipes  # noqa: E402
+import schema  # noqa: E402
+import solver_idea  # noqa: E402
+import validate  # noqa: E402
+import writer  # noqa: E402
+
+log = logging.getLogger("e001.run")
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BRIEF = Path(__file__).with_name("brief.md")
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+STAGE_CASES = {"a": recipes.stage_a_cases, "b": recipes.stage_b_cases}
+NOMINAL_VARIANT = "nom"
+
+
+def sha256_file(path: Path) -> str:
+    """Return the SHA-256 hex digest of a file."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def git(*args: str) -> str | None:
+    """Return the output of a Git command in the project, or None outside a repository."""
+    try:
+        result = subprocess.run(("git", *args), cwd=PROJECT_ROOT, capture_output=True, text=True,
+                                check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip()
+
+
+def environment() -> dict:
+    """Describe the interpreter, packages and host. Goes in run.json, never in the manifest."""
+    thread_variables = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
+    return {
+        "python": platform.python_version(),
+        "packages": package_versions(),
+        "platform": platform.platform(),
+        "cpu_count": os.cpu_count(),
+        "thread_env": {name: os.environ.get(name) for name in thread_variables},
+    }
+
+
+def package_versions() -> dict[str, str]:
+    """Return the versions of the packages that determine the numbers."""
+    return {"iDEA-latest": importlib.metadata.version("iDEA-latest"), "numpy": np.__version__,
+            "scipy": scipy.__version__}
+
+
+def output_summary(reduced: dict[str, np.ndarray], x_bohr: np.ndarray, sector: str) -> dict:
+    """Return the worst norm, particle-number and density values of one trajectory.
+
+    Measured in RAM before the state's reduction is stored, for the run record. The checker
+    recomputes them from the archive and makes the decision.
+    """
+    dx_bohr = x_bohr[1] - x_bohr[0]
+    number = dx_bohr * reduced["n"].sum(axis=1)
+    return {
+        "max_norm_error": float(np.abs(reduced["norm2"] - 1).max()),
+        "max_number_error": float(np.abs(number - schema.N_ELECTRONS[sector]).max()),
+        "min_density_per_bohr": float(reduced["n"].min()),
+    }
+
+
+def passed_calibration(calibration_dir: Path) -> dict:
+    """Return the provenance of a calibration run whose latest check passed, or raise.
+
+    The pilot uses the calibration only as a prerequisite. Nothing from it enters a trajectory.
+    """
+    outcomes = sorted(calibration_dir.glob("checks/*/outcome.json"))
+    if not outcomes:
+        raise RuntimeError(f"{calibration_dir} has no check outcome. Run check.py --stage a first.")
+    outcome = json.loads(outcomes[-1].read_text(encoding="utf-8"))
+    if outcome.get("stage") != "a" or outcome.get("verdict") != "PASS":
+        raise RuntimeError(f"The latest check of {calibration_dir} is not a passed stage a: "
+                           f"stage {outcome.get('stage')!r}, verdict {outcome.get('verdict')!r}")
+    return {"run_id": outcome["run_id"], "check_id": outcome["check_id"],
+            "manifest_sha256": outcome["manifest_sha256"],
+            "source_revision": outcome["run_code_sha"]}
+
+
+def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case]:
+    """Return the cases of a stage, restricted to some families when a filter is given."""
+    if stage == "b":
+        return recipes.stage_b_cases(family_filter)
+    if family_filter:
+        raise ValueError("--families applies to stage b only")
+    return recipes.stage_a_cases()
+
+
+def existing_archives(trajectory_dir: Path) -> dict[str, dict]:
+    """Audit the archives already in a run directory. Returns trajectory ID -> audit record.
+
+    Raises if any archive fails its audit: a resumed run never builds on a damaged file and
+    never deletes one.
+    """
+    found = {}
+    for path in sorted(trajectory_dir.glob("*.npz")):
+        audit = validate.audit_archive(path)
+        if not audit["ok"]:
+            raise RuntimeError(f"{path.name} fails its audit, so the run cannot resume: "
+                               f"{audit['problems']}")
+        found[schema.trajectory_id_from_archive_name(path.name)] = audit
+    return found
+
+
+def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict) -> None:
+    """Propagate and store every case not yet stored, family by family.
+
+    A family whose nominal ground state fails admission in either sector is quarantined whole:
+    none of its trajectories is written and its ID is kept with the reasons. A resolution
+    variant that fails admission loses only its own cases. Updates `record` in place.
+    """
+    trajectory_dir = run_dir / "trajectories"
+    stored = record["trajectories"]
+    family_ids = list(dict.fromkeys(case.family_id for case in cases))
+    for family_id in family_ids:
+        family_cases = [case for case in cases if case.family_id == family_id]
+        systems = list(dict.fromkeys((c.sector, c.variant) for c in family_cases))
+        if all(schema.make_trajectory_id(schema.make_system_id(c.family_id, c.sector, c.variant),
+                                         c.drive_id) in stored for c in family_cases):
+            continue
+
+        # Solve every ground state of the family first, so that a failed nominal admission in
+        # one sector stops the matched family before anything is written for the other.
+        prepared = {}
+        for sector, variant in systems:
+            system_id = schema.make_system_id(family_id, sector, variant)
+            system = solver_idea.build_system(family_id, sector, variant)
+            start = time.perf_counter()
+            state, admission = solver_idea.ground_state(system)
+            admission["wall_s"] = time.perf_counter() - start
+            record["admissions"][system_id] = admission
+            prepared[sector, variant] = (system, state, admission)
+            log.info("Ground state %s: admitted %s, reasons %s", system_id, admission["admitted"],
+                     admission["reasons"])
+
+        failed_nominal = [schema.make_system_id(family_id, sector, variant)
+                          for (sector, variant), (_, _, admission) in prepared.items()
+                          if variant == NOMINAL_VARIANT and not admission["admitted"]]
+        if failed_nominal:
+            reasons = {system_id: record["admissions"][system_id]["reasons"]
+                       for system_id in failed_nominal}
+            record["quarantined"][family_id] = reasons
+            log.warning("Family %s is quarantined: %s", family_id, reasons)
+            continue
+
+        for case in family_cases:
+            system_id = schema.make_system_id(case.family_id, case.sector, case.variant)
+            trajectory_id = schema.make_trajectory_id(system_id, case.drive_id)
+            if trajectory_id in stored:
+                continue
+            system, state, admission = prepared[case.sector, case.variant]
+            if not admission["admitted"]:
+                record["not_admitted"][trajectory_id] = admission["reasons"]
+                continue
+            u = recipes.drive(case.family_id, case.drive_id, case.variant)
+            dt_au = recipes.VARIANTS[case.variant].dt_au
+            start, cpu_start = time.perf_counter(), time.process_time()
+            reduced = solver_idea.trajectory(system, state, u, dt_au)
+            wall_s, cpu_s = time.perf_counter() - start, time.process_time() - cpu_start
+            summary = output_summary(reduced, recipes.grid(case.variant), case.sector)
+            file = writer.write_trajectory(trajectory_dir,
+                                           solver_idea.payload(case, run_id, reduced))
+            del reduced
+            audit = validate.audit_archive(trajectory_dir / file["file"])
+            if not audit["ok"]:
+                raise RuntimeError(f"{file['file']} fails its audit after writing: "
+                                   f"{audit['problems']}")
+            stored[trajectory_id] = {**file, "role": case.role, "wall_s": wall_s, "cpu_s": cpu_s,
+                                     "peak_rss_mib": peak_rss_mib(), **summary}
+            log.info("Stored %s in %.2f s: %s", trajectory_id, wall_s, summary)
+        del prepared
+
+
+def peak_rss_mib() -> float:
+    """Return the peak resident memory of this process so far, in MiB."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
+def build_manifest(cases: list[recipes.Case], record: dict, header: dict) -> dict:
+    """Assemble the deterministic manifest from the stored trajectories."""
+    rows = []
+    for case in cases:
+        system_id = schema.make_system_id(case.family_id, case.sector, case.variant)
+        trajectory_id = schema.make_trajectory_id(system_id, case.drive_id)
+        if trajectory_id not in record["trajectories"]:
+            continue
+        stored = record["trajectories"][trajectory_id]
+        recipe = recipes.recipe(case)
+        rows.append(manifest.trajectory_row(
+            trajectory_id=trajectory_id, role=case.role,
+            group=families.group_key(recipes.FAMILIES[case.family_id].wells), recipe=recipe,
+            # The undriven partner of a driven run. A zero-drive run has none.
+            paired_z_id=None if case.drive_id == "Z" else recipe.get("paired_z_trajectory_id"),
+            file={key: stored[key] for key in ("file", "sha256", "n_bytes")}))
+    return manifest.build(header, rows)
+
+
+def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
+            family_filter: tuple[str, ...] | None = None, resume: bool = False,
+            allow_dirty: bool = False, command: str = "") -> dict:
+    """Run one stage into `run_dir` and return the run record.
+
+    Raises before creating anything if the tree is dirty, the run ID is malformed, the
+    calibration has not passed, or the directory exists without `resume`.
+    """
+    run_id = run_dir.name
+    if schema.RUN_RE.fullmatch(run_id) is None:
+        raise ValueError(f"Invalid run ID {run_id!r}")
+    status = git("status", "--porcelain")
+    code_dirty = None if status is None else bool(status)
+    if code_dirty and not allow_dirty:
+        raise RuntimeError("The working tree has uncommitted changes. Commit before measuring.")
+    calibration = None
+    if stage == "b":
+        if calibration_dir is None:
+            raise ValueError("Stage b needs --calibration, the run directory of a passed stage a")
+        calibration = passed_calibration(calibration_dir)
+    cases = plan(stage, family_filter)
+
+    if run_dir.exists() and not resume:
+        raise FileExistsError(f"{run_dir} exists. Use a fresh run ID, or --resume to continue it.")
+    if resume and (run_dir / "manifest.json").exists():
+        raise FileExistsError(f"{run_dir} already has a manifest. The run is complete.")
+    (run_dir / "trajectories").mkdir(parents=True, exist_ok=resume)
+
+    record_path = run_dir / "run.json"
+    if record_path.exists():
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    else:
+        record = {"experiment": "E001", "stage": stage, "run_id": run_id, "sessions": [],
+                  "admissions": {}, "quarantined": {}, "not_admitted": {}, "trajectories": {}}
+    record["not_admitted"] = {}
+
+    found = existing_archives(run_dir / "trajectories")
+    unknown = sorted(set(found) - set(record["trajectories"]))
+    for trajectory_id in unknown:
+        # Written by a session that died before it could save its record.
+        audit = found[trajectory_id]
+        record["trajectories"][trajectory_id] = {
+            "file": audit["file"], "sha256": audit["sha256"], "n_bytes": audit["n_bytes"],
+            "role": next(c.role for c in cases if schema.make_trajectory_id(
+                schema.make_system_id(c.family_id, c.sector, c.variant), c.drive_id)
+                == trajectory_id),
+            "recovered_on_resume": True}
+    missing = sorted(set(record["trajectories"]) - set(found))
+    if missing:
+        raise RuntimeError(f"The run record lists archives that are not on disk: {missing}")
+
+    session = {"command": command, "started_utc": utc_now(), "code_sha": git("rev-parse", "HEAD"),
+               "code_dirty": code_dirty, "resumed": resume, "archives_found": len(found),
+               **environment()}
+    record["sessions"].append(session)
+    record.update({"brief_sha256": sha256_file(BRIEF), "calibration": calibration,
+                   "family_filter": list(family_filter) if family_filter else None,
+                   "partial": bool(family_filter), "planned_trajectories": len(cases),
+                   "status": "running"})
+
+    file_handler = logging.FileHandler(run_dir / "log.txt", encoding="utf-8")
+    file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    log.addHandler(file_handler)
+    start, cpu_start = time.perf_counter(), time.process_time()
+    try:
+        log.info("Stage %s, run %s, code %s, dirty %s, %d cases, %d already stored", stage,
+                 run_id, session["code_sha"], code_dirty, len(cases), len(found))
+        generate(cases, run_dir, run_id, record)
+        header = {
+            "manifest_version": manifest.MANIFEST_VERSION, "experiment": manifest.EXPERIMENT,
+            "stage": stage, "run_id": run_id, "schema_version": schema.SCHEMA_VERSION,
+            "brief_sha256": record["brief_sha256"], "source_revision": session["code_sha"],
+            "solver": {"package": "iDEA-latest", "version": package_versions()["iDEA-latest"],
+                       "method": "iDEA.methods.interacting", "stencil": recipes.STENCIL,
+                       "electrons": dict(recipes.ELECTRONS)},
+            "packages": {**package_versions(), "python": platform.python_version()},
+            "seeds": {
+                "ground_state": "unseeded: iDEA does not expose the start vector of "
+                                "scipy.sparse.linalg.eigsh",
+                "admission_eigensolve": "numpy PCG64, seed 0",
+                "propagation": "deterministic: no random number is drawn",
+                "split_seed": 20261214,
+            },
+            "units": "Hartree atomic units: bohr, a.u. of time, hartree, bohr^-1",
+            "precision": "float64 stored, complex128 in memory",
+            "interaction": recipes.INTERACTION_FORMULA,
+            "partial": record["partial"], "family_filter": record["family_filter"],
+            "calibration": calibration,
+            "quarantined": record["quarantined"], "not_admitted": record["not_admitted"],
+        }
+        document = build_manifest(cases, record, header)
+        record["manifest_sha256"] = manifest.write(run_dir / "manifest.json", document)
+        record["status"] = "complete"
+        log.info("Manifest %s with %d trajectories", record["manifest_sha256"],
+                 len(record["trajectories"]))
+    except BaseException as error:
+        record["status"] = "stopped"
+        session["error"] = f"{type(error).__name__}: {error}"
+        log.exception("Run stopped")
+        raise
+    finally:
+        session.update({"ended_utc": utc_now(), "wall_s": time.perf_counter() - start,
+                        "cpu_s": time.process_time() - cpu_start, "peak_rss_mib": peak_rss_mib()})
+        log.removeHandler(file_handler)
+        file_handler.close()
+        tree = validate.audit_run_tree(run_dir)
+        record["disk"] = {
+            "trajectory_bytes": sum(t["n_bytes"] for t in record["trajectories"].values()),
+            "run_dir_bytes": tree["bytes"], "files": tree["files"],
+            "wavefunction_files_written": tree["state_files"],
+        }
+        write_record(record_path, record)
+    return record
+
+
+def utc_now() -> str:
+    """Return the current UTC time to the second, ISO 8601."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def write_record(path: Path, record: dict) -> None:
+    """Replace run.json atomically. It is the one file of a run that a resume rewrites."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def parse_families(text: str | None) -> tuple[str, ...] | None:
+    """Parse a comma-separated family list, rejecting IDs the pilot does not define."""
+    if not text:
+        return None
+    family_ids = tuple(part.strip() for part in text.split(",") if part.strip())
+    unknown = [family_id for family_id in family_ids if family_id not in recipes.FAMILIES]
+    if unknown:
+        raise ValueError(f"Unknown families {unknown}")
+    return family_ids
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--stage", required=True, choices=sorted(STAGE_CASES))
+    parser.add_argument("--run-dir", required=True, type=Path, help="Fresh run directory")
+    parser.add_argument("--calibration", type=Path, help="Run directory of a passed stage a")
+    parser.add_argument("--families", help="Stage b only: comma-separated family IDs, for a "
+                                           "partial reproduction")
+    parser.add_argument("--resume", action="store_true", help="Continue an interrupted run")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+    record = execute(args.stage, args.run_dir, calibration_dir=args.calibration,
+                     family_filter=parse_families(args.families), resume=args.resume,
+                     command=shlex.join([sys.executable, *sys.argv]))
+    stored, quarantined = len(record["trajectories"]), sorted(record["quarantined"])
+    print(f"Run {record['run_id']}: {stored} of {record['planned_trajectories']} trajectories "
+          f"stored, quarantined families {quarantined or 'none'}, "
+          f"wavefunction files written {record['disk']['wavefunction_files_written']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
