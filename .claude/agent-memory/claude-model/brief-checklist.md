@@ -1,3 +1,10 @@
+---
+name: brief-checklist
+description: What an E001 or E002 brief has to pin down before a baseline or the transformer can be written
+metadata:
+  type: reference
+---
+
 # What a brief must settle before model code
 
 2026-12-13. A checklist to hold against an E001 or E002 brief when it arrives. It lists questions, not answers. Anything the brief leaves open goes to the lead as a decision, not into the code as a default.

@@ -1,3 +1,10 @@
+---
+name: derive-first-method
+description: What to derive by hand for a driven lattice system before opening results, and which hand predictions can be trusted
+metadata:
+  type: reference
+---
+
 # Deriving predictions for a driven lattice system
 
 Entry of 2026-12-13. Methods only. Symbols: N electrons, grid spacing Δx, one-body potential v, uniform field F with sign s coupled to X = ∑ xᵢ, n the density, T the lattice kinetic operator.

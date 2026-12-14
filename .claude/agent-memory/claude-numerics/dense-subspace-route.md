@@ -1,3 +1,10 @@
+---
+name: dense-subspace-route
+description: Independent route by dense diagonalisation on the exchange-symmetric subspace, its self-checks, traps and measured cost
+metadata:
+  type: reference
+---
+
 # Independent route: dense diagonalisation on the exchange-symmetric subspace
 
 Entry of 2026-12-13. A route for two electrons on a grid of n points that uses no sparse eigensolver, no matrix-exponential routine and no time stepping.

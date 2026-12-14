@@ -1,3 +1,10 @@
+---
+name: raw-run-precedent
+description: What an E000-style run directory gives a manifest and what it lacks
+metadata:
+  type: reference
+---
+
 # The E000-style raw run as a dataset source
 
 2026-12-13. Read from `runs/E000/run-001/` (local, ignored) and `experiments/E000/idea_adapter.py`. Layout facts only, no values.

@@ -1,3 +1,10 @@
+---
+name: environment-verified
+description: Interpreter and library versions, thread control and mailbox commands, each with the date verified
+metadata:
+  type: reference
+---
+
 # Environment and tools, as verified
 
 ## 2026-12-13

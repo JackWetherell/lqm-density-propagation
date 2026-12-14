@@ -84,6 +84,7 @@ Jack decided on 2026-12-13 that every agent keeps a persistent notebook. Yours i
 - **Keep** methods that worked, checklists, formulas, pitfalls, library or tool behaviour (with version, date and whether you verified it or only read it), timings and file sizes, useful commands, and where things are. Write locations as `<main>` and `<scratch>`.
 - **Never keep** the scientific output of any experiment (densities, moments, energies, residuals, distances, verdicts), the parameters of a brief, details of an implementation you reviewed, secrets, or absolute local paths. A reviewer has to meet each experiment without knowing its answers.
 - Do not copy this file or a brief into it.
+- Give each note the header your memory instructions describe, with type `reference`, and list it in `MEMORY.md` with a one-line hook.
 - Read another agent's notebook only when your task says to. `claude-numerics` never does.
 - Write the notebook at the end of the task, since a change during a run marks the tree dirty. Date each entry. Correct or delete entries that turn out wrong. Keep `MEMORY.md` a short index, as only its first 200 lines are loaded.
 - The lead reviews and commits notebook changes.

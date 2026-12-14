@@ -1,3 +1,10 @@
+---
+name: design-arithmetic
+description: Formulas for token, parameter and activation-memory counts of the proposal v1.0 network, with the assumptions each count needs
+metadata:
+  type: reference
+---
+
 # Design arithmetic for the proposal v1.0 network
 
 2026-12-13. Derived from pages 3 and 4 of the proposal with plain arithmetic. No model was built, so every memory figure here is an estimate to be replaced by a measurement.

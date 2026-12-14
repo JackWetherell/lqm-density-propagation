@@ -1,3 +1,10 @@
+---
+name: environment-and-torch
+description: Holly's Python and GPU as queried on 2026-12-13, what installing PyTorch would change, and the read-only commands that showed it
+metadata:
+  type: reference
+---
+
 # Environment and PyTorch
 
 Entries are dated. Re-run the queries before relying on any of them, because drivers and package indexes move.

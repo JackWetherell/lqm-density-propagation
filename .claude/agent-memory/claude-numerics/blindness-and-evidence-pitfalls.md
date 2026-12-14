@@ -1,3 +1,10 @@
+---
+name: blindness-and-evidence-pitfalls
+description: Reading order that keeps a review blind, how to freeze predictions, what a residual table can and cannot prove
+metadata:
+  type: reference
+---
+
 # Staying blind, and reading evidence
 
 Entry of 2026-12-13.

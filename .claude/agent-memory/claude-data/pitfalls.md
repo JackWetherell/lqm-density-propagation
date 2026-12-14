@@ -1,3 +1,10 @@
+---
+name: pitfalls
+description: Reflection and families, duplicates that hashes miss, shared-checkout traps
+metadata:
+  type: reference
+---
+
 # Pitfalls
 
 ## 2026-12-13 · Reflection and families

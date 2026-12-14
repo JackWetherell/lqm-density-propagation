@@ -1,3 +1,10 @@
+---
+name: tools-verified
+description: '`.npz` hash reproducibility under NumPy 2.4.6, mail helper, reading the PDFs, commands that worked'
+metadata:
+  type: reference
+---
+
 # Tools and library behaviour, verified
 
 ## 2026-12-13 · `.npz` file hashes (NumPy 2.4.6, Python 3.11.4)

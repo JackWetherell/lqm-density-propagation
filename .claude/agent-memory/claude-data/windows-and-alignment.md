@@ -1,3 +1,10 @@
+---
+name: windows-and-alignment
+description: Counting windows under the stationary start, content-level tests for future frames and drive alignment
+metadata:
+  type: reference
+---
+
 # Windows and alignment
 
 ## 2026-12-13 · Counting windows under the stationary start

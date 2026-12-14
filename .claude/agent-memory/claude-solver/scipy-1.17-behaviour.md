@@ -1,3 +1,10 @@
+---
+name: scipy-1.17-behaviour
+description: '`eigsh` start vector, `expm_multiply` step selection and its determinism threshold (2026-12-13)'
+metadata:
+  type: reference
+---
+
 # SciPy 1.17.1 behaviour that iDEA inherits
 
 Checked 2026-12-13 by reading the installed SciPy 1.17.1 source and running small probes. Paths are relative to `scipy/sparse/linalg/`. Recheck after any SciPy change.

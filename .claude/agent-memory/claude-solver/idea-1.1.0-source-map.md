@@ -1,3 +1,10 @@
+---
+name: idea-1.1.0-source-map
+description: File and line for each convention, and behaviour the names do not reveal (2026-12-13)
+metadata:
+  type: reference
+---
+
 # iDEA 1.1.0 source map
 
 Checked 2026-12-13 against the installed `iDEA-latest` 1.1.0 with SciPy 1.17.1 and NumPy 2.4.6. Paths are relative to the iDEA package directory. Find it with `.venv/bin/python -c "import iDEA; print(iDEA.__file__)"`. Line numbers shift between releases, so recheck after any version change.

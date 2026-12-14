@@ -1,3 +1,10 @@
+---
+name: pitfalls
+description: Traps in baselines, scoring, precision, drive indexing and position inputs found before any model code existed
+metadata:
+  type: reference
+---
+
 # Pitfalls
 
 Found on 2026-12-13 while reading the proposal, the E000 code and the agent definitions. None has been exercised against a trained model yet. Each says how it was established.

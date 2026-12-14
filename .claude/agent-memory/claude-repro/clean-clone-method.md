@@ -1,3 +1,10 @@
+---
+name: clean-clone-method
+description: Setup, commands, pitfalls that bit the first run
+metadata:
+  type: reference
+---
+
 # Clean-clone reproduction method (2026-12-13)
 
 - `git clone <main checkout> <scratch>/clone && git checkout --detach <sha>`; check `git status --porcelain` is empty and `git rev-parse HEAD` matches.

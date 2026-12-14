@@ -1,3 +1,10 @@
+---
+name: cost-estimation
+description: How to time a few trajectories, and what drives the cost (2026-12-13)
+metadata:
+  type: reference
+---
+
 # Estimating trajectory cost
 
 Written 2026-12-13 during onboarding, with iDEA 1.1.0 and SciPy 1.17.1 on one CPU thread. The measured timings of the accepted E000 run are in its `run.json` under `timings_s`. Read them there and do not copy them here.
