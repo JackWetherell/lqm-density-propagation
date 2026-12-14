@@ -1,6 +1,6 @@
 ---
 name: cost-estimation
-description: How to time a few trajectories, and what drives the cost (2026-12-13)
+description: How to time a few trajectories, measure peak memory and scale a short run, and what drives the cost (2026-12-13)
 metadata:
   type: reference
 ---
@@ -30,3 +30,13 @@ Written 2026-12-13 during onboarding, with iDEA 1.1.0 and SciPy 1.17.1 on one CP
 
 - Passing a prebuilt `H` to `propagate`. The build is a few milliseconds.
 - BLAS thread count. The products are SciPy DIA sparse products, not BLAS calls. Pin `OPENBLAS_NUM_THREADS=1` anyway, so that parallel processes do not oversubscribe and so that runs match the E000 precedent.
+
+## Additions from the second timing task (2026-12-13)
+
+- **One process per case.** `resource.getrusage(RUSAGE_SELF).ru_maxrss` is a high-water mark for the whole process, in KiB on Linux. Time each grid in its own interpreter, or the largest case hides the others.
+- **A short run under-reports memory.** `propagate` allocates the whole evolution with `np.zeros`, and the pages are committed only as frames are written. Peak memory of a full run is the resident size after the ground state, plus `n_times * n_points**count * 16` bytes, plus the reduction's temporaries.
+- **Reduction temporaries** can be measured without a long propagation: fill an array of the full evolution's shape with random numbers and reduce that. Chunking the reduction keeps them to a few tens of MiB.
+- **Scaling a long case.** Time about twenty driven and twenty free intervals separately and scale each by its count. The ground state, the reduction and the write are timed on their own and added.
+- **Rule of thumb, one thread, this machine.** About 10 to 14 ns per complex amplitude per matrix-vector product, where the number of products per interval is the Taylor degree times the scaling count. The lower figure came from the case with more products per interval. I did not separate iDEA's fixed work per interval from the products, so treat the range as an envelope.
+- **Disk.** An uncompressed NPZ adds about 5 kB of container to the numeric payload for some twenty members. The numeric payload is exactly eight bytes per number, so compute it from the schema's shapes and check one written file against it.
+- **Ground states are cheap beside a propagation** on every grid tried, including the independent admission solves. Shift-invert on the projected matrix is faster than iDEA's own `eigsh`.

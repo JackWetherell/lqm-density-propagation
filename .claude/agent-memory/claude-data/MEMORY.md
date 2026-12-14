@@ -2,7 +2,8 @@
 
 Index only, one line per note. Entries are dated inside each note. Methods and pitfalls only, never results.
 
-- [Tools and library behaviour, verified](tools-verified.md) — `.npz` hash reproducibility under NumPy 2.4.6, mail helper, reading the PDFs, commands that worked
+- [Tools and library behaviour, verified](tools-verified.md) — `.npz` hashes and headers, text-versus-binary tests, canonical JSON, NumPy random streams, pytest in scratch, mail helper, PDFs
 - [The E000-style raw run as a dataset source](raw-run-precedent.md) — what an E000-style run directory gives a manifest and what it lacks
-- [Windows and alignment](windows-and-alignment.md) — counting windows under the stationary start, content-level tests for future frames and drive alignment
-- [Pitfalls](pitfalls.md) — reflection and families, duplicates that hashes miss, shared-checkout traps
+- [Windows and alignment](windows-and-alignment.md) — counting windows, horizon and shared prefixes, marker and Ehrenfest tests, broken builders as fixtures
+- [Storage audits and deterministic manifests](audits-and-manifests.md) — auditing by allowlist, counting files that could hold a state, run manifest versus run record
+- [Pitfalls](pitfalls.md) — reflection and families, duplicates that hashes miss, leak checks and split assignment, manifest screens, shared-checkout traps

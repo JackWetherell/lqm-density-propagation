@@ -38,3 +38,11 @@ NumPy, the LAPACK symmetric eigensolver from the OpenBLAS build bundled with Num
 NumPy 2.4.6 with bundled OpenBLAS 0.3.31, four threads, 16 logical CPUs. One dense symmetric decomposition at dimension about 3000 took about 9 CPU-seconds and 2.5 s of wall time. Scaling is cubic, so dimension 7000 is about two CPU-minutes. Set `OPENBLAS_NUM_THREADS` explicitly, since a CPU-time budget counts every thread.
 
 Corruptions of pulse length or position reuse the decompositions and cost almost nothing.
+
+## Entry of 2026-12-14
+
+- Hop rule for the element-by-element build: a hop between two off-diagonal pairs keeps its amplitude, and a hop between a diagonal pair |ii⟩ and its neighbour (|i,i+1⟩ + |i+1,i⟩)/√2 gains √2. Loop over "raise the lower index if it stays ≤ the upper" and "raise the upper index", then symmetrise. Nothing is counted twice.
+- Density without unfolding: n = (|c|² · A)/Δx, where A has a 1 in the columns of both members of a pair, so a diagonal pair gets 2.
+- Split the drive into runs of identical rows and decompose once per run. The cost is then set by the number of distinct rows, not by the number of intervals.
+- Diagonalise the Hamiltonian that includes a spatially constant drive. Do not shortcut it with a phase.
+- When the grid is too large for this route, use [[stepping-route]] as the primary and keep this one as its cross-check on a reduced grid.

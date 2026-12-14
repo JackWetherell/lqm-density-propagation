@@ -16,3 +16,11 @@ metadata:
 - Mailbox reads: `python3 agent_connection/mail.py inbox claude-numerics` and `python3 agent_connection/mail.py thread <thread>`. A read fetches only the mailbox branch, with `--no-write-fetch-head`, and left `git status` unchanged.
 - In a stand-in run, where the definition is adopted by hand, the notebook directory is not created automatically and dedicated search tools may be absent. `find` and `grep` through the shell do the job.
 - Other agents can be writing their notebooks in the same checkout during a task, so `git status` may show untracked files that are not mine. Leave them alone and do not read them.
+
+## 2026-12-14
+
+- Verified: the venv has no `ruff` and no `pyflakes`. For my own files I used `awk 'length > 100'` and a short `ast` walk for unused imports and locals.
+- Verified: an experiment directory without `__init__.py` is put on `sys.path` by pytest's default import mode, so sibling modules import by bare name from its test files. `-p no:cacheprovider` keeps scratch runs from writing a cache.
+- Verified with SciPy 1.17.1: `scipy.linalg.eigh_tridiagonal(..., lapack_driver="stev")` for all eigenpairs, `select="i"` for the lowest few, `scipy.sparse.linalg.splu`, `scipy.special.jv` on an integer order array, and CSR times an (n, 2) real array. On one thread every route built from these reproduced its arrays bitwise on a repeated call.
+- From a worktree, run the main checkout's interpreter by absolute path. The worktree has its own ignored `runs/`. My notebook is read and written in the main checkout, not in the worktree.
+- `git log -1 --date=format-local:'%Y-%m-%dT%H:%M:%SZ' --format='%cd'` with `TZ=UTC` prints a commit's time in UTC.
