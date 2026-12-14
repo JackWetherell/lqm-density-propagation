@@ -37,8 +37,9 @@ def test_every_deliverable_of_section_9_is_written(generated):
     assert (out / "report.pdf").read_bytes().startswith(b"%PDF-")
     assert metrics["pdf_pages"] >= 4
     # The machine-readable results are strict JSON: nothing unmeasured hides as NaN.
-    json.loads((out / "metrics.json").read_text(encoding="utf-8"),
-               parse_constant=lambda name: pytest.fail(f"metrics.json holds {name}"))
+    saved = json.loads((out / "metrics.json").read_text(encoding="utf-8"),
+                       parse_constant=lambda name: pytest.fail(f"metrics.json holds {name}"))
+    assert saved["pdf_pages"] == metrics["pdf_pages"] and saved["verdict"] == metrics["verdict"]
 
 
 def test_missing_reproduction_and_review_block_the_verdict_and_are_named(generated):

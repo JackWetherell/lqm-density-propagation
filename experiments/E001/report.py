@@ -297,7 +297,8 @@ def facts(metrics: dict) -> dict[str, str]:
                 values[name + "_earliest"] = fixed(min(times), 2)
                 values[name + "_latest"] = fixed(max(times), 2)
     for key, entry in metrics.get("admission_extremes", {}).items():
-        values[f"extreme_{key}"] = f"{measured(entry['value'], 'hartree')} for {entry['system']}"
+        unit = " Ha" if key.endswith("_ha") else ""
+        values[f"extreme_{key}"] = f"{measured(entry['value'], 'hartree')}{unit} ({entry['system']})"
     projection = metrics["projection"]
     if projection.get("status") == "ESTIMATE":
         values["dataset_v1_hours"] = fixed(projection["wall_hours"], 1)
@@ -958,13 +959,13 @@ def generate(calibration_dir: Path | None, pilot_dir: Path | None, out: Path, *,
                  captions.get("headline.png", ""), generated_utc)
     evidence_pages(document, metrics, notes, set(captions), captions)
 
-    (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
-                                                 allow_nan=False) + "\n", encoding="utf-8")
     write_tables(metrics, out)
     (out / "report.md").write_text(to_markdown(document), encoding="utf-8")
     footer = (f"E001 lab report · {generated_utc} UTC · report code {str(metrics['report_code_sha'])[:7]} · "
               f"verdict {metrics['verdict']}")
     metrics["pdf_pages"] = to_pdf(document, out / "report.pdf", figure_dir, footer)
+    (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
+                                                 allow_nan=False) + "\n", encoding="utf-8")
     return metrics
 
 

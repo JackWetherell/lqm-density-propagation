@@ -22,11 +22,11 @@ What the checks cannot see. On a scratch copy the reviewer reversed the sign of 
 
 ## pilot_physics
 
-Sample. All twelve families were admitted in both sectors. The smallest excitation gap is {extreme_gap_ha} Ha, the smallest singlet-triplet gap {extreme_singlet_triplet_gap_ha} Ha, and the largest exchange asymmetry {extreme_exchange_asymmetry}, against limits of 10⁻⁴ Ha for the gap and 10⁻¹⁰ for the asymmetry.
+Sample. All twelve families were admitted in both sectors. The smallest excitation gap is {extreme_gap_ha}, the smallest singlet-triplet gap {extreme_singlet_triplet_gap_ha}, and the largest exchange asymmetry {extreme_exchange_asymmetry}, against limits of 10⁻⁴ Ha for the gap and 10⁻¹⁰ for the asymmetry.
 
-Invariants. Undriven runs stay at their initial density to D = {pilot_stationarity}. On the symmetric potentials the positive tilt equals the reversed negative tilt to {pilot_reflection}. Each reversal drive is identical to its tilt through frame q, largest D {pilot_branch_density_through_q_value}, and then separates by up to {pilot_branch_separation_after_q_value}.
+Invariants. Undriven runs stay at their initial density to D = {pilot_stationarity_value}. On the symmetric potentials the positive tilt equals the reversed negative tilt to D = {pilot_reflection_value}. Each reversal drive is identical to its tilt through frame q, where the largest D is {pilot_branch_density_through_q_value}, and separates afterwards by up to D = {pilot_branch_separation_after_q_value}.
 
-Time step. Halving the time step changes nothing: D is at most {pilot_resolution_hdt}. The drive is piecewise constant and each interval is propagated exactly, so this tests the indexing of the drive and not a discretisation error.
+Time step. Halving the time step changes nothing: D is at most {pilot_resolution_hdt_value}. The drive is piecewise constant and each interval is propagated exactly, so this tests the indexing of the drive and not a discretisation error.
 
 Box. Against the wider box the induced-response ratio is at most {worst_box_ratio}, inside the proposed {readiness_ratio}. The distance at each frame says more than the ratio does (Figure 5). The two runs agree to round-off at first. They differ by more than 10⁻⁶ from t = {box_departure_d6_earliest} to {box_departure_d6_latest} a.u., depending on the sentinel, by more than 10⁻⁴ from t = {box_departure_d4_earliest} to {box_departure_d4_latest} a.u., and by up to {largest_box_d} late in the run. Over the same time the density at the outermost points of the nominal grid grows from at most {largest_initial_end_density} bohr⁻¹ to {largest_end_density} bohr⁻¹, and at most {largest_mass_outside} of an electron sits beyond the nominal walls in the wider run.
 
@@ -54,7 +54,7 @@ Not benchmark evidence. All twelve families are development cases. The dry parti
 
 Limits of the evidence. First, no mandatory check reads the flux, the energy split, the pair probability or the stored moments, so those could be wrong in a later run without failing it. Second, the reviewer runs on the same underlying model as the implementers. Its independence is in what it was told and in the route it took, and Athena's review supplies the second author. Third, iDEA's eigensolver cannot be seeded, so a repeat agrees numerically and {repro_cal_r01_identical} of {repro_cal_r01_n} calibration archives are bitwise identical. Fourth, the storage audit opens every array container but cannot see inside a PDF, a PNG or a log. Fifth, a restart seeded with solver frames is not scored, because the brief gives no formula and a horizon measured from t = 0 would count the seed frames as zero error.
 
-One risk for Dataset v1, found outside this pilot. iDEA diagonalises a matrix that holds both exchange parities, and the solver worker found on a test box that it returns a mixture of singlet and triplet when the gap between them closes, as it does for well-separated wells. Only the exchange check catches it. The pilot's smallest singlet-triplet gap is {extreme_singlet_triplet_gap_ha} Ha and its states are clean, but a sampling law that allows distant wells will produce quarantines. The test-box numbers are the worker's and were not rerun here.
+One risk for Dataset v1, found outside this pilot. iDEA diagonalises a matrix that holds both exchange parities, and the solver worker found on a test box that it returns a mixture of singlet and triplet when the gap between them closes, as it does for well-separated wells. Only the exchange check catches it. The pilot's smallest singlet-triplet gap is {extreme_singlet_triplet_gap_ha} and its states are clean, but a sampling law that allows distant wells will produce quarantines. The test-box numbers are the worker's and were not rerun here.
 
 ## conclusion
 
@@ -97,4 +97,6 @@ Run from the repository root with one BLAS thread. The official runs used these 
     "$PY" "$E/check.py" --stage b --run-dir "$B" --calibration "$A"
     "$PY" "$E/report.py" --calibration "$A" --pilot "$B" --out "$B/readout"
 
-A reproduction from a clean clone repeats the run and check commands with fresh run IDs, adding `--families S1,D1,A1` for the pilot, and then compares with `"$PY" "$E/compare_runs.py" RECORDED REPRODUCTION --out DIR`.
+The report command also took one `--reproduction DIR` for each comparison listed under "Reproducibility and storage". A reproduction from a clean clone repeats the run and check commands with fresh run IDs, adding `--families S1,D1,A1` for the pilot, and then compares with `"$PY" "$E/compare_runs.py" RECORDED REPRODUCTION --out DIR`.
+
+The calibration and the pilot ran at different commits because the reviewer's scorecard and the workers' notebooks were committed between them. `git diff` between the two commits is empty for every file under `experiments/E001/` outside `review/`, so both stages ran the same code. The report was generated at a later commit, which changes report code only.
