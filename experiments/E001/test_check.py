@@ -220,3 +220,208 @@ def test_edge_population_uses_the_strip_next_to_each_wall():
     left, right = check.edge_population(n, x, 1.5)
     # Within 1 bohr of the wall: x <= -0.5 on the left and x >= 0.5 on the right.
     assert left == pytest.approx(0.6 * 5.0) and right == pytest.approx(0.6 * 4.0)
+
+
+# ---- regressions from Athena's review of PR #6 -----------------------------------------------
+
+def quarantining(monkeypatch, target, change):
+    """Make the generator reject one system's ground state, with `change` applied to its record."""
+    import solver_idea
+
+    real_build, real_ground, built = solver_idea.build_system, solver_idea.ground_state, {}
+
+    def build(family_id, sector, variant):
+        system = real_build(family_id, sector, variant)
+        built[id(system)] = (family_id, sector, variant)
+        return system
+
+    def ground(system):
+        state, record = real_ground(system)
+        if built[id(system)] == target:
+            record = {**record, **change, "admitted": False}
+        return state, record
+
+    monkeypatch.setattr(solver_idea, "build_system", build)
+    monkeypatch.setattr(solver_idea, "ground_state", ground)
+
+
+@pytest.mark.parametrize("change, expected", [
+    # Athena's case: an ordering rejection while every other diagnostic meets its limit.
+    ({"energy_error_ha": 1e-6, "reasons": ["ordering: planted for the test"]},
+     {"admission.energy_error_ha", "admission.admitted"}),
+    # A rejection that leaves every number inside its limit: only the decision itself fails.
+    ({"reasons": ["shape: planted for the test"]}, {"admission.admitted"}),
+])
+def test_a_quarantined_family_can_never_give_a_pass(tiny_runs, tiny_tables, tmp_path, monkeypatch,
+                                                    change, expected):
+    import run
+
+    quarantining(monkeypatch, ("S1", "2e", "nom"), change)
+    run_dir = tmp_path / "pilot-q01"
+    record = run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                         family_filter=("S1",), allow_dirty=True)
+    assert list(record["quarantined"]) == ["S1"] and record["trajectories"] == {}
+    outcome = check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                          family_filter=("S1",))
+    assert outcome["coverage"]["present"] == 0 and outcome["coverage"]["expected"] == 14
+    assert outcome["verdict"] == "REVIEW" and failed(outcome) == expected
+    decision = next(r for r in outcome["checks"] if r["id"] == "admission.admitted")
+    assert decision["first_failure"]["case"] == "S1.2e.nom"
+    assert decision["first_failure"]["reason"] == change["reasons"][0]
+
+
+def test_an_admission_record_without_a_decision_is_not_an_admission(tiny_runs, tiny_tables, clone_run):
+    import json
+
+    run_dir = clone_run(tiny_runs["pilot_dir"], "pilot-no-decision")
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    del record["admissions"]["D2.1e.nom"]["admitted"]
+    (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    outcome = check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"])
+    assert failed(outcome) == {"admission.admitted"}
+
+
+def test_each_resolution_variant_is_checked_on_its_own_grid(tiny_runs, tiny_tables, clone_run,
+                                                            rewrite_archive, refresh_manifest):
+    # Athena's case: the last frame of an undriven wide-box run shifted by two sites. The
+    # particle number is unchanged and the manifest agrees with the archive.
+    run_dir = clone_run(tiny_runs["pilot_dir"], "pilot-shifted")
+
+    def shift(fields):
+        fields["n"][-1] = np.roll(fields["n"][-1], 2)
+
+    rewrite_archive(run_dir, "S3.1e.wide.Z", shift)
+    refresh_manifest(run_dir)
+    outcome = check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"])
+    assert outcome["verdict"] == "REVIEW" and failed(outcome) == {"stationarity"}
+    stationarity = next(r for r in outcome["checks"] if r["id"] == "stationarity")
+    assert stationarity["first_failure"]["case"] == "S3.1e.wide.Z"
+    assert stationarity["first_failure"]["step"] == check.VARIANTS["wide"][3]
+    assert stationarity["first_failure"]["value"] > 0.1
+    # Every undriven run is now a case of the check: 24 nominal and 18 resolution variants.
+    assert stationarity["cases"] == 24 + 18
+
+
+def test_a_rejected_resolution_variant_fails_the_check(tiny_runs, tiny_tables, clone_run):
+    import json
+
+    run_dir = clone_run(tiny_runs["pilot_dir"], "pilot-variant")
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    record["admissions"]["S3.2e.fine"].update(admitted=False, reasons=["node: planted for the test"])
+    (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    outcome = check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"])
+    assert failed(outcome) == {"admission.admitted"}
+    decision = next(r for r in outcome["checks"] if r["id"] == "admission.admitted")
+    assert decision["first_failure"]["case"] == "S3.2e.fine"
+    # Twelve families and three sentinels with three variants each, in two sectors.
+    assert decision["cases"] == 2 * (12 + 3 * 3)
+
+
+def test_a_damaged_archive_is_a_failure_on_record_and_not_a_crash(tiny_runs, tiny_tables, clone_run):
+    import evidence
+    import run
+
+    # Athena's case: a reduced archive truncated in a copy of a passed calibration.
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-damaged")
+    assert run.passed_calibration(run_dir)["check_id"] == "check-001"
+    damaged = run_dir / "trajectories" / schema.archive_name("CAL.2e.red.T+")
+    damaged.write_bytes(damaged.read_bytes()[:2000])
+
+    outcome = check.check("a", run_dir)
+    assert outcome["check_id"] == "check-002" and outcome["verdict"] == "REVIEW"
+    assert (run_dir / "checks" / "check-002" / "outcome.json").exists()
+    assert {"storage.unreadable", "storage.manifest", "independent.reference"} <= failed(outcome)
+    assert list(outcome["unreadable"]) == ["CAL.2e.red.T+"]
+    latest, check_dir, problem = evidence.latest_check(run_dir)
+    assert latest["check_id"] == "check-002" and problem is None
+    with pytest.raises(evidence.EvidenceError, match="check-002, is not a passed stage a"):
+        run.passed_calibration(run_dir)
+
+
+def test_an_unfinished_check_withdraws_the_older_pass(tiny_runs, tiny_tables, clone_run):
+    import evidence
+    import run
+
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-unfinished")
+    (run_dir / "checks" / "check-002").mkdir()  # an attempt that died before writing anything
+    with pytest.raises(evidence.EvidenceError, match="check-002 did not finish"):
+        run.passed_calibration(run_dir)
+    with pytest.raises(evidence.EvidenceError):
+        run.execute("b", run_dir.parent / "pilot-never", calibration_dir=run_dir, allow_dirty=True)
+    assert not (run_dir.parent / "pilot-never").exists()
+    # A later check that completes restores it.
+    assert check.check("a", run_dir)["check_id"] == "check-003"
+    assert run.passed_calibration(run_dir)["check_id"] == "check-003"
+
+
+def test_the_latest_check_is_chosen_by_number(tiny_runs, tiny_tables, clone_run):
+    import evidence
+    import json
+
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-numbered")
+    checks = run_dir / "checks"
+    (checks / "check-001").rename(checks / "check-999")
+    outcome = json.loads((checks / "check-999" / "outcome.json").read_text(encoding="utf-8"))
+    (checks / "check-999" / "outcome.json").write_text(
+        json.dumps({**outcome, "check_id": "check-999"}), encoding="utf-8")
+    (checks / "check-1000").mkdir()
+    (checks / "check-1000" / "outcome.json").write_text(
+        json.dumps({**outcome, "check_id": "check-1000", "verdict": "REVIEW"}), encoding="utf-8")
+    # By name "check-999" sorts after "check-1000". By number it does not.
+    latest, check_dir, _ = evidence.latest_check(run_dir)
+    assert check_dir.name == "check-1000" and latest["verdict"] == "REVIEW"
+    with pytest.raises(evidence.EvidenceError):
+        evidence.accepted_check(run_dir, "a")
+    assert check.next_check_dir(run_dir).name == "check-1001"
+
+
+def test_a_pass_is_withdrawn_when_the_archives_change_after_it(tiny_runs, tiny_tables, clone_run,
+                                                               rewrite_archive):
+    import evidence
+
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-changed")
+    assert evidence.accepted_check(run_dir, "a")["verdict"] == "PASS"
+
+    def touch(fields):
+        fields["n"][3, 4] += 1e-9
+
+    rewrite_archive(run_dir, "CAL.1e.nom.Z", touch)
+    with pytest.raises(evidence.EvidenceError, match="no longer describes the run"):
+        evidence.accepted_check(run_dir, "a")
+
+
+def test_a_check_that_cannot_finish_still_writes_an_outcome(tiny_runs, tiny_tables, clone_run,
+                                                           monkeypatch):
+    import evidence
+
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-error")
+
+    def breaks(run, check_dir):
+        raise RuntimeError("planted for the test")
+
+    monkeypatch.setattr(check, "stage_a", breaks)
+    outcome = check.check("a", run_dir)
+    assert outcome["verdict"] == "REVIEW" and outcome["failed_checks"] == ["checker.error"]
+    assert outcome["error"] == "RuntimeError: planted for the test"
+    assert evidence.latest_check(run_dir)[0]["check_id"] == "check-002"
+    with pytest.raises(evidence.EvidenceError):
+        evidence.accepted_check(run_dir, "a")
+
+
+def test_a_pilot_checked_against_a_failed_calibration_fails(tiny_runs, tiny_tables, clone_run):
+    calibration = clone_run(tiny_runs["calibration_dir"], "cal-withdrawn")
+    (calibration / "checks" / "check-002").mkdir()
+    pilot = clone_run(tiny_runs["pilot_dir"], "pilot-orphan")
+    outcome = check.check("b", pilot, calibration_dir=calibration)
+    assert failed(outcome) == {"prerequisite.calibration"} and outcome["calibration"] is None
+
+
+def test_a_run_made_at_two_revisions_fails_the_provenance_check(tiny_runs, tiny_tables, clone_run):
+    import json
+
+    run_dir = clone_run(tiny_runs["calibration_dir"], "cal-two-revisions")
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    record["sessions"].insert(0, {**record["sessions"][0], "code_sha": "1" * 40})
+    (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    outcome = check.check("a", run_dir)
+    assert failed(outcome) == {"provenance.revisions"}

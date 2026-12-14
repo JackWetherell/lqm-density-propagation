@@ -87,3 +87,52 @@ def test_compare_trajectory_flags_a_different_grid():
              "n": np.ones((3, 6))}
     entry = compare_runs.compare_trajectory(base, other, "1e")
     assert entry["max_d"] == float("inf") and entry["inputs"]["x"] == float("inf")
+
+
+# ---- regressions from Athena's review of PR #6 -----------------------------------------------
+
+def test_a_reproduction_that_lost_a_planned_archive_is_not_accepted(tiny_runs, tiny_tables, tmp_path):
+    # Athena's case: one archive removed from a partial reproduction after its check passed.
+    run_dir = tmp_path / "pilot-r02"
+    families = ("S1", "D1", "A1")
+    run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"], family_filter=families,
+                allow_dirty=True)
+    assert check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                       family_filter=families)["verdict"] == "PASS"
+    whole = compare_runs.compare(tiny_runs["pilot_dir"], run_dir)
+    assert whole["ok"] and whole["trajectories_planned"] == whole["trajectories_compared"] == 42
+
+    (run_dir / "trajectories" / "S1.2e.nom.L.npz").unlink()
+    comparison = compare_runs.compare(tiny_runs["pilot_dir"], run_dir)
+    assert not comparison["ok"]
+    assert comparison["trajectories_planned"] == 42 and comparison["trajectories_compared"] == 41
+    assert any("lacks 1 planned trajectories" in problem for problem in comparison["problems"])
+    assert any("no longer match the manifest" in problem for problem in comparison["problems"])
+
+
+def test_a_comparison_records_what_it_compared(tiny_runs, reproduction):
+    comparison = compare_runs.compare(tiny_runs["calibration_dir"], reproduction)
+    recorded = tiny_runs["calibration_record"]
+    assert comparison["stage"] == "a"
+    assert comparison["recorded_code_sha"] == recorded["sessions"][-1]["code_sha"]
+    assert comparison["recorded_manifest_sha256"] == recorded["manifest_sha256"]
+    assert comparison["reproduction_manifest_sha256"] != recorded["manifest_sha256"]
+    assert comparison["recorded_check_id"] == comparison["reproduction_check_id"] == "check-001"
+
+
+def test_a_reproduction_whose_check_did_not_finish_is_not_accepted(tiny_runs, tiny_tables, reproduction):
+    (reproduction / "checks" / "check-002").mkdir()
+    comparison = compare_runs.compare(tiny_runs["calibration_dir"], reproduction)
+    assert not comparison["ok"]
+    assert "reproduction: check-002 did not finish: it has no outcome" in comparison["problems"]
+
+
+def test_a_reproduction_holding_an_unplanned_trajectory_is_not_accepted(tiny_runs, tiny_tables,
+                                                                        reproduction):
+    import shutil
+
+    source = reproduction / "trajectories" / "CAL.1e.nom.Z.npz"
+    shutil.copy(source, reproduction / "trajectories" / "S1.1e.nom.Z.npz")
+    comparison = compare_runs.compare(tiny_runs["calibration_dir"], reproduction)
+    assert not comparison["ok"]
+    assert any("its stage does not plan" in problem for problem in comparison["problems"])

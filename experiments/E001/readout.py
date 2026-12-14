@@ -25,6 +25,7 @@ import numpy as np
 
 import baselines
 import check
+import evidence
 import metrics
 import rollout
 import schema
@@ -35,6 +36,8 @@ FINAL_HORIZON_AU = 32.0
 RESOLVED_NEEDED, DRIVEN_PER_CLASS = 20, 24
 DATASET_V1_TRAJECTORIES_PER_SECTOR = 1680
 CLASSES = ("single", "symmetric", "asymmetric")
+# Section 8: a partial pilot reproduction covers at least one family of each class, these three.
+REPRODUCED_FAMILIES = ("S1", "D1", "A1")
 LEAD, REVIEWER = "Claude Code, lead developer", "claude-numerics, independent numerical reviewer"
 
 
@@ -43,14 +46,23 @@ def not_run(reason: str, owner: str = "Claude Code") -> dict:
     return {"status": "NOT RUN", "reason": reason, "owner": owner}
 
 
-def latest_check(run_dir: Path | None) -> tuple[dict | None, Path | None]:
-    """Return the most recent check outcome of a run and its directory."""
+def latest_check(run_dir: Path | None) -> tuple[dict | None, Path | None, str | None]:
+    """Return the outcome a run's evidence rests on, its directory, and why there is none.
+
+    This is the most recent check attempt, and only while it is finished and still describes
+    the run's archives (see evidence.py). An older check is never substituted.
+    """
     if run_dir is None:
-        return None, None
-    outcomes = sorted(run_dir.glob("checks/*/outcome.json"))
-    if not outcomes:
-        return None, None
-    return json.loads(outcomes[-1].read_text(encoding="utf-8")), outcomes[-1].parent
+        return None, None, "no run directory was given"
+    outcome, check_dir, problem = evidence.latest_check(run_dir)
+    if outcome is None:
+        return None, None, problem
+    stale = evidence.stale_reasons(run_dir, outcome)
+    if stale:
+        return None, None, f"{check_dir.name} no longer describes the run: " + "; ".join(stale)
+    if not (check_dir / "residuals.csv").exists():
+        return outcome, None, None  # a check that could not be completed has no residual table
+    return outcome, check_dir, None
 
 
 def read_residuals(check_dir: Path | None) -> list[dict]:
@@ -102,7 +114,7 @@ def stage_summary(run_dir: Path | None, name: str) -> dict:
     if run_dir is None or not run_dir.exists():
         return not_run(f"no {name} run directory was given")
     run = check.load_run(run_dir)
-    outcome, check_dir = latest_check(run_dir)
+    outcome, check_dir, problem = latest_check(run_dir)
     record = run.record or {}
     sessions = record.get("sessions") or []
     summary = {
@@ -125,14 +137,16 @@ def stage_summary(run_dir: Path | None, name: str) -> dict:
                         ("python", "packages", "platform", "cpu_count", "thread_env")} if sessions else {},
     }
     if outcome is None:
-        summary["check"] = not_run(f"check.py has not been run on {run.run_id}")
+        summary["check"] = not_run(f"{run.run_id}: {problem}")
     else:
         summary["check"] = {"status": "RUN", "check_id": outcome["check_id"],
                             "verdict": outcome["verdict"], "failed_checks": outcome["failed_checks"],
                             "checker_code_sha": outcome["checker_code_sha"],
                             "coverage": outcome["coverage"], "checks": outcome["checks"],
                             "residual_rows": outcome["residual_rows"],
-                            "residuals": str((check_dir / "residuals.csv").relative_to(run_dir))}
+                            "error": outcome.get("error"),
+                            "residuals": None if check_dir is None else str(
+                                (check_dir / "residuals.csv").relative_to(run_dir))}
         for key in ("faults", "diagnostics", "frozen_hashes", "kernels", "resolution", "separation",
                     "dataset", "storage"):
             if key in outcome:
@@ -310,24 +324,36 @@ def projection(pilot: dict) -> dict:
 
 
 def sentinel_summary(pilot: dict) -> dict:
-    """Collect the box and grid response ratios and the time-step distance of each sentinel."""
+    """Collect the box and grid response ratios of each sentinel, and say which are missing.
+
+    The study is complete only when every sentinel family has a finite box ratio and a finite
+    grid ratio in both sectors. A pair with no entry, or with a ratio that could not be
+    computed, is listed under `missing` and the criterion is then not met.
+    """
     resolution = (pilot.get("check") or {}).get("resolution")
     if not resolution:
         return not_run("the pilot check recorded no resolution study")
-    rows, worst = [], {"wide": None, "fine": None}
-    for system, study in sorted(resolution.items()):
+    expected = [f"{family}.{sector}" for family in check.SENTINELS for sector in check.SECTORS]
+    rows, worst, missing = [], {"wide": None, "fine": None}, []
+    for system in expected:
+        study = resolution.get(system)
+        if study is None:
+            missing.append(f"{system}: no entry")
+            continue
         entry = {"system": system}
         for variant in ("wide", "fine"):
             ratio = (study.get(f"{variant}.B+") or {}).get("response_ratio")
             entry[f"{variant}_ratio"] = ratio
-            if ratio is not None and (worst[variant] is None or ratio > worst[variant]["ratio"]):
+            if ratio is None or not np.isfinite(ratio):
+                missing.append(f"{system}: no {variant} ratio")
+            elif worst[variant] is None or ratio > worst[variant]["ratio"]:
                 worst[variant] = {"ratio": ratio, "system": system}
         entry["details"] = study
         rows.append(entry)
     ratios = [entry[key] for entry in rows for key in ("wide_ratio", "fine_ratio")]
-    complete = all(ratio is not None and np.isfinite(ratio) for ratio in ratios)
+    complete = not missing
     return {"status": "MEASURED", "criterion": check.READINESS_RATIO, "rows": rows, "worst": worst,
-            "complete": complete,
+            "expected": expected, "missing": missing, "complete": complete,
             "meets_criterion": complete and all(r <= check.READINESS_RATIO for r in ratios)}
 
 
@@ -392,15 +418,106 @@ REVIEW_KEYS = ("status", "complete", "reviewer", "reviewed_code_sha", "run_id", 
                "disclosures", "predictions", "corruptions", "blind_spots", "recommendation", "summary")
 
 
-def load_review(review_path: Path | None) -> dict:
-    """Read the reviewer's scorecard. A missing or incomplete scorecard is evidence not run."""
-    if review_path is None or not review_path.exists():
+def review_matches(review: dict, calibration: dict) -> str | None:
+    """Return why a scorecard is not a review of this calibration and check, or None if it is.
+
+    The scorecard must name the calibration's run ID, the check the report shows, the source
+    revision the run was measured at and the revision of the checker that made that check. A
+    scorecard written before `checker_code_sha` was recorded reviewed the checker at the run's
+    own revision.
+    """
+    if calibration.get("status") != "RUN" or calibration["check"].get("status") != "RUN":
+        return "there is no checked calibration to match it to"
+    wanted = {"run_id": calibration["run_id"], "check_id": calibration["check"]["check_id"],
+              "reviewed_code_sha": calibration["code_sha"],
+              "checker_code_sha": calibration["check"]["checker_code_sha"]}
+    found = {**{key: review.get(key) for key in wanted},
+             "checker_code_sha": review.get("checker_code_sha", review.get("reviewed_code_sha"))}
+    differing = [f"{key} is {str(found[key])[:12]}, not {str(wanted[key])[:12]}"
+                 for key in wanted if found[key] != wanted[key]]
+    return "; ".join(differing) or None
+
+
+def load_review(source: Path | None, calibration: dict) -> dict:
+    """Return the reviewer's scorecard for the calibration under review, or why there is none.
+
+    `source` is one scorecard file, or a directory searched for `scorecard*.json`. A scorecard
+    that lacks a required key, or that reviewed another run, check or revision, does not
+    count: reusing an old review on a later run would certify something nobody reviewed.
+    """
+    if source is None or not source.exists():
         return not_run("the independent review has not been recorded", "claude-numerics")
-    review = json.loads(review_path.read_text(encoding="utf-8"))
-    absent = [key for key in REVIEW_KEYS if key not in review]
+    candidates = sorted(source.glob("scorecard*.json")) if source.is_dir() else [source]
+    rejected = []
+    for path in reversed(candidates):  # the most recently named scorecard first
+        review = json.loads(path.read_text(encoding="utf-8"))
+        absent = [key for key in REVIEW_KEYS if key not in review]
+        if absent:
+            rejected.append(f"{path.name} lacks {', '.join(absent)}")
+            continue
+        mismatch = review_matches(review, calibration)
+        if mismatch is None:
+            return {**review, "scorecard_file": path.name}
+        rejected.append(f"{path.name} reviewed something else ({mismatch})")
+    if not rejected:
+        return not_run("the independent review has not been recorded", "claude-numerics")
+    return not_run("no scorecard reviews this calibration and check: " + "; ".join(rejected),
+                   "claude-numerics")
+
+
+def reproduction_role(comparison: dict, calibration: dict, pilot: dict) -> tuple[str | None, str]:
+    """Say which stage a comparison is a reproduction of, or why it counts for neither.
+
+    To count, a comparison must be of the run the report shows (same run ID and manifest),
+    made against the check the report shows, cover the whole stage (the calibration) or at
+    least the brief's three families (the pilot), and both runs must have been measured at
+    the recorded run's source revision. Returns (stage name or None, reason).
+    """
+    for name, stage, stage_letter in (("calibration", calibration, "a"), ("pilot", pilot, "b")):
+        if stage.get("status") != "RUN" or comparison.get("recorded_run") != stage["run_id"]:
+            continue
+        if comparison.get("recorded_manifest_sha256") != stage["manifest_sha256"]:
+            return None, f"compares a different run that is also called {stage['run_id']}"
+        if comparison.get("stage") != stage_letter:
+            return None, f"its stage is {comparison.get('stage')!r}, not {stage_letter!r}"
+        if comparison.get("recorded_check_id") != (stage.get("check") or {}).get("check_id"):
+            return None, (f"was made against {comparison.get('recorded_check_id')}, not the check "
+                          "shown here")
+        revisions = {comparison.get("recorded_code_sha"), comparison.get("reproduction_code_sha"),
+                     stage["code_sha"]}
+        if len(revisions) != 1:
+            return None, (f"the repeat ran at {str(comparison.get('reproduction_code_sha'))[:7]}, "
+                          f"the recorded run at {str(stage['code_sha'])[:7]}")
+        if comparison.get("trajectories_compared") != comparison.get("trajectories_planned"):
+            return None, "does not cover every trajectory it planned"
+        if name == "calibration" and comparison.get("partial"):
+            return None, "is partial"
+        if name == "pilot" and comparison.get("partial") and not set(REPRODUCED_FAMILIES) <= set(
+                comparison.get("family_filter") or []):
+            return None, f"does not cover the families {', '.join(REPRODUCED_FAMILIES)}"
+        return name, "counts" if comparison.get("ok") else "the comparison failed"
+    return None, "compares a run that is not shown here"
+
+
+def reproducibility(reproductions: list[dict], calibration: dict, pilot: dict) -> tuple[bool | None, str]:
+    """Decide the reproducibility condition: one agreeing reproduction of each stage.
+
+    Two reproductions of the same stage do not make up for a missing one of the other. A
+    reproduction that was made and failed is a condition not met, not evidence not run.
+    """
+    found = {"calibration": [], "pilot": []}
+    for comparison in reproductions:
+        comparison["counts_for"], comparison["count_note"] = reproduction_role(
+            comparison, calibration, pilot)
+        if comparison["counts_for"]:
+            found[comparison["counts_for"]].append(bool(comparison.get("ok")))
+    failed = [name for name, results in found.items() if results and not any(results)]
+    if failed:
+        return False, f"the reproduction of the {' and the '.join(failed)} did not agree"
+    absent = [name for name, results in found.items() if not results]
     if absent:
-        return not_run(f"the reviewer's scorecard lacks {', '.join(absent)}", "claude-numerics")
-    return review
+        return None, f"no reproduction of the {' or the '.join(absent)} counts"
+    return True, "one reproduction of each stage agrees"
 
 
 def scale_up_rule(calibration: dict, pilot: dict, classes: list[dict], sentinels: dict,
@@ -419,59 +536,80 @@ def scale_up_rule(calibration: dict, pilot: dict, classes: list[dict], sentinels
             stage["check"]["verdict"] == "PASS")
 
     storage = [check_status(calibration, "storage."), check_status(pilot, "storage.")]
+    reproduced, reproduced_note = reproducibility(reproductions, calibration, pilot)
+    if review.get("status") == "NOT RUN":
+        reviewed, reviewed_note = None, review.get("reason", "")
+    elif not review.get("complete"):
+        reviewed, reviewed_note = False, "the review is recorded as incomplete"
+    else:
+        reviewed = review.get("recommendation") == "pass"
+        reviewed_note = f"the reviewer recommends: {review.get('recommendation')}"
+    if sentinels.get("status") != "MEASURED":
+        resolved_study, study_note = None, sentinels.get("reason", "")
+    else:
+        resolved_study = sentinels["meets_criterion"]
+        study_note = "missing: " + "; ".join(sentinels["missing"]) if sentinels["missing"] else ""
     conditions = [
         ("storage", "No state file and a clean storage audit in both runs",
-         None if None in storage else all(storage)),
-        ("reproducibility", "Clean-clone reproductions agree for both stages",
-         None if len(reproductions) < 2 else all(r.get("ok") for r in reproductions)),
+         None if None in storage else all(storage), ""),
+        ("reproducibility", "A clean-clone reproduction of each stage agrees",
+         reproduced, reproduced_note),
         ("numerical", "Every mandatory check passes in both stages",
          None if None in (verdict(calibration), verdict(pilot)) else (
-             verdict(calibration) and verdict(pilot))),
-        ("independent_review", "The independent review of the calibration is complete",
-         None if review.get("status") == "NOT RUN" else bool(review.get("complete"))),
-        ("leakage", "The split and leak checks find nothing shared", check_status(pilot, "dataset.")),
-        ("sentinels", f"Box and grid response ratios at most {check.READINESS_RATIO:g}",
-         None if sentinels.get("status") != "MEASURED" else sentinels["meets_criterion"]),
+             verdict(calibration) and verdict(pilot)), ""),
+        ("independent_review", "The independent review of this calibration recommends a pass",
+         reviewed, reviewed_note),
+        ("leakage", "The split and leak checks find nothing shared", check_status(pilot, "dataset."), ""),
+        ("sentinels", f"Box and grid response ratios at most {check.READINESS_RATIO:g}, for every "
+                      "sentinel in both sectors", resolved_study, study_note),
         ("resolved", f"At least {RESOLVED_NEEDED} of {DRIVEN_PER_CLASS} driven trajectories resolved "
                      "in every class and sector",
-         None if not classes else all(c["meets_rule"] for c in classes)),
+         None if not classes else all(c["meets_rule"] for c in classes), ""),
     ]
-    rows = [{"id": key, "condition": text,
+    rows = [{"id": key, "condition": text, "note": note,
              "status": "NOT RUN" if met is None else ("MET" if met else "NOT MET")}
-            for key, text, met in conditions]
+            for key, text, met, note in conditions]
     return {"conditions": rows, "all_met": all(row["status"] == "MET" for row in rows),
             "evidence_complete": all(row["status"] != "NOT RUN" for row in rows)}
 
 
 def overall_verdict(calibration: dict, pilot: dict, rule: dict) -> tuple[str, list[str]]:
     """Choose one of READY FOR REVIEW, REVISE or BLOCKED, with the reasons."""
+    def named(rows: list[dict]) -> str:
+        return ", ".join(row["id"] + (f" ({row['note']})" if row.get("note") else "") for row in rows)
+
     reasons = []
     for name, stage in (("calibration", calibration), ("pilot", pilot)):
         if stage.get("status") != "RUN":
             reasons.append(f"the {name} has not been run")
         elif stage["check"].get("status") != "RUN":
-            reasons.append(f"the {name} has not been checked")
-    missing = [row["id"] for row in rule["conditions"] if row["status"] == "NOT RUN"]
+            reasons.append(f"the {name} has no check that can be relied on: "
+                           f"{stage['check'].get('reason', 'no reason recorded')}")
+    missing = [row for row in rule["conditions"] if row["status"] == "NOT RUN"]
     if reasons or missing:
-        reasons += [f"no evidence yet for: {', '.join(missing)}"] if missing else []
+        reasons += [f"no evidence yet for: {named(missing)}"] if missing else []
         return "BLOCKED", reasons
-    failed = [row["id"] for row in rule["conditions"] if row["status"] == "NOT MET"]
+    failed = [row for row in rule["conditions"] if row["status"] == "NOT MET"]
     if failed:
-        return "REVISE", [f"not met: {', '.join(failed)}"]
+        return "REVISE", [f"not met: {named(failed)}"]
     return "READY FOR REVIEW", ["every condition of the proposed readiness rule is met"]
 
 
 def build(calibration_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[Path],
           review_path: Path | None) -> dict:
-    """Compute everything the report shows."""
+    """Compute everything the report shows.
+
+    `review_path` is one scorecard file or a directory of scorecards. Only one that reviewed
+    this calibration and its current check is used.
+    """
     table = check.pilot_table()
     calibration = stage_summary(calibration_dir, "calibration")
     pilot = stage_summary(pilot_dir, "pilot")
     for stage, run_dir in ((calibration, calibration_dir), (pilot, pilot_dir)):
         if stage.get("status") == "RUN":
             stage["run_dir"] = str(run_dir)
-    _, calibration_check_dir = latest_check(calibration_dir)
-    _, pilot_check_dir = latest_check(pilot_dir)
+    _, calibration_check_dir, _ = latest_check(calibration_dir)
+    _, pilot_check_dir, _ = latest_check(pilot_dir)
     calibration_rows = read_residuals(calibration_check_dir)
     pilot_rows = read_residuals(pilot_check_dir)
     floors = numerical_floors(calibration_rows)
@@ -491,7 +629,7 @@ def build(calibration_dir: Path | None, pilot_dir: Path | None, reproduction_dir
         comparison = json.loads((directory / "comparison.json").read_text(encoding="utf-8"))
         comparison.pop("trajectories", None)
         reproductions.append(comparison)
-    review = load_review(review_path)
+    review = load_review(review_path, calibration)
 
     rule = scale_up_rule(calibration, pilot, classes, sentinels, reproductions, review)
     verdict, reasons = overall_verdict(calibration, pilot, rule)

@@ -69,6 +69,18 @@ A task may tell me which kernels the candidate uses. That is needed to choose a 
 - A prediction that needs a counterfactual the candidate never ran (no interaction, reversed time) is "not testable" against the candidate, even when my own route demonstrates it. Say where it was demonstrated.
 - A loose phrase scores as written. "To the same accuracy" at twice the elapsed time was a miss, because the correction grows as the square of the time.
 
+## A second look after the checker changes (entry of 2026-12-14)
+
+- First establish what did not change, by hash and by diff over the commit range: the run's archives against the manifest, my frozen outputs against their hash lists, my own code, and every module a check runs. Then carry over only results that rest on those. Say which results were carried over and which were re-run. Re-running my own comparison costs seconds and is better than carrying it.
+- Compare the old and the new outcome by keyed rows (check, case, frame), field by field, not by counts. Report rows that are new, rows that vanished and rows that differ. Faults that re-solve with an unseeded routine differ in the last digits between two checks: expected, and worth one line.
+- A repeated corruption is a regression test, not a prediction. Its outcome is known. Say so in the disclosures, and keep "blind" for what was frozen before any result. Only corruptions aimed at the new code are predicted from reading.
+- To show that a new row can fail, build the checker's blocks in RAM from an edited copy of the record. It takes a second and writes nothing. Keep full checks for the faults the fix names.
+- For a fix of the kind "a damaged file no longer stops the check", plant two files: one that cannot be opened, and one that opens but lacks a required member. They take different paths (missing evidence with all other rows kept, against a caught error with no rows).
+- For a rule of the kind "which check counts as evidence", test each clause, and then test what the rule does not watch: a record file the verdict was computed from, files added to the tree afterwards, dirty-tree flags. Predict "still accepted" in writing before the call.
+- Other agents may edit the checkout while my checks run. The checker then records a dirty tree in my scratch outcomes. Record `git status` before and after, and diff the modules the check imports against the reviewed commit.
+- Confirm with the consumer's own loader that a new scorecard is the one it will pick, read-only.
+- Disk: each copy with its check costs about twice the run size, and copies that keep earlier checks cost more. Thirty copies came to under 2 GB.
+
 ## What an acceptance table tends to leave unread
 
 Stored diagnostics that no check reads (currents, energy components, pair probabilities) can be wrong while every density check passes. Guards from stored data: recompute moments from the density, lattice continuity for the current, work-energy for the energy sum, norm² against the integrated density. A two-body quantity has no guard from stored one-body data, so compute it in the independent route and freeze it with the densities.

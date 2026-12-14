@@ -93,7 +93,7 @@ def test_the_pilot_needs_a_passed_calibration(tiny_runs, tiny_tables, tmp_path, 
     with pytest.raises(ValueError, match="calibration"):
         run.execute("b", tmp_path / "pilot-x01", allow_dirty=True)
     unchecked = copy_run(tiny_runs["calibration_dir"], "cal-unchecked")
-    with pytest.raises(RuntimeError, match="no check outcome"):
+    with pytest.raises(RuntimeError, match="no check has been run"):
         run.execute("b", tmp_path / "pilot-x02", calibration_dir=unchecked, allow_dirty=True)
     assert not (tmp_path / "pilot-x01").exists() and not (tmp_path / "pilot-x02").exists()
 
@@ -219,7 +219,8 @@ def test_a_family_that_fails_admission_is_quarantined_whole(tiny_runs, tiny_tabl
 
     outcome = check.check("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
                           family_filter=("S1", "D2"))
-    assert outcome["verdict"] == "REVIEW" and outcome["failed_checks"] == ["admission.gap_ha"]
+    assert outcome["verdict"] == "REVIEW"
+    assert set(outcome["failed_checks"]) == {"admission.gap_ha", "admission.admitted"}
     assert outcome["coverage"]["quarantined_families"] == ["D2"]
     assert len(outcome["coverage"]["quarantined_trajectories"]) == 14
     assert outcome["coverage"]["missing"] == []
@@ -252,3 +253,135 @@ def test_output_summary_reports_the_worst_frame():
     assert summary["max_number_error"] == pytest.approx(2e-6, rel=1e-3)
     assert summary["max_norm_error"] == pytest.approx(4e-7, rel=1e-6)
     assert summary["min_density_per_bohr"] == -1e-9
+
+
+# ---- regressions from Athena's review of PR #6 -----------------------------------------------
+
+def interrupted(tmp_path, monkeypatch, name, families=("S1",), after=3):
+    """Start a tiny partial pilot and stop it after `after` trajectories. Returns its directory."""
+    real, calls = solver_idea.trajectory, {"n": 0}
+
+    def stops(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] > after:
+            raise RuntimeError("planted interruption")
+        return real(*args, **kwargs)
+
+    return real, stops, tmp_path / name, families
+
+
+def test_resume_refuses_another_source_revision(tiny_runs, tiny_tables, tmp_path, monkeypatch):
+    # Athena's case: interrupt, change the Git revision, resume. The manifest would have named
+    # the second revision for every file, including those the first one wrote.
+    real, stops, run_dir, families = interrupted(tmp_path, monkeypatch, "pilot-x10")
+    monkeypatch.setattr(solver_idea, "trajectory", stops)
+    with pytest.raises(RuntimeError, match="planted interruption"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True)
+    monkeypatch.setattr(solver_idea, "trajectory", real)
+    before = (run_dir / "run.json").read_bytes()
+    first_revision = json.loads(before)["sessions"][0]["code_sha"]
+    real_git = run.git
+    monkeypatch.setattr(run, "git", lambda *args: "f" * 40 if args == ("rev-parse", "HEAD")
+                        else real_git(*args))
+    with pytest.raises(RuntimeError, match="source revision"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True, resume=True)
+    # Nothing was written by the refused session.
+    assert (run_dir / "run.json").read_bytes() == before
+    assert len(list((run_dir / "trajectories").iterdir())) == 3
+    assert not (run_dir / "manifest.json").exists()
+
+    # At the original revision the same run resumes, and the manifest names that revision.
+    monkeypatch.setattr(run, "git", real_git)
+    record = run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                         family_filter=families, allow_dirty=True, resume=True)
+    assert record["status"] == "complete" and len(record["trajectories"]) == 14
+    assert {session["code_sha"] for session in record["sessions"]} == {first_revision}
+    document = manifest.load(run_dir / "manifest.json")
+    assert document["header"]["source_revision"] == first_revision
+    assert sorted({entry["session"] for entry in record["trajectories"].values()}) == [0, 1]
+
+
+@pytest.mark.parametrize("what, match", [
+    ("filter", "family filter"), ("stage", "stage"), ("brief", "brief SHA-256"),
+    ("calibration", "calibration")])
+def test_resume_refuses_a_different_run(tiny_runs, tiny_tables, tmp_path, monkeypatch, clone_run,
+                                        what, match):
+    import check
+
+    real, stops, run_dir, families = interrupted(tmp_path, monkeypatch, "pilot-x11")
+    monkeypatch.setattr(solver_idea, "trajectory", stops)
+    with pytest.raises(RuntimeError, match="planted interruption"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True)
+    monkeypatch.setattr(solver_idea, "trajectory", real)
+    arguments = {"stage": "b", "calibration_dir": tiny_runs["calibration_dir"],
+                 "family_filter": families}
+    if what == "filter":
+        arguments["family_filter"] = ("S1", "D1")
+    elif what == "stage":
+        arguments = {"stage": "a", "calibration_dir": None, "family_filter": None}
+    elif what == "brief":
+        other = tmp_path / "other-brief.md"
+        other.write_text("A different brief.\n", encoding="utf-8")
+        monkeypatch.setattr(run, "BRIEF", other)
+    else:
+        # Another calibration with the same name and code, from a separate eigensolve.
+        again = tmp_path / "elsewhere" / "cal-t01"
+        run.execute("a", again, allow_dirty=True)
+        check.check("a", again)
+        arguments["calibration_dir"] = again
+    before = (run_dir / "run.json").read_bytes()
+    with pytest.raises(RuntimeError, match=match):
+        run.execute(arguments["stage"], run_dir, calibration_dir=arguments["calibration_dir"],
+                    family_filter=arguments["family_filter"], allow_dirty=True, resume=True)
+    assert (run_dir / "run.json").read_bytes() == before
+
+
+def test_resume_refuses_an_archive_that_differs_from_its_recorded_hash(
+        tiny_runs, tiny_tables, tmp_path, monkeypatch, rewrite_archive):
+    real, stops, run_dir, families = interrupted(tmp_path, monkeypatch, "pilot-x12")
+    monkeypatch.setattr(solver_idea, "trajectory", stops)
+    with pytest.raises(RuntimeError, match="planted interruption"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True)
+    monkeypatch.setattr(solver_idea, "trajectory", real)
+
+    def touch(fields):
+        fields["n"][2, 3] += 1e-9  # still a valid archive, so only its hash can show the change
+
+    rewrite_archive(run_dir, "S1.1e.nom.Z", touch)
+    with pytest.raises(RuntimeError, match="differ from the hashes recorded"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True, resume=True)
+
+
+def test_resume_needs_the_record_of_the_first_session(tiny_runs, tiny_tables, tmp_path, monkeypatch):
+    real, stops, run_dir, families = interrupted(tmp_path, monkeypatch, "pilot-x13")
+    monkeypatch.setattr(solver_idea, "trajectory", stops)
+    with pytest.raises(RuntimeError, match="planted interruption"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True)
+    monkeypatch.setattr(solver_idea, "trajectory", real)
+    (run_dir / "run.json").unlink()
+    with pytest.raises(RuntimeError, match="has no run record"):
+        run.execute("b", run_dir, calibration_dir=tiny_runs["calibration_dir"],
+                    family_filter=families, allow_dirty=True, resume=True)
+
+
+def test_the_run_record_is_saved_as_the_run_goes(tiny_tables, tmp_path, monkeypatch):
+    # A session killed outright cannot run its own clean-up. What it had stored must already
+    # be on record, with the revision that stored it.
+    run_dir, seen = tmp_path / "cal-x14", []
+    real = solver_idea.trajectory
+
+    def watching(*args, **kwargs):
+        record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+        seen.append((record["status"], len(record["trajectories"]),
+                     record["sessions"][0]["code_sha"] is not None))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(solver_idea, "trajectory", watching)
+    run.execute("a", run_dir, allow_dirty=True)
+    assert seen == [("running", count, True) for count in range(16)]

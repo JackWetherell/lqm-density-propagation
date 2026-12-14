@@ -39,7 +39,7 @@ log = logging.getLogger("e001.report")
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = HERE.parents[1]
 NOTES = HERE / "report_notes.md"
-REVIEW = HERE / "review" / "scorecard.json"
+REVIEW = HERE / "review"  # searched for the scorecard that reviewed the calibration shown
 QUESTION = ("Can we generate reproducible, numerically resolved density responses across unseen "
             "one-dimensional potentials, and how hard are they to forecast from a ground-state start?")
 SCOPE = ("This pilot can establish that the implementation agrees with an independent route, how "
@@ -50,6 +50,7 @@ SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 TEST_COMMAND = ("-m", "pytest", "-q", "experiments/E001", "agent_connection")
 MIN_READOUT_FIGURE = 0.20  # smallest height of the page-1 figure, as a fraction of the page
 SHOWN_BOHR = 8.0  # the heat maps show positions within this distance of the centre
+MAX_READOUT_FAILURES = 6  # entries of the page-1 failures row before it points to the evidence
 
 
 # --------------------------------------------------------------------------------------------
@@ -192,8 +193,14 @@ def to_pdf(document: Document, path: Path, figure_dir: Path, footer: str) -> int
                 # fifth of the page it would no longer be legible, and that is an overflow.
                 room = pdf.remaining() - len(pdf.wrap(element[2], 1 - 2 * pages.MARGIN, 7.5)) * 0.012 - 0.02
                 if room < MIN_READOUT_FIGURE:
-                    raise pages.Overflow("The readout page has no room left for a legible figure")
-                pdf.image(figure_dir / element[1], element[2], max_height=room)
+                    # A readout with many failures to list keeps the failures on the sheet and
+                    # says where its figure went. It never fails to render for that reason.
+                    pdf.paragraph("Figure 1 is on the next page. The entries above leave no room "
+                                  "for a legible figure on this sheet.")
+                    pdf.new_page()
+                    pdf.image(figure_dir / element[1], element[2], max_height=0.55)
+                else:
+                    pdf.image(figure_dir / element[1], element[2], max_height=room)
             else:
                 pdf.image(figure_dir / element[1], element[2], max_height=0.55)
     return pdf.close()
@@ -362,8 +369,11 @@ def note(notes: dict[str, str], key: str) -> str:
 def stage_line(stage: dict) -> str:
     if stage.get("status") != "RUN":
         return missing(stage)
-    verdict = stage["check"].get("verdict", missing(stage["check"]))
-    return f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, check {verdict}"
+    if stage["check"].get("status") != "RUN":
+        return f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, {missing(stage['check'])}"
+    return (f"{stage['run_id']} at code {str(stage['code_sha'])[:7]}, {stage['check']['check_id']} "
+            f"{stage['check']['verdict']} by the checker at "
+            f"{str(stage['check']['checker_code_sha'])[:7]}")
 
 
 def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_headline: bool,
@@ -457,7 +467,19 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_h
     failures = [f"{name}: {', '.join(stage['check']['failed_checks'])}"
                 for name, stage in (("calibration", calibration), ("pilot", pilot))
                 if stage.get("status") == "RUN" and stage["check"].get("failed_checks")]
+    failures += [f"{name}: {stage['check']['reason']}"
+                 for name, stage in (("calibration", calibration), ("pilot", pilot))
+                 if stage.get("status") == "RUN" and stage["check"].get("status") == "NOT RUN"]
+    review = metrics["review"]
+    if review.get("status") == "RUN" and review.get("recommendation") != "pass":
+        failures.append(f"the independent reviewer recommends: {review.get('recommendation')}")
+    failures += [f"{row['id']}: {row['note']}" for row in metrics["scale_up_rule"]["conditions"]
+                 if row["status"] == "NOT MET" and row.get("note")]
 
+    shown, more = failures[:MAX_READOUT_FAILURES], len(failures) - MAX_READOUT_FAILURES
+    failure_text = "; ".join(item if len(item) <= 220 else item[:217] + "..." for item in shown)
+    if more > 0:
+        failure_text += f"; and {more} more, listed in the evidence pages"
     document.table(["Readout row", "Measured"], [
         ["Question", QUESTION],
         ["Finding", note(notes, "finding") + " " + SCOPE],
@@ -466,7 +488,7 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_h
         ["Physical signal", signal_text],
         ["Forecast difficulty", forecast_text],
         ["Resources", " ".join(resource_parts)],
-        ["Failures", "; ".join(failures) if failures else "No mandatory check failed in the runs shown."],
+        ["Failures", failure_text if failures else "No mandatory check failed in the runs shown."],
         ["Recommendation", note(notes, "recommendation")],
     ], [1, 5.2])
     if has_headline:
@@ -475,6 +497,8 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], has_h
 
 def checks_table(document: Document, stage: dict) -> None:
     """One row per check: measured worst value, limit, status and worst case."""
+    if stage["check"].get("error"):
+        document.p(f"The check could not be completed and decided nothing: {stage['check']['error']}")
     rows = []
     for record in stage["check"]["checks"]:
         worst = record["worst"]
@@ -504,20 +528,38 @@ def review_section(document: Document, review: dict) -> None:
         document.p(missing(review))
         return
     predictions = review["predictions"]
-    document.p(f"Reviewer {review['reviewer']}, on run {review['run_id']} at code "
-               f"{str(review['reviewed_code_sha'])[:7]}. Recommendation: {review['recommendation']} "
-               "(a recommendation: the decision is Jack's). Predictions frozen before any "
-               f"implementation existed: {predictions['held']} held, {predictions['missed']} missed, "
-               f"{predictions['not_testable']} not testable. Reported as blind: "
-               f"{'yes' if review['blind'] else 'no'}, with {len(review['disclosures'])} disclosures "
-               "listed in review/scorecard.md.")
+    if review["recommendation"] != "pass":
+        document.p(f"THE REVIEWER DOES NOT RECOMMEND A PASS. Its recommendation is: "
+                   f"{review['recommendation']}.")
+    scorecard = review.get("scorecard_file", "the scorecard given")
+    document.p(f"Scorecard {scorecard}. Reviewer {review['reviewer']}, on run {review['run_id']}, "
+               f"{review['check_id']}, measured at code {str(review['reviewed_code_sha'])[:7]} and "
+               "checked by the checker at "
+               f"{str(review.get('checker_code_sha', review['reviewed_code_sha']))[:7]}. "
+               f"Recommendation: {review['recommendation']} (a recommendation: the decision is "
+               "Jack's). Predictions frozen before any implementation existed: "
+               f"{predictions['held']} held, {predictions['missed']} missed, "
+               f"{predictions['not_testable']} not testable.")
+    document.p(f"The scorecard records blind as {'yes' if review['blind'] else 'no'} and lists "
+               f"{len(review['disclosures'])} disclosures beside it. The first, in the reviewer's "
+               f"words: {review['disclosures'][0] if review['disclosures'] else 'none given'}")
+    planted = [c for c in review["corruptions"] if not c["name"].startswith("evidence:")]
+    direct = [c for c in review["corruptions"] if c["name"].startswith("evidence:")]
     document.p("The reviewer's own corruptions, each planted on a scratch copy of the run, with the "
                "expected failing checks written down and hashed before the first check ran. Every "
                "rewritten archive also fails storage.manifest, which is left out of the table.")
     document.table(["Corruption", "Mandatory checks that failed", "As predicted"],
                    [[c["name"], ", ".join(f for f in c["failed_checks"] if f != "storage.manifest")
-                     or "none", "yes" if c["as_expected"] else "NO"] for c in review["corruptions"]],
+                     or "none", "yes" if c["as_expected"] else "NO"] for c in planted],
                    [3.2, 4.2, 0.9])
+    if direct:
+        document.p("The reviewer's direct tests of the rule for which check counts as a run's "
+                   "evidence, and of the guard on resuming a run. \"Accepted\" means the rule let "
+                   "the case through, which for some cases is the gap the reviewer was showing.")
+        document.table(["Case", "Refused by", "As predicted"],
+                       [[c["name"].removeprefix("evidence:").strip(),
+                         ", ".join(c["failed_checks"]) or "accepted",
+                         "yes" if c["as_expected"] else "NO"] for c in direct], [4.2, 3.2, 0.9])
     document.h(3, "Gaps the reviewer found in the checks")
     document.p("In the reviewer's own words, where \"my route\" is its independent route:")
     for gap in review["blind_spots"]:
@@ -530,6 +572,9 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
     calibration, pilot = metrics["calibration"], metrics["pilot"]
 
     document.page_break()
+    if notes.get("revision"):
+        document.h(2, "Revision note")
+        document.p(notes["revision"])
     document.h(2, "1. Aim and method")
     document.p(note(notes, "aim_and_method"))
 
@@ -667,24 +712,33 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str], sho
     if isinstance(reproductions, dict):
         document.p("Clean-clone reproduction: " + missing(reproductions))
     else:
-        document.table(["Recorded", "Reproduction", "Count", "Largest D", "Bitwise identical",
-                        "Verdict differences", "State files: recorded, repeat", "Result"],
-                       [[r["recorded_run"], r["reproduction_run"] + (" (partial)" if r["partial"] else ""),
-                         r["trajectories_compared"], sci((r["worst"] or {}).get("max_d"), 2),
-                         r["bitwise_identical"], "; ".join(r["verdict_differences"]) or "none",
+        document.table(["Recorded run, at", "Repeat, at", "Compared of planned", "Largest D",
+                        "Bitwise identical", "Verdict differences", "State files", "Result",
+                        "Counts towards the rule"],
+                       [[f"{r['recorded_run']}, {str(r.get('recorded_code_sha'))[:7]}",
+                         f"{r['reproduction_run']}{' (partial)' if r['partial'] else ''}, "
+                         f"{str(r.get('reproduction_code_sha'))[:7]}",
+                         f"{r['trajectories_compared']} of {r.get('trajectories_planned', 'not recorded')}",
+                         sci((r["worst"] or {}).get("max_d"), 2), r["bitwise_identical"],
+                         "; ".join(r["verdict_differences"]) or "none",
                          f"{r['state_files']['recorded']}, {r['state_files']['reproduction']}",
-                         "PASS" if r["ok"] else "REVIEW"] for r in reproductions],
-                       [1.0, 1.6, 0.9, 1.3, 0.9, 1.6, 1.5, 0.7])
-        document.p("Each reproduction ran the brief's commands from a clean clone at the commit of "
-                   "the recorded run. Count is the number of trajectories compared. Bitwise identity is "
-                   "not expected, "
+                         "PASS" if r["ok"] else "REVIEW",
+                         (f"yes, {r['counts_for']}" if r.get("counts_for") and r["ok"]
+                          else f"no: {r.get('count_note', 'not assessed')}")] for r in reproductions],
+                       [1.3, 1.6, 1.0, 1.1, 0.8, 1.2, 0.7, 0.8, 1.9])
+        document.p("Each repeat ran the brief's commands from a clean clone. The seven characters "
+                   "after a run are the source revision it was measured at. A repeat counts towards "
+                   "the rule only if it was measured at the recorded run's revision, covers what it "
+                   "planned and was compared against the check shown in this report. State files are "
+                   "given for the recorded run and then the repeat. Bitwise identity is not expected, "
                    "because iDEA's eigensolver cannot be seeded.")
     review = metrics["review"]
     document.p("Independent review: " + (missing(review) if review.get("status") == "NOT RUN"
                                          else review.get("summary", "recorded")))
     document.h(3, "Proposed readiness rule")
-    document.table(["Condition", "Status"], [[row["condition"], row["status"]]
-                                             for row in metrics["scale_up_rule"]["conditions"]], [5, 1])
+    document.table(["Condition", "Status", "Note"],
+                   [[row["condition"], row["status"], row.get("note", "")]
+                    for row in metrics["scale_up_rule"]["conditions"]], [3.6, 0.8, 3.2])
     document.p(note(notes, "strongest_counterexample"))
 
     document.h(2, "5. Discussion and conclusion")
@@ -902,7 +956,8 @@ def write_tables(metrics: dict, out: Path) -> None:
         writer_ = csv.writer(combined, lineterminator="\n")
         header_written = False
         for stage in (metrics["calibration"], metrics["pilot"]):
-            if stage.get("status") != "RUN" or stage["check"].get("status") != "RUN":
+            if (stage.get("status") != "RUN" or stage["check"].get("status") != "RUN"
+                    or not stage["check"].get("residuals")):
                 continue
             run_dir = Path(stage["run_dir"])
             with (run_dir / stage["check"]["residuals"]).open(newline="", encoding="utf-8") as handle:
