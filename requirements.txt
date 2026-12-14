@@ -1,0 +1,14 @@
+# LQM project environment for CPU work: the packages the project uses directly, at the versions
+# used on Holly for E000 with Python 3.11.4.
+#
+#   python3 -m venv .venv
+#   .venv/bin/python -m pip install -r requirements-lock.txt
+#
+# requirements-lock.txt records every resolved dependency (pip freeze). It includes jupyterlab,
+# which iDEA-latest requires. Install from this file instead for the same direct versions with
+# freshly resolved transitive dependencies.
+iDEA-latest==1.1.0
+numpy==2.4.6
+scipy==1.17.1
+matplotlib==3.11.2
+pytest==9.2.0
