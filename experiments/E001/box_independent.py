@@ -129,7 +129,9 @@ _CERTIFIER_1E: tuple[tuple[str, str, str, str], ...] = tuple(
 # 270 s. The timing sample (A3, one thread) gave 1.8 CPU-seconds for a one-electron trajectory and
 # 13.0 s for the ground state plus 4.5 s per 40 intervals, that is 85 s, for a two-electron one,
 # with a peak of 1.4 GiB. With the 106 s of the first 48 cases that projects 202 s for one case and
-# 288 s for two, so the rule admitted A3 alone.
+# 288 s for two, so the rule admitted A3 alone. The projection was too high: a full two-electron
+# trajectory on this box measured 52 to 54 CPU-seconds, because the set-up does not scale with the
+# number of intervals. The rule was applied as frozen, on the projection.
 _CERTIFIER_2E_ORDER: tuple[tuple[str, str, str, str], ...] = (
     ("A3", "2e", "g808", "B+"),
     ("D3", "2e", "g808", "B+"),
@@ -142,9 +144,9 @@ CASES: tuple[tuple[str, str, str, str], ...] = (
     _BOX_CASES + _CERTIFIER_1E + _CERTIFIER_2E_ORDER[:_CERTIFIER_2E_ADMITTED]
 )
 
-# Two-electron certifier cases that the five-minute budget of CASES left out. `reference` computes
-# them by the same frozen route, about 85 CPU-seconds each, for whoever wants them outside that
-# budget.
+# Two-electron certifier cases that the rule above left out of CASES. `reference` computes them by
+# the same frozen route, 52 to 54 CPU-seconds each as measured. Protocol Revision 3 has the checker
+# compare them too, so all 57 cases cost about 280 CPU-seconds on one thread.
 EXTRA_CASES: tuple[tuple[str, str, str, str], ...] = _CERTIFIER_2E_ORDER[_CERTIFIER_2E_ADMITTED:]
 
 # Numerical kernels of each route, and which of them the candidate also uses. The candidate is

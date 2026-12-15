@@ -28,3 +28,11 @@ metadata:
 - Verified: `ls -d <copies>/* | xargs -P 4 -I{} bash run_one.sh {}` runs one single-threaded check per copy, four at a time. A full calibration check took a little over 20 CPU-seconds, so sixteen corrupted copies cost about six CPU-minutes. Count that against the compute limit before choosing how many to plant.
 - Verified: `git merge-base --is-ancestor <freeze> <measurement>` shows that a freeze commit is in the history of the measured code.
 - `/tmp` is a tmpfs with tens of gigabytes free (checked with `df -h /tmp`). Sixteen copies of a 20 MB run plus the checker's own outputs came to about 600 MB.
+
+## 2026-12-15
+
+- Verified: four single-thread, memory-bound jobs run at once each took about twice the CPU time they take alone (the large sparse products compete for memory bandwidth). A compute allowance counted in CPU time is spent faster in parallel. Run such jobs one at a time, or budget double.
+- Verified again: an uncompressed `numpy.savez` archive is byte-deterministic on one machine. A full recomputation after a tables-only change reproduced every frozen SHA-256.
+- Verified: `ast.dump(ast.parse(a)) == ast.dump(ast.parse(b))` shows that two versions of a module differ in comments only.
+- Verified: a checker run from the main checkout records a dirty tree when another agent has uncommitted edits there. Diff the modules the check imports against the reviewed commit before and after.
+- The head of the working branch can move during a review. Record the revision reviewed and diff the reviewed functions against the new head before returning.

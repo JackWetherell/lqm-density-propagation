@@ -1,0 +1,212 @@
+{
+  "status": "RUN",
+  "complete": true,
+  "reviewer": "claude-numerics",
+  "reviewed_code_sha": "45ba4d99c0f63cf03f49e2c7614eaa15abfd622c",
+  "checker_code_sha": "45ba4d99c0f63cf03f49e2c7614eaa15abfd622c",
+  "run_id": "box-001",
+  "check_id": "check-001",
+  "blind": true,
+  "disclosures": [
+    "Blind means that every prediction and every independent output was frozen by commit before any result of this study existed (5618639, 742b93f, 9e24892, 78b88ee, all ancestors of the measured revision; the run started 9 minutes after the last). It was not blind on two qualitative points, because the protocol I was told to read before the freeze carried them: that the nominal box departed from the wider one late in the pilot, and that D was to be plotted against the square root of the escaped mass (with a front speed from arrival times). My square-root law and my timings were derived from the equations, but knowing that. I knew no number.",
+    "After the first freeze and before the second I ran a grep for import lines over conftest.py, a file that is not mine. It showed four module names and one docstring line, no value.",
+    "Before the first freeze a listing of experiments/E001 showed file names, among them report, report-r2 and report_notes.md. I opened none.",
+    "Protocol Revision 2 was known to me only through the lead's summary when I froze the addendum. Before the addendum I had seen my own round-off floors and one response size (about 0.05) in a log tail, and nothing else of my own results.",
+    "Part 2 is not blind. I read the checker, the readout and the official outcome before writing the expected failures of my corruptions. Those expectations were hashed (4cfaffbc...) before the first scratch check ran, and I sized the corruptions on the official archives first.",
+    "My scratch checks record checker_code_dirty true. The main checkout held the lead's uncommitted edits to box_readout.py, box_report.py, box_figures.py and box_notes.md, none of which the check imports, and my comment-only edit of box_independent.py, whose syntax tree is identical to the measured revision and which reproduced all 55 frozen hashes.",
+    "Two of the four scratch checks were run for family S3 only, on full copies, so coverage.unexpected fails in both by construction. I expected it and wrote it down beforehand.",
+    "Four corruptions shared one full check, each in its own system, and seven shared another, each in its own trajectory or at run level. I attribute failures by the family, sector, grid and drive of the failing rows.",
+    "I reviewed box.py, the box stage of check.py and box_readout.adequacy, certificate and certifier_support at 45ba4d9. I did not review box_report.py or the figures, and no report existed when I wrote this.",
+    "The four scratch checks ran at once and slowed each other: 34.4 CPU-minutes for what would take about 16 alone. Total for this part about 35 of the 45 minutes allowed.",
+    "The candidate's kernels are as described to me (eigsh, expm_multiply), not as read. I run on the same underlying model as the implementers: the independence is in what I was told and the route I took."
+  ],
+  "predictions": {
+    "held": 71,
+    "missed": 21,
+    "not_testable": 4
+  },
+  "corruptions": [
+    {
+      "name": "control_unmodified (full check A)",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "drive_applied_one_interval_late_honest_manifest D3.1e.g208.B+ (full check B)",
+      "failed_checks": [
+        "box.independent"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "density_displaced_one_site S3.2e.g408.Z (full check B)",
+      "failed_checks": [
+        "box.independent",
+        "box.initial",
+        "box.undriven"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "certifier_wrong_outside_independent_cases A3.2e.g808.Z, D = 2e-6 (full check B)",
+      "failed_checks": [
+        "box.initial",
+        "box.undriven"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "reference_swapped_for_cropped_certifier A3.1e.g408.B+ (full check B)",
+      "failed_checks": [
+        "box.independent",
+        "output.number"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "altered_reused_pilot_archive S3.2e.wide.B+ (check C, family S3 only)",
+      "failed_checks": [
+        "box.distance",
+        "box.independent",
+        "box.initial",
+        "box.mass_bound",
+        "box.triangle",
+        "box.undriven",
+        "coverage.unexpected",
+        "prerequisite.pilot",
+        "reuse.sha256"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "number_loss_1.5e-8 S3.1e.g208.B+ (check D, family S3 only)",
+      "failed_checks": [
+        "output.number"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "stored_drive_wrong S3.1e.g408.B+ (check D)",
+      "failed_checks": [
+        "input.u"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "undriven_run_drifts S3.2e.g208.Z, D = 2e-6 from frame 320 (check D)",
+      "failed_checks": [
+        "box.independent",
+        "box.undriven",
+        "stationarity"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "negative_density S3.1e.g808.Z (check D)",
+      "failed_checks": [
+        "output.min_density"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "file_that_could_hold_a_state at the run root (check D)",
+      "failed_checks": [
+        "storage.problems",
+        "storage.state_files"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "admission_residual_2e-9 S3.2e.g808 (check D)",
+      "failed_checks": [
+        "admission.residual_ha"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "second_revision_in_run_record (check D)",
+      "failed_checks": [
+        "provenance.revisions"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: adequacy asked of an uncertified reference",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: lapse and crossing in the same frame",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: adequacy bracket taken from the limiting system only",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: reused archive altered",
+      "failed_checks": [
+        "reuse.sha256"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: sub-threshold error in an uncovered certifier run, D = 5e-7",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: j_link sign reversed in a certifier run",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: probe mass multiplied by 100",
+      "failed_checks": [],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: reference swapped for the cropped certifier, two electrons",
+      "failed_checks": [
+        "box.independent",
+        "output.number"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: planned trajectory missing",
+      "failed_checks": [
+        "coverage.missing"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: drive error stored and applied",
+      "failed_checks": [
+        "box.independent",
+        "input.u"
+      ],
+      "as_expected": true
+    },
+    {
+      "name": "evidence: exact relations and certificate inequality on random arrays",
+      "failed_checks": [],
+      "as_expected": true
+    }
+  ],
+  "blind_spots": [
+    "No mandatory check reads j_link. A sign reversal passes. I compared the stored flux with my own in all 57 cases instead: largest difference 1.1e-13 per a.u.",
+    "The probe mass (5e-19 to 1.3e-14 electrons) is far below what a comparison at D = 1e-6 can see: multiplied by 100 it passes every check. I confirmed it against my own densities to six digits or better.",
+    "The two-electron undriven run on the certifier grid has no independent density. An error there is seen only by the pair checks at rest, and only above D = 1e-6.",
+    "A reference with no reflection at all (the certifier cut to the reference grid) makes the certificate look better. It is caught by the particle number and the independent density, not by the certificate.",
+    "The exact relations and the certificate inequality hold for any arrays, so they test the comparison code and never a trajectory.",
+    "First crossings, brackets, lapses and adequacy are computed in the readout and have no check. I recomputed crossings and lapses (all frames equal) and found the bracket taken from one system only.",
+    "The study measures B+ only. In the pilot W puts 1.7 to 5.2 times, and L up to 33 times, more population at the nominal edge than B+ for the sentinels, so the adequate durations found here are probably too long for those drives. Not measured.",
+    "After 25.6 a.u. the certifier is trusted on a ballistic argument. In one electron my 1008-point box confirms it to 8e-11; in two electrons nothing larger exists.",
+    "Anything below D = 1e-6 passes by tolerance, and a convention shared by the adapter and my route would pass too. The checker's own restatement of grid, potential and drive is the third reading there."
+  ],
+  "recommendation": "pass",
+  "summary": "Recommendation: pass for run box-001 and its check-001. I recomputed from the stored archives, with my own code, every distance, first crossing, certificate bound, lapse and probe mass the report will rest on: the 60 distance series agree with the residual table to 5.0e-13 (half its last printed digit), every crossing and lapse frame is the same, and my own frozen densities give the same crossing frames in all 60 pairs. The stored densities agree with my independent route to 2.5e-13 in 57 cases and the stored flux to 1.1e-13 per a.u. Twelve planted faults in three scratch checks and eleven tests in RAM gave exactly the failures expected, written and hashed beforehand for all but one test in RAM, and the unmodified control reproduced the official residual table byte for byte. The adequacy times at 1e-4 (10.9, 14.7 and 18.5 a.u. for walls at 12.9, 16.9 and 20.9 bohr, D3 with two electrons limiting each) can be relied on: they fall before the certifier's walls can be felt (25.6 a.u.), where the certificate is an exact inequality and is at most 3.5e-8 against an allowance of 1e-5. Three things need saying beside the pass. The bracket that box_readout.adequacy reports is that of the limiting system alone, so for the 20.9 bohr box it reads 18.4 to 19.15 a.u. where the earliest over the six systems is 18.05 to 18.7. The protocol's condition for the probe is stated for a wave emitted at t = 0; the speed limit alone gives 55.9 bohr, not 60.9, which raises the certifier term to at most 1.1e-6 and moves the 1e-4 lapse by at most 0.5 a.u., with no effect on adequacy. And the study measures B+ only, while the pilot shows W and L putting more at the nominal wall, so the adequate durations are probably shorter for those drives. Of 96 predictions 71 held, 21 missed and 4 could not be tested; the misses are mostly estimates of the reference's error that were too pessimistic."
+}
