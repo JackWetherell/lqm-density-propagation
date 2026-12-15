@@ -225,6 +225,30 @@ def lowest_two_energies(system: iDEA.system.System) -> tuple[float, float]:
     return e0, e1
 
 
+def idea_safe_rows(u: np.ndarray) -> np.ndarray:
+    """Return the drive as iDEA can sum it: no row that is non-zero yet exactly zero at the
+    last grid point.
+
+    For two electrons iDEA 1.1.0 builds the perturbation of a step as a sum of Kronecker
+    products held in SciPy's DIA format (`interacting.propagate_step`). A diagonal that ends
+    in exact zeros is stored shorter, the two products then have equal offsets and unequal
+    stored widths, and SciPy's DIA addition raises ValueError instead of padding. A drive
+    that is a Gaussian, such as L and W, underflows to exactly zero far from the wells, so on
+    a wide grid every driven step fails. A tilt is non-zero everywhere and a zero row has no
+    diagonal at all, which is why Z, T and B never met this.
+
+    The smallest positive float at the last point of such a row makes the diagonal full
+    width. It adds at most 1e-323 hartree to a diagonal entry of the perturbation, and the
+    Hamiltonian's diagonal is of order 1 / dx^2, so the Hamiltonian iDEA propagates with is
+    bit for bit the one the drive defines. Only the copy handed to iDEA is changed: the
+    drive that is stored and checked stays the recipe's.
+    """
+    rows = np.array(u, dtype=np.float64, copy=True)
+    needs = rows.any(axis=1) & (rows[:, -1] == 0.0)
+    rows[needs, -1] = np.nextafter(0.0, 1.0)
+    return rows
+
+
 def evolve(system: iDEA.system.System, state: iDEA.state.ManyBodyState, u: np.ndarray,
            dt_au: float) -> np.ndarray:
     """Propagate a fresh copy of `state` under a drive and return the state at every frame.
@@ -256,7 +280,7 @@ def evolve(system: iDEA.system.System, state: iDEA.state.ManyBodyState, u: np.nd
                          f"{(system.x.size,) * system.count}")
     # iDEA steps from frame j - 1 to frame j with v_ptrb[j] and never reads row 0.
     v_ptrb = np.zeros((u.shape[0] + 1, u.shape[1]))
-    v_ptrb[1:] = u
+    v_ptrb[1:] = idea_safe_rows(u)
     # iDEA reads only t[1] - t[0] and the length of t.
     t = np.arange(u.shape[0] + 1) * dt_au
     # iDEA copies the state itself. This copy keeps the guarantee independent of that.

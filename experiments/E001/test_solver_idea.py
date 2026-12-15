@@ -233,6 +233,51 @@ def test_a_drive_on_one_interval_changes_the_next_frame_and_no_earlier_one(elect
         assert np.abs(kicked[k + 1] - free[k + 1]).max() > 1e-3
 
 
+def test_rows_that_end_in_exact_zeros_are_made_full_width_and_no_other_row_is_touched():
+    u = np.array([[0.0, 0.0, 0.0, 0.0],        # undriven: stays without a diagonal
+                  [0.0, 0.3, 0.1, 0.0],        # ends in an exact zero
+                  [0.0, 0.3, 0.1, 0.2],        # zero at the first point only
+                  [0.5, 0.0, 0.0, 0.0]])       # ends in several
+    before = u.copy()
+    safe = solver_idea.idea_safe_rows(u)
+    np.testing.assert_array_equal(u, before)                      # the caller's drive is not modified
+    smallest = np.nextafter(0.0, 1.0)
+    np.testing.assert_array_equal(safe[[0, 2]], u[[0, 2]])
+    np.testing.assert_array_equal(safe[:, :-1], u[:, :-1])
+    assert safe[1, -1] == safe[3, -1] == smallest and smallest > 0.0
+    assert np.abs(safe - u).max() == smallest
+
+
+@pytest.mark.parametrize("electrons", ["u", "ud"])
+def test_a_drive_that_is_exactly_zero_at_the_last_grid_points_is_propagated_exactly(electrons):
+    """L and W are Gaussians and underflow to exact zeros on a wide grid. For two electrons
+    iDEA 1.1.0 cannot sum such a perturbation (SciPy's DIA addition raises ValueError on
+    diagonals of unequal stored width), which the first tiny run of the L and W stage met.
+    The adapter must propagate the drive as it is defined, zeros included."""
+    system = small_system(electrons, n_points=14 if electrons == "u" else 10)
+    x, dt = system.x, 0.05
+    state, _ = solver_idea.ground_state(system)
+    bump = np.exp(-((x - x[2]) ** 2) / 0.05)
+    bump[-4:] = 0.0
+    u = np.zeros((4, x.size))
+    u[:2] = 0.3 * bump
+    assert u[0].any() and not u[0, -4:].any() and not u[2].any()
+    psi_t = solver_idea.evolve(system, state, u, dt)
+
+    static = one_body(x, system.v_ext) if electrons == "u" else two_body(x, system.v_ext)
+    for k in range(4):
+        applied = (np.diag(u[k]) if electrons == "u"
+                   else np.diag((u[k][:, None] + u[k][None, :]).ravel()))
+        step = spla.expm(-1j * dt * (static + applied))
+        np.testing.assert_allclose(psi_t[k + 1].ravel(), step @ psi_t[k].ravel(), rtol=0,
+                                   atol=1e-12, err_msg=f"interval {k}")
+    # Values far below the rounding of the Hamiltonian at those points change nothing, bit for
+    # bit, so what the adapter puts at the last point cannot have changed the trajectory.
+    padded = u.copy()
+    padded[:2, -4:] = 1e-200
+    np.testing.assert_array_equal(solver_idea.evolve(system, state, padded, dt), psi_t)
+
+
 @pytest.mark.parametrize("electrons", ["u", "ud"])
 def test_row_zero_of_v_ptrb_is_zero_and_idea_never_applies_it(electrons, monkeypatch):
     system = small_system(electrons, n_points=14 if electrons == "u" else 10)
