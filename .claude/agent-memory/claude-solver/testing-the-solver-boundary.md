@@ -1,6 +1,6 @@
 ---
 name: testing-the-solver-boundary
-description: Tests that pinned an iDEA adapter, a reduction and a strict writer, and the pitfalls met on the way (2026-12-13)
+description: Tests that pinned an iDEA adapter, a reduction, a strict writer and a recipe table, and the pitfalls met on the way (2026-12-14)
 metadata:
   type: reference
 ---
@@ -20,6 +20,14 @@ Written 2026-12-13 after building an adapter, a reduction module and a strict ar
 - **A rejected payload creates no file.** Assert the directory is empty after every rejection, and patch `Path.open` to fail the test if the writer reaches it before the check.
 - **End to end on a tiny grid.** Register a small variant and family in the recipe tables with `monkeypatch.setitem`, then run system, ground state, trajectory, payload and writer for both sectors in well under a second.
 - **Mutation check in scratch.** Copy the modules and tests to scratch, change one line at a time (a sign, a row offset, a disabled check) and confirm a test fails. It takes under a minute for thirty mutants and shows which tests are decorative.
+
+## Additions from a recipes task (2026-12-14)
+
+- **Parse the protocol's own table** for expected sizes, as well as writing them by hand, so that a test fails when the document and the recipe drift apart. Keep the pattern loose about the prose columns.
+- **A helper that asserts, applied to a wrong input.** Put the grid assertions in one function and call it under `pytest.raises(AssertionError)` on a shifted grid, another variant's grid and a wrong wall. That is the "input that must fail" for a check with no error path in the code.
+- **Adjacency of cases that share a ground state** is one count: the system changes exactly once less than there are systems. Show that a regrouped list gives a different count.
+- **Mutation copies need the documents too.** A scratch copy for mutants must hold every Markdown file the tests parse, beside the module and its imports. Select the new tests with `-k` and stop at the first failure.
+- **Adding a variant to a shared table** is safe only if nothing iterates the table. Search for every use before adding, and tell the lead that fixtures which shrink variants by name will leave a new one at full size.
 
 ## Pitfalls
 

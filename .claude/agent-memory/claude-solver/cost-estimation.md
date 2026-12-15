@@ -1,6 +1,6 @@
 ---
 name: cost-estimation
-description: How to time a few trajectories, measure peak memory and scale a short run, and what drives the cost (2026-12-13)
+description: How to time a few trajectories, attribute peak memory, judge scatter and linearity, size an archive exactly, and what drives the cost (2026-12-14)
 metadata:
   type: reference
 ---
@@ -40,3 +40,19 @@ Written 2026-12-13 during onboarding, with iDEA 1.1.0 and SciPy 1.17.1 on one CP
 - **Rule of thumb, one thread, this machine.** About 10 to 14 ns per complex amplitude per matrix-vector product, where the number of products per interval is the Taylor degree times the scaling count. The lower figure came from the case with more products per interval. I did not separate iDEA's fixed work per interval from the products, so treat the range as an envelope.
 - **Disk.** An uncompressed NPZ adds about 5 kB of container to the numeric payload for some twenty members. The numeric payload is exactly eight bytes per number, so compute it from the schema's shapes and check one written file against it.
 - **Ground states are cheap beside a propagation** on every grid tried, including the independent admission solves. Shift-invert on the projected matrix is faster than iDEA's own `eigsh`.
+
+## Additions from the box-size timing task (2026-12-14)
+
+Methods only. The numbers are in the lead's report for that study.
+
+- **Split a phase without running it twice.** In the probe process, replace `iDEA.methods.interacting.solve` and `observables.reduce` with wrappers that accumulate wall and CPU time, then call `solver_idea.ground_state` and `solver_idea.trajectory` as the runner does. Both are looked up through their modules at call time, so the wrappers are used. Solve against admission, and evolve against reduce, fall out by subtraction.
+- **Attribute the peak to a phase.** `ru_maxrss` only rises, so reading it after the ground state, after the trajectory and after the write shows which phase set it. `/proc/self/statm` gives the current resident size.
+- **The runner's per-trajectory peak is the process high-water mark.** In a single-process run every case after the largest one reports the largest one's peak. Say so beside any table taken from a run record.
+- **A temporary variant** for a scaling sample needs no change to the module: `recipes.VARIANTS[name] = base._replace(n_intervals=k)` inside the probe process.
+- **Linearity needs three points or more.** With two interval counts the run-to-run scatter looked like an intercept of several percent. Four counts gave an intercept consistent with zero.
+- **Timing scatter on this machine** (eight cores, two threads each, turbo). Single-thread samples differ by a few percent when the machine is quiet. A run record showed one family about a third slower on all of its drives. Timed again in a fresh process it was no slower than the rest, and its matrix takes the same Taylor degree. Re-time before blaming physics for a spread, and quote the load beside a timing.
+- **The drive does not change the cost** while the degree is the same. A run record with per-trajectory times confirms it without new compute: compare means by drive.
+- **The Taylor degree is a step function of the shifted norm.** Compute the norm and `_fragment_3_1` from the matrix alone for each family, no ground state needed, and compare with `_theta`. The norm creeps up as the box grows at fixed spacing, because empty space moves the mean diagonal, and during a tilt once its value at the far corner exceeds the deepest well.
+- **Time is not proportional to the number of amplitudes over a large change of size.** The cost per amplitude per product rises when the vector and the stored diagonals outgrow the per-core cache. Measure the large grid, do not scale from the small one.
+- **Exact archive size without a run.** `np.savez` into `io.BytesIO` with zero arrays of `schema.expected_shapes` gives the byte count of a written archive exactly. Each character of an ID string is four bytes.
+- **Keep the checkout clean from scratch probes.** `sys.dont_write_bytecode = True` before importing the experiment's modules, and `-p no:cacheprovider` for pytest in scratch copies.

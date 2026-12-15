@@ -7,3 +7,4 @@ Index only, one line per note. Entries are dated inside each note. Methods and p
 - [Windows and alignment](windows-and-alignment.md) — counting windows, horizon and shared prefixes, marker and Ehrenfest tests, broken builders as fixtures
 - [Storage audits and deterministic manifests](audits-and-manifests.md) — auditing by allowlist, counting files that could hold a state, run manifest versus run record
 - [Pitfalls](pitfalls.md) — reflection and families, duplicates that hashes miss, leak checks and split assignment, manifest screens, shared-checkout traps
+- [Repeats by content, and multi-horizon examples](repeats-by-content.md) — tolerance from two measured populations, leader clustering, safe pre-filter, off-centre mirrors, pair windows

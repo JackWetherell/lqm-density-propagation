@@ -1,6 +1,6 @@
 ---
 name: design-arithmetic
-description: Formulas for token, parameter and activation-memory counts of the proposal v1.0 network, with the assumptions each count needs
+description: Formulas for token, parameter, multiply-add and activation-memory counts of the proposed network against grid and patch size, with the assumptions each count needs
 metadata:
   type: reference
 ---
@@ -51,3 +51,16 @@ What backward strictly needs is smaller, 8·L·d + h·L² + 2·L·m, because sof
 In float32 at L = 128 this gives about 10 MiB (strict), 13 MiB (every intermediate) and 27 MiB (every intermediate plus a gradient of equal size, an upper bound). Weights, gradients and two Adam moments add about 48 MiB whatever the batch size.
 
 The h·L² term grows fastest. At 32 frames (L = 512) the same formula gives about 101 MiB per example, 7.6 times the eight-frame figure for 4 times the tokens. A fused attention kernel may store less than this. Measure with `torch.cuda.max_memory_allocated()` on a small batch before trusting any of it.
+
+## Added 2026-12-14: the grid, the eight-frame readout and arithmetic per pass
+
+Written as plain functions with tests in `<main>/experiments/E001/model_budget.py`. Formulas only here.
+
+- With eight frames and patches of eight points the token count equals the grid size, L = G. A larger box at fixed spacing therefore raises the tokens in proportion and the attention maps with the square.
+- The parameter count does not depend on G, because there is no position table. It does depend on the patch size, through d·V and the readout P·d + P.
+- The eight-frame proposal applies the same readout to all L tokens instead of the newest G/P. That adds no parameter and (L − G/P)·d·P multiply-adds, which is negligible.
+- Multiply-adds of one forward pass, matrix products only: L·V·d + B·(4·L·d² + 2·L·d·m + 2·L²·d) + L_read·d·P. The two L²·d terms are the scores and the weighted sum, each h·L²·d_h. Count it a second way from the shapes of the products, head by head, as the test.
+- To keep the token count when the grid grows, choose a patch size that divides it. Listing the divisors of each candidate grid between 4 and 16 gives the options at a glance, each with its own V and readout width.
+- A paired pass that backpropagates through the first prediction keeps both sets of activations, so it doubles stored activations as well as arithmetic.
+- Counting a dataset against the parameters: give starts, supervised values (starts × horizon × G), distinct target values (trajectories × intervals × G) and families separately. Overlapping starts supervise the same value up to `horizon` times, so the first two overstate the data by different factors. Check the start counts against the window builder's own count in a test instead of trusting K − H + 1.
+- Drive conditioning of the forecast rows was unspecified when this was written, so it is in no count. Say so beside any total.
