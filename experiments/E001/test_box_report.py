@@ -919,7 +919,8 @@ def earlier_report(directory: Path, run_dir: Path, table_sha256: str) -> None:
     directory.mkdir()
     (directory / "residuals.sha256").write_text(f"{table_sha256}  residuals.csv\n")
     (directory / "metrics.json").write_text(json.dumps({"box": {
-        "manifest_sha256": stage["manifest_sha256"], "check": {"check_id": stage["check"]["check_id"]}}}))
+        "run_id": stage["run_id"], "manifest_sha256": stage["manifest_sha256"],
+        "check": {"check_id": stage["check"]["check_id"]}}}))
 
 
 def test_one_changed_value_in_a_table_whose_hash_was_committed_is_refused(tiny_box, tiny_tables,
@@ -957,17 +958,72 @@ def test_one_changed_value_in_a_table_whose_hash_was_committed_is_refused(tiny_b
         row["note"] for row in unseen["conditions"]["conditions"] if row["id"] == "table")
 
 
-def test_the_committed_hash_applies_only_to_the_run_and_check_it_was_committed_for(tiny_box, tiny_tables,
-                                                                                tmp_path, monkeypatch):
+def test_the_committed_hash_applies_to_the_run_it_was_committed_for(tiny_box, tiny_tables, clone_run,
+                                                                   tmp_path, monkeypatch):
     stage = box_readout.box_stage(tiny_box["box_dir"])
     earlier_report(tmp_path / "report-box", tiny_box["box_dir"], "a" * 64)
     monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "report-box")
-    assert box_readout.committed_table_hash(stage) == "a" * 64
-    assert box_readout.committed_table_hash({**stage, "manifest_sha256": "x" * 64}) is None
-    assert box_readout.committed_table_hash({**stage, "check": {"check_id": "check-999"}}) is None
-    assert box_readout.committed_table_hash({"status": "NOT RUN"}) is None
+    assert box_readout.committed_table_hash(stage) == ("a" * 64, None)
+    # Another run, or another check of this one: revision 1 said nothing about it.
+    assert box_readout.committed_table_hash({**stage, "run_id": "box-t02"}) == (None, None)
+    assert box_readout.committed_table_hash({**stage, "check": {"check_id": "check-999"}}) == (None, None)
+    assert box_readout.committed_table_hash({"status": "NOT RUN"}) == (None, None)
+    # Found by the reviewer: the manifest hash comes from a run record that nothing binds, and
+    # changing that one field released the run from the committed hash. It is refused instead.
+    held, problem = box_readout.committed_table_hash({**stage, "manifest_sha256": "x" * 64})
+    assert held is None and "another manifest" in problem
+    box_dir = clone_run(tiny_box["box_dir"], "box-t01")
+    forget_table_hash(box_dir)
+    record_path = box_dir / "run.json"
+    record = json.loads(record_path.read_text())
+    record["manifest_sha256"] = "x" * 64
+    record_path.write_text(json.dumps(record))
+    metrics = box_readout.build(box_dir, tiny_box["pilot_dir"], [], None, {"status": "NOT RUN"})
+    assert metrics["table"]["withheld"] == "all" and not metrics["table"]["counts_compared"]
+    assert any("another manifest" in problem for problem in metrics["table"]["problems"])
+    assert status_of(metrics)["table"] == "NOT MET" and metrics["adequacy"]["status"] == "NOT RUN"
     monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "absent")
-    assert box_readout.committed_table_hash(stage) is None
+    assert box_readout.committed_table_hash(stage) == (None, None)
+
+
+def test_the_paragraph_on_the_table_says_what_was_compared_and_how_it_fared():
+    """Found by the reviewer: a table refused by a hash was described by its row counts, which
+    matched, and as held by no record, when a record held it and differed."""
+    base = {"rows_read": 10, "rows_recorded": 10, "sha256": "b" * 64, "series_not_whole": {}}
+    sound = box_report.table_paragraph({**base, "problems": [], "counts_compared": True, "hashes": [
+        {"held_by": "revision 1 of the report", "equal": True}]})
+    assert "It equals the hash that revision 1 of the report recorded." in sound
+    assert "The row count of every comparison equals the check's." in sound
+    assert "The check itself was made before checks recorded a hash" in sound
+    refused = box_report.table_paragraph({**base, "counts_compared": False, "hashes": [
+        {"held_by": "revision 1 of the report", "equal": False}],
+        "problems": ["the table is not the file revision 1 of the report committed the hash of"]})
+    assert "It DIFFERS from the hash that revision 1 of the report recorded." in refused
+    assert "refused before its row counts were compared" in refused and "Nothing was read from it" in refused
+    assert "No record holds" not in refused and "equals the check's" not in refused
+    by_check = box_report.table_paragraph({**base, "counts_compared": False, "hashes": [
+        {"held_by": "the check", "equal": False}], "problems": ["the table is not the file the check hashed"]})
+    assert "It DIFFERS from the hash that the check recorded." in by_check and "equals the hash" not in by_check
+    bare = box_report.table_paragraph({**base, "problems": [], "counts_compared": True, "hashes": []})
+    assert "No record holds a hash of this table" in bare and "a changed value would not be seen" in bare
+    counts = box_report.table_paragraph({**base, "counts_compared": True, "hashes": [],
+                                         "problems": ["box.distance has 1 rows where the check recorded 9"]})
+    assert "Row counts that differ from the check's: box.distance has 1 rows" in counts
+
+
+def test_a_refused_pilot_given_as_the_current_directory_keeps_its_message(tiny_box, tiny_tables,
+                                                                         monkeypatch):
+    """Only the leading directory of the message is replaced, never the text after it."""
+    here = Path(".")
+
+    def refuse(run_dir, stage):
+        raise evidence.EvidenceError(f"{run_dir}: check-003 did not finish. It has no outcome.")
+
+    monkeypatch.setattr(evidence, "accepted_check", refuse)
+    binding = box_readout.bound_pilot(here, box_readout.box_stage(tiny_box["box_dir"]))
+    assert binding["status"] == "REFUSED"
+    assert binding["reason"].endswith(": check-003 did not finish. It has no outcome.")
+    assert here.resolve().name in binding["reason"]
 
 
 def test_the_reader_review_is_tied_to_the_working_tree_and_not_only_to_the_commit(tmp_path, monkeypatch):
@@ -1003,4 +1059,8 @@ def test_the_report_says_what_is_measured_and_what_is_estimated(tiny_report):
                      "a measured agreement of two finite boxes and not a bound"):
         assert sentence in text, sentence
     assert "reference's error" not in text and "wall effect of at most" not in text
+    # The certifier box is never a candidate, in the cost table as elsewhere.
+    import re
+    assert re.search(r"certifies the reference only \| \d+ \|", text)
+    assert "run_dir" not in tiny_report["metrics"]["box"]
     assert ("WITH UNCOMMITTED CHANGES" in text) == bool(tiny_report["metrics"]["report_code_dirty"])

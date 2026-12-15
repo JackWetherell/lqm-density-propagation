@@ -3,7 +3,7 @@
 Run from the project root after run.py and check.py:
 
     python experiments/E001/box_report.py --box runs/E001/box-001 --pilot runs/E001/pilot-001 \
-        --reproduction runs/E001/box-r01-compare-2 --out runs/E001/box-001/readout-r2
+        --reproduction runs/E001/box-r01-compare-2 --out runs/E001/box-001/readout-r2b
 
 Each --reproduction names a directory written by compare_runs.py. Without one the verdict is
 BLOCKED, since no reproduction is then in evidence. The command a report was made with is
@@ -42,11 +42,11 @@ from report import Document, fixed, limit, located, measured, mebibytes, missing
 
 HERE = Path(__file__).resolve().parent
 READOUT_REVISION = 2  # of the report of box-001. Revision 1 is kept in report-box/.
-# The code that turns checked evidence into the report's numbers. A review of the reader names
-# the revision it read, and counts only while these files are as they were then.
-READER_FILES = ("box.py", "box_readout.py", "box_report.py", "compare_runs.py", "box_notes.md",
-                "box_figures.py", "box_dataset.py", "readout.py", "report.py", "evidence.py",
-                "windows.py", "distance.py", "check.py")
+# The code that turns checked evidence into the report's numbers and words: every module of
+# the experiment that is not a test, and the notes. A review of the reader names the revision
+# it read, and counts only while these files are as they were then.
+READER_FILES = (*sorted(path.name for path in HERE.glob("*.py") if not path.name.startswith("test_")),
+                "box_notes.md")
 READER_REVIEW_KEYS = ("reviewer", "reviewed_code_sha", "recommendation", "summary")
 NOTES = HERE / "box_notes.md"
 REVIEW = HERE / "review"
@@ -149,6 +149,33 @@ def reader_review_text(review: dict) -> str:
             f"and recommends: {review['recommendation']}. {review['summary']}")
     return text if review["reader_unchanged"] else (
         text + " The reader files have changed since that review, which therefore does not cover them.")
+
+
+def table_paragraph(table: dict) -> str:
+    """Write what the residual table was held to and how it fared, one statement per test.
+
+    Row counts are compared only when no hash refused the file, so a refused table is never
+    described by its counts. Each hash on record is named with its own result.
+    """
+    text = (f"Residual table as read: {table['rows_read']:,} rows, where the check recorded "
+            f"{table['rows_recorded']:,}. SHA-256 {table['sha256']}.")
+    for held in table["hashes"]:
+        text += (f" It {'equals' if held['equal'] else 'DIFFERS from'} the hash that "
+                 f"{held['held_by']} recorded.")
+    if not table["hashes"]:
+        text += (" No record holds a hash of this table: its check was made before checks recorded "
+                 "one, so only the row counts hold it and a changed value would not be seen.")
+    elif not any(held["held_by"] == "the check" for held in table["hashes"]):
+        text += " The check itself was made before checks recorded a hash of their table."
+    if table["counts_compared"]:
+        text += (" The row count of every comparison equals the check's." if not table["problems"]
+                 else " Row counts that differ from the check's: " + "; ".join(table["problems"]) + ".")
+    else:
+        text += (" The table was refused before its row counts were compared: "
+                 + "; ".join(table["problems"]) + ". Nothing was read from it.")
+    return text + " Per-frame series that are not whole: " + (
+        "none." if not table["series_not_whole"] else "; ".join(
+            f"{name} ({reason})" for name, reason in table["series_not_whole"].items()) + ".")
 
 
 def command_line(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[Path],
@@ -697,20 +724,7 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
         document.p(missing(stage.get("check") if stage.get("status") == "RUN" else stage))
     table, binding = metrics["table"], metrics["pilot"]["binding"]
     if table.get("status") == "READ":
-        hashed = ("which equals the hash the check recorded" if table["sha256_recorded"] else
-                  "which equals the hash committed with revision 1 of this report. The check was "
-                  "made before checks recorded a hash of their own" if table["sha256_committed"]
-                  and not table["problems"] else
-                  "which no record holds: the check was made before checks recorded a hash of "
-                  "their table, so only the row counts hold it")
-        document.p(f"Residual table as read: {table['rows_read']:,} rows, where the check recorded "
-                   f"{table['rows_recorded']:,}, and the count of every comparison "
-                   + ("equals the check's." if not table["problems"] else
-                      "does not: " + "; ".join(table["problems"]) + ".")
-                   + f" SHA-256 {table['sha256']}, {hashed}. Per-frame "
-                   "series that are not whole: "
-                   + ("none." if not table["series_not_whole"] else "; ".join(
-                       f"{name} ({reason})" for name, reason in table["series_not_whole"].items()) + "."))
+        document.p(table_paragraph(table))
     else:
         document.p("Residual table: " + missing(table))
     document.p("Pilot given to the report: " + (
@@ -935,7 +949,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
     else:
         rows = []
         for variant, held in costs["boxes"].items():
-            role = "reference only" if variant == check.BOX_REFERENCE else "candidate"
+            role = {check.BOX_REFERENCE: "reference only",
+                    check.BOX_CERTIFIER: "certifies the reference only"}.get(variant, "candidate")
             rows.append([wall(variant), role, str(held["points"]),
                          *(f"{fixed(held['sectors'][s]['wall_s'], 2)} s" for s in check.SECTORS),
                          *(mebibytes(held["sectors"][s]["bytes"]) for s in check.SECTORS)])
@@ -1182,13 +1197,13 @@ def make_figures(metrics: dict, box_dir: Path | None, pilot_dir: Path | None,
 # Tables and the entry point
 # --------------------------------------------------------------------------------------------
 
-def write_tables(metrics: dict, out: Path) -> None:
+def write_tables(metrics: dict, out: Path, box_dir: Path | None) -> None:
     """Copy the residual table into the readout and write its summary and the compact manifest."""
     stage = metrics["box"]
     summary_rows, manifest_rows = [], []
     if stage.get("status") == "RUN" and stage["check"].get("status") == "RUN" and stage["check"].get(
             "residuals"):
-        run_dir = Path(stage["run_dir"])
+        run_dir = box_dir
         shutil.copyfile(run_dir / stage["check"]["residuals"], out / "residuals.csv")
         for record in stage["check"]["checks"]:
             for kind in ("worst", "first_failure"):
@@ -1236,7 +1251,7 @@ def generate(box_dir: Path | None, pilot_dir: Path | None, out: Path, *,
     readout_page(document, metrics, notes, captions, generated_utc)
     evidence_pages(document, metrics, notes, captions)
 
-    write_tables(metrics, out)
+    write_tables(metrics, out, box_dir)
     (out / "report.md").write_text(report.to_markdown(document), encoding="utf-8")
     footer = (f"E001 box study, readout revision {READOUT_REVISION} · {generated_utc} UTC · report code "
               f"{str(metrics['report_code_sha'])[:7]} · verdict {metrics['verdict']}")

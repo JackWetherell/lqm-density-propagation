@@ -55,7 +55,7 @@ Run from the project root with the project environment, one BLAS thread. The fir
 | Check | python experiments/E001/check.py --stage box --run-dir runs/E001/box-001 --pilot runs/E001/pilot-001 |
 | Reproduce, in a clean clone of `45ba4d9` | python experiments/E001/run.py --stage a --run-dir runs/E001/cal-r03, then --stage b --run-dir runs/E001/pilot-r02 --calibration runs/E001/cal-r03 --families S3,D3,A3, then --stage box --run-dir runs/E001/box-r01 --pilot runs/E001/pilot-r02, each followed by check.py with the same arguments |
 | Compare | python experiments/E001/compare_runs.py runs/E001/box-001 runs/E001/box-r01 --out runs/E001/box-r01-compare-2, and likewise cal-001 with cal-r03 and pilot-001 with pilot-r02 |
-| Report | python experiments/E001/box_report.py --box runs/E001/box-001 --pilot runs/E001/pilot-001 --reproduction runs/E001/box-r01-compare-2 --reproduction runs/E001/cal-r03-compare-2 --reproduction runs/E001/pilot-r02-compare-2 --out runs/E001/box-001/readout-r2 |
+| Report | python experiments/E001/box_report.py --box runs/E001/box-001 --pilot runs/E001/pilot-001 --reproduction runs/E001/box-r01-compare-2 --reproduction runs/E001/cal-r03-compare-2 --reproduction runs/E001/pilot-r02-compare-2 --out runs/E001/box-001/readout-r2b |
 
 Without a --reproduction argument the report has no reproduction in evidence and its verdict is BLOCKED. Only the comparison of `box-r01` counts towards the verdict. The other two are shown beside it.
 

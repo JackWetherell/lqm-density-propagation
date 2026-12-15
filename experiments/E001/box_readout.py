@@ -69,7 +69,6 @@ def box_stage(box_dir: Path | None) -> dict:
     stage = readout.stage_summary(box_dir, "box")
     if stage.get("status") != "RUN":
         return stage
-    stage["run_dir"] = str(box_dir)
     record = check.load_run(box_dir).record or {}
     stage["pilot"] = record.get("pilot")
     stage["protocol_sha256"] = record.get("protocol_sha256")
@@ -87,26 +86,34 @@ def run_times() -> np.ndarray:
     return np.round(check.expected_grid(check.BOX_REFERENCE)[1], 9)
 
 
-def committed_table_hash(stage: dict) -> str | None:
-    """Return the table hash that revision 1 of the report committed for this run and check.
+def committed_table_hash(stage: dict) -> tuple[str | None, str | None]:
+    """Return the table hash that revision 1 of the report committed for this run, and any
+    reason the run cannot be matched to it.
 
-    None when revision 1 reported another run or check, by manifest hash and check ID, or
-    committed no hash. That hash was committed before this revision existed, so it holds the
-    table of a check that recorded none of its own.
+    Revision 1 committed the SHA-256 of the residual table it read, before this revision
+    existed, so it holds the table of a check that recorded none of its own. It applies to
+    the run revision 1 reported: the same run ID, check ID and manifest hash. A run with that
+    run ID and check ID but another manifest is not released from the hash. It is refused,
+    because the manifest hash comes from a run record that nothing else binds. A run under
+    another name or check has no committed hash: (None, None).
     """
     hash_path, metrics_path = EARLIER_REPORT / "residuals.sha256", EARLIER_REPORT / "metrics.json"
     if stage.get("status") != "RUN" or not hash_path.exists() or not metrics_path.exists():
-        return None
+        return None, None
     earlier = json.loads(metrics_path.read_text(encoding="utf-8")).get("box") or {}
-    if (earlier.get("manifest_sha256") != stage.get("manifest_sha256")
+    if (earlier.get("run_id") != stage.get("run_id")
             or (earlier.get("check") or {}).get("check_id") != (stage.get("check") or {}).get("check_id")):
-        return None
+        return None, None
+    if earlier.get("manifest_sha256") != stage.get("manifest_sha256"):
+        return None, (f"the run is called {stage.get('run_id')} and was checked as "
+                      f"{stage['check'].get('check_id')}, like the run revision 1 of the report read, "
+                      "but its record gives another manifest")
     recorded = hash_path.read_text(encoding="utf-8").split()
-    return recorded[0] if recorded else None
+    return (recorded[0] if recorded else None), None
 
 
-def read_table(check_dir: Path | None, checked: dict, committed_sha256: str | None = None
-               ) -> tuple[list[dict], dict]:
+def read_table(check_dir: Path | None, checked: dict, committed_sha256: str | None = None,
+               identity_problem: str | None = None) -> tuple[list[dict], dict]:
     """Read the residual table and hold it to what was recorded of it.
 
     The check records how many rows it wrote, in total and for each comparison, and, from the
@@ -114,26 +121,36 @@ def read_table(check_dir: Path | None, checked: dict, committed_sha256: str | No
     table committed earlier with a report (`committed_table_hash`). Returns the rows that can
     be used and a record of the comparison. Rows of a comparison whose count differs are
     withheld. If the file's hash differs from the check's or from the committed one, nothing
-    says which rows changed and every row is withheld. A table with neither hash is held to
-    the counts alone, which cannot see a changed value, and the record says so.
+    says which rows changed and every row is withheld, and the counts are not compared. The
+    same holds for `identity_problem`, a reason the run could not be matched to its committed
+    hash. A table with neither hash is held to the counts alone, which cannot see a changed
+    value, and the record says so. `hashes` lists each hash on record and whether the file
+    has it. `counts_compared` says whether the row counts were reached.
     """
     record = {"status": "NOT RUN", "problems": [], "withheld": [], "rows_read": 0,
               "rows_recorded": checked.get("residual_rows"), "sha256": None,
               "sha256_recorded": checked.get("residuals_sha256"),
-              "sha256_committed": committed_sha256}
+              "sha256_committed": committed_sha256, "hashes": [], "counts_compared": False}
     if check_dir is None or checked.get("status") != "RUN":
         record["reason"] = "the run has no check with a residual table"
         return [], record
     rows = readout.read_residuals(check_dir)
     record.update({"status": "READ", "rows_read": len(rows), "sha256": hashlib.sha256(
         (check_dir / "residuals.csv").read_bytes()).hexdigest()})
-    for name, held in (("the check hashed", record["sha256_recorded"]),
-                       ("revision 1 of the report committed the hash of", committed_sha256)):
-        if held is not None and record["sha256"] != held:
-            record["problems"].append(f"the table is not the file {name}")
+    for holder, name, held in (
+            ("the check", "the check hashed", record["sha256_recorded"]),
+            ("revision 1 of the report", "revision 1 of the report committed the hash of",
+             committed_sha256)):
+        if held is not None:
+            record["hashes"].append({"held_by": holder, "equal": record["sha256"] == held})
+            if record["sha256"] != held:
+                record["problems"].append(f"the table is not the file {name}")
+    if identity_problem is not None:
+        record["problems"].append(identity_problem)
     if record["problems"]:
         record["withheld"] = "all"
         return [], record
+    record["counts_compared"] = True
     found = Counter(row["comparison_id"] for row in rows)
     expected = {entry["id"]: entry["rows"] + len(entry["missing"]) for entry in checked["checks"]}
     for name in sorted(set(found) | set(expected)):
@@ -981,8 +998,10 @@ def bound_pilot(pilot_dir: Path | None, stage: dict) -> dict:
     try:
         outcome = evidence.accepted_check(pilot_dir, "b")
     except evidence.EvidenceError as error:
-        # The message names the directory as it was typed. Only its last component is kept.
-        said = str(error).replace(str(pilot_dir), pilot_dir.name)
+        # The message begins with the directory as it was typed. Only its name is kept.
+        said, typed = str(error), str(pilot_dir)
+        if said.startswith(typed):
+            said = pilot_dir.resolve().name + said[len(typed):]
         return {"status": "REFUSED", "owner": "Claude Code",
                 "reason": f"the pilot given no longer stands: {said}"}
     found = {key: outcome.get(key) for key in ("run_id", "manifest_sha256", "check_id")}
@@ -1100,7 +1119,7 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
     """Compute everything the report shows. `tests` is the record of the test command."""
     stage = box_stage(box_dir)
     _, check_dir, _ = readout.latest_check(box_dir)
-    rows, table = read_table(check_dir, stage.get("check") or {}, committed_table_hash(stage))
+    rows, table = read_table(check_dir, stage.get("check") or {}, *committed_table_hash(stage))
     t_au = run_times()
     distances, broken = whole_series(rows, "box.distance", t_au)
     tables = pair_tables(stage, distances, scalar_rows(rows, "box.response_ratio"), broken)
