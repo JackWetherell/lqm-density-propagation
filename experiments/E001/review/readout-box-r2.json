@@ -1,0 +1,2200 @@
+{
+ "reviewer": "claude-numerics",
+ "reviewed_code_sha": "9eca23e4f8c6e5311434f57c7c991d64ec1ea53a",
+ "recommendation": "pass with reservations",
+ "summary": "Confirmed at the closing commit: all 338 numbers frozen from the archives before the reader was first run still equal the reader's. Every defect found in the two earlier passes is closed for the input that showed it: a changed table, a changed run record, an uncommitted edit of any module and a path typed in full are now refused or kept out. Reservations that remain, none touching a number or the report of the true run: the paragraph on a table refused for the run's identity still opens by saying that only the row counts hold it, a renamed copy of the run with edited records is accepted as a reproduction by design, and for a later run the table's hash sits in a check outcome that nothing binds.",
+ "status": "RUN",
+ "complete": true,
+ "run_id": "box-001",
+ "check_id": "check-001",
+ "readout_revision": 2,
+ "blind": false,
+ "blind_note": "Not blind in the strict sense. Seen before the freeze: the task's list of the six findings, the commit subjects, the handbook, my own notebook and the shapes of the archives. No expected value. Everything that carries results was opened after the freeze. The delta review was not blind either: its cases were predicted from reading the diff.",
+ "frozen_sha256": "26a11e4e38eb26dcfbbc1cf29653e97596431c4457559cfb0aebdd610dec3ff1",
+ "frozen_recipe": "frozen_sha256 is the SHA-256 of json.dumps(frozen_numbers, indent=1, sort_keys=True) + a newline, in UTF-8",
+ "numbers_compared": 338,
+ "numbers_equal": 338,
+ "corruptions": [
+  {
+   "name": "C05",
+   "what": "One value of check-001's table changed, counts unchanged, through a generated report",
+   "expected": "Caught, and the paragraph on the table corrected",
+   "observed": "Table NOT MET, all rows withheld, adequacy NOT RUN, verdict BLOCKED. The paragraph now reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. It DIFFERS from the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The table was refused before its row counts were compared: the table is not the file revision 1 of the report committed the hash of. Nothing was read from it. Per-frame series that are not whole: none.\"",
+   "caught": true
+  },
+  {
+   "name": "C13",
+   "what": "C05, with the manifest field of run.json changed and the comparison edited to match, through the real build",
+   "expected": "Refused through the table",
+   "observed": "Problem: \"the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest\". All rows withheld, counts not compared, table NOT MET, adequacy NOT RUN, verdict BLOCKED. Reproducibility reads MET, since the edited comparison agrees with the edited record, and the table refuses all the same",
+   "caught": true
+  },
+  {
+   "name": "V01",
+   "what": "schema.py edited and not committed in a scratch clone at 9eca23e, the review naming HEAD",
+   "expected": "reader_unchanged False",
+   "observed": "Clean tree: True. schema.py edited: False, with the sentence \"The reader files have changed since that review\"",
+   "caught": true
+  },
+  {
+   "name": "D5",
+   "what": "A report of the true run with the box and the pilot given by absolute paths, and the report of C05 likewise",
+   "expected": "No absolute path in metrics.json",
+   "observed": "No absolute path in metrics.json or in report.md of either report, and no box.run_dir key",
+   "caught": true
+  }
+ ],
+ "corruptions_note": "The four cases of the confirmation at 9eca23e. The cases of the delta review at c7bb580 are under delta_review, and the 31 of the first pass at 34863c8 under first_pass.",
+ "corruptions_not_caught": [],
+ "defects": [
+  {
+   "id": "N3",
+   "severity": "cosmetic",
+   "new_in": "9eca23e",
+   "where": "experiments/E001/box_report.py:165-167 and :176",
+   "what": "Two sentences of the new paragraph on the table do not fit a refused table. When the run is refused for its identity, no hash is listed, so the paragraph opens with \"No record holds a hash of this table: ... so only the row counts hold it and a changed value would not be seen\" and then says the table was refused before its row counts were compared. And every refused table ends with \"Per-frame series that are not whole: none\" after \"Nothing was read from it\", although no series was examined. The refusal, the condition and the verdict are right, and the report of the true run is not affected.",
+   "failing_input": "C13 for the first sentence and C05 for the second. The paragraph of C13 reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. No record holds a hash of this table: its check was made before checks recorded one, so only the row counts hold it and a changed value would not be seen. The table was refused before its row counts were compared: the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest. Nothing was read from it. Per-frame series that are not whole: none.\""
+  }
+ ],
+ "defects_note": "Open at 9eca23e. One, cosmetic. Earlier defects and their state are under delta_review, first_pass and confirmation.",
+ "blind_spots": [
+  "A renamed copy of the run with edited records is accepted as a reproduction, by design (R05 of the first pass, not run again). The reproduction table shows its count of bitwise identical files.",
+  "For a run that revision 1 of the report did not report, which is every later run, the hash of the table is in a check outcome that nothing binds: table and hash can be changed together (C07). For box-001 this is closed by the committed hash and by the refusal of another manifest under the same name.",
+  "A comparison record with every field consistent is still taken on its word.",
+  "The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged.",
+  "At 9eca23e the numbers were taken from the reader's `build` inside a report generated with the figures, the PDF and the dataset pages stubbed. I did not make the full report at this commit, and I ran four tests that render the report and none of the others. report.pdf and the figures were never opened.",
+  "This reviewer runs on the same underlying model as the author of the reader. The independence is in what was frozen before the reader first ran and in separate code."
+ ],
+ "confirmation": {
+  "date_utc": "2026-12-15",
+  "commit": "9eca23e4f8c6e5311434f57c7c991d64ec1ea53a",
+  "previous_commit": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+  "covers_the_commit": true,
+  "basis": "The diff of the reader files between the two commits was read whole (box_readout.py, box_report.py, box_notes.md, test_box_report.py). Four cases were run again and the frozen numbers compared again.",
+  "expectations_sha256": "6e87d78057ee142a2d1d56c638641a0e6b91d3a6a71af733b9b7cf6247cb2557",
+  "expectations_utc": "2026-12-15T07:51:16Z",
+  "expectations_scored": "7 of 7 as predicted, the loose sentence of N3 among them.",
+  "numbers_compared": 338,
+  "numbers_equal": 338,
+  "numbers_compared_after_the_freeze": 79,
+  "numbers_equal_after_the_freeze": 79,
+  "numbers_source": "the reader's build inside a generated report, figures, PDF and dataset pages stubbed",
+  "true_run_table_paragraph": "Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 d169fdddbe5670ff651ec8198a1e2fff144a66ab2a829679a8530795fb8279e4. It equals the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The row count of every comparison equals the check's. Per-frame series that are not whole: none.",
+  "cases": [
+   {
+    "name": "C05",
+    "what": "One value of check-001's table changed, counts unchanged, through a generated report",
+    "expected": "Caught, and the paragraph on the table corrected",
+    "observed": "Table NOT MET, all rows withheld, adequacy NOT RUN, verdict BLOCKED. The paragraph now reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. It DIFFERS from the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The table was refused before its row counts were compared: the table is not the file revision 1 of the report committed the hash of. Nothing was read from it. Per-frame series that are not whole: none.\"",
+    "caught": true
+   },
+   {
+    "name": "C13",
+    "what": "C05, with the manifest field of run.json changed and the comparison edited to match, through the real build",
+    "expected": "Refused through the table",
+    "observed": "Problem: \"the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest\". All rows withheld, counts not compared, table NOT MET, adequacy NOT RUN, verdict BLOCKED. Reproducibility reads MET, since the edited comparison agrees with the edited record, and the table refuses all the same",
+    "caught": true
+   },
+   {
+    "name": "V01",
+    "what": "schema.py edited and not committed in a scratch clone at 9eca23e, the review naming HEAD",
+    "expected": "reader_unchanged False",
+    "observed": "Clean tree: True. schema.py edited: False, with the sentence \"The reader files have changed since that review\"",
+    "caught": true
+   },
+   {
+    "name": "D5",
+    "what": "A report of the true run with the box and the pilot given by absolute paths, and the report of C05 likewise",
+    "expected": "No absolute path in metrics.json",
+    "observed": "No absolute path in metrics.json or in report.md of either report, and no box.run_dir key",
+    "caught": true
+   }
+  ],
+  "closed_since_the_delta_review": {
+   "N1": "Closed. The paragraph states each test with its own result and says when the row counts were not reached (C05).",
+   "N2": "Closed. A run with the run ID and check ID of revision 1's run and another manifest is refused as a table problem (C13).",
+   "D3-rest": "Closed. The list is every module of the experiment that is not a test, with the notes (schema.py edited: seen).",
+   "D5-rest": "Closed. metrics.json holds no box.run_dir and no absolute path. The corner of a pilot given as \".\" is covered by a new test (read, not run by me).",
+   "cost table label": "The ±80.9 bohr row now reads \"certifies the reference only\"."
+  },
+  "tests_run": "the four tests of test_box_report.py that render the report passed at 9eca23e with this record in place. No other test was run again",
+  "compute_cpu_seconds_one_thread": 50
+ },
+ "delta_review": {
+  "date_utc": "2026-12-15",
+  "commit": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+  "first_pass_commit": "34863c8d259599128b409c603782185148f20b8f",
+  "covers_the_commit": true,
+  "basis": "The whole diff of the two commits was read (box_readout.py, box_report.py, box_notes.md, test_box_report.py; nothing else changed). A full report was made at c7bb580 and its text compared line by line with the one made at 34863c8.",
+  "expectations_sha256": "65ce26df2e2d45e03f69183f55dd63db4241aafae0aaf160358033257fca6e94",
+  "expectations_utc": "2026-12-15T07:31:26Z",
+  "expectations_scored": "17 cases predicted from reading the diff. 15 as predicted. 2 missed in detail (C01 and C03 are still caught, but by the committed hash and with BLOCKED, where I named the row counts and the series guard). The wrong sentence N1 was predicted from reading and confirmed.",
+  "numbers_compared": 338,
+  "numbers_equal": 338,
+  "numbers_compared_after_the_freeze": 79,
+  "numbers_equal_after_the_freeze": 79,
+  "series_against_the_table": {
+   "series_compared": 54,
+   "values_compared": 34614,
+   "largest_absolute_excess_over_5.1e-10_relative": {
+    "box.distance": 0.0,
+    "box.certificate": 8.881784111227069e-17,
+    "box.certificate.measured": 8.881784111227069e-17
+   },
+   "largest_relative_difference_where_value_above_1e-6": {
+    "box.distance": {
+     "value": 4.94205090764006e-10,
+     "where": "A3.1e wide|g408 frame 546"
+    },
+    "box.certificate": {
+     "value": 5.476042194447012e-10,
+     "where": "A3.1e g408|g808@nom frame 442"
+    },
+    "box.certificate.measured": {
+     "value": 5.476042194447012e-10,
+     "where": "A3.1e g408|g808@nom frame 442"
+    }
+   },
+   "first_value_beyond_table_precision_plus_5e-15": null,
+   "frame_at_which_the_table_switches_the_allowance_on": {
+    "nom": [
+     544
+    ],
+    "wide": [
+     528
+    ],
+    "g208": [
+     512
+    ]
+   },
+   "frame_my_definition_gives": {
+    "nom": 544,
+    "wide": 528,
+    "g208": 512
+   }
+  },
+  "report_text": {
+   "places_changed_between_the_two_reports": 11,
+   "all_announced": true,
+   "costs_at_the_adequate_duration_now_printed": "0.7 h and 2.1 GiB, 1.3 h and 3.8 GiB, 2.5 h and 5.8 GiB",
+   "my_products_from_the_last_adequate_sample": "0.693 h, 2.131 GiB, 1.321 h, 3.759 GiB, 2.454 h, 5.845 GiB",
+   "cap": "at one decimal the last adequate and the first excluded sample give the same figures"
+  },
+  "cases": [
+   {
+    "name": "C05",
+    "what": "One value of check-001's table changed, counts unchanged",
+    "first_pass": "not caught",
+    "expected": "Caught by the committed hash, all rows withheld, table NOT MET, BLOCKED",
+    "observed": "Problem: \"the table is not the file revision 1 of the report committed the hash of\". All rows withheld, table NOT MET, coverage NOT MET, reference NOT RUN, adequacy NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C10",
+    "what": "The largest candidate forged adequate for the whole run by values alone",
+    "first_pass": "not caught",
+    "expected": "Caught the same way",
+    "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C12",
+    "what": "Two labels of box.distance exchanged",
+    "first_pass": "not caught",
+    "expected": "Caught the same way",
+    "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C07",
+    "what": "C05, with the hash recorded in the outcome edited to match the edited table",
+    "first_pass": "not caught",
+    "expected": "Caught for box-001, because the committed hash is in the repository and not in the outcome. In general the outcome stays unbound",
+    "observed": "Same problem, table NOT MET, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C13",
+    "what": "NEW. C05, with the manifest_sha256 field of run.json changed and the comparison's recorded manifest changed to match, through the real build on a copy",
+    "first_pass": "not planted",
+    "expected": "Not caught: the committed hash is no longer applied. READY FOR REVIEW, smallest box through 10.90 a.u.",
+    "observed": "With the true comparison: verdict BLOCKED, only because the comparison then \"compares a different run that is also called box-001\". With the comparison edited: every condition MET, verdict READY FOR REVIEW, smallest box adequate through frame 218 (10.90 a.u.). Table note: \"row counts match; no hash of this table was recorded, so a changed value would not be seen\"",
+    "caught": false
+   },
+   {
+    "name": "R07",
+    "what": "comparison.json with ok true beside a listed problem, a verdict difference and a largest D of 1e-3",
+    "first_pass": "not caught",
+    "expected": "Caught: the comparison failed, reproducibility NOT MET, REVISE",
+    "observed": "\"the comparison failed\", reproducibility NOT MET, verdict REVISE. The same with only the distance above the limit (R07b) and with only a verdict difference (R07c)",
+    "caught": true
+   },
+   {
+    "name": "R08",
+    "what": "A failed comparison of box-001 beside the true one",
+    "first_pass": "not caught",
+    "expected": "Caught: NOT MET, REVISE, the failed reproduction named",
+    "observed": "Reproducibility NOT MET, verdict REVISE: \"a reproduction of the box run did not agree: box-r02\"",
+    "caught": true
+   },
+   {
+    "name": "R05",
+    "what": "A renamed copy of box-001 with edited records, 36 of 36 files bitwise identical",
+    "first_pass": "not caught",
+    "expected": "Not refused, by design. The reproduction table shows the count and a sentence on it",
+    "observed": "Counts (MET, READY FOR REVIEW). In a generated report its row shows 36 bitwise identical files beside 0 for the true reproduction, with the sentence that such a reproduction deserves a second look",
+    "caught": false
+   },
+   {
+    "name": "V01",
+    "what": "A reader file edited and not committed, the review naming HEAD (scratch clone at c7bb580)",
+    "first_pass": "not caught",
+    "expected": "Caught: reader_unchanged False for box_readout.py and for box_notes.md, True for a clean tree",
+    "observed": "Clean tree: True. box_readout.py edited: False, with the sentence \"The reader files have changed since that review\". box_notes.md edited: False. schema.py or manifest.py edited: True (not in the list of reader files)",
+    "caught": true
+   },
+   {
+    "name": "D5a",
+    "what": "A pilot refused for a later unfinished check, given by absolute path",
+    "first_pass": "path in the reason",
+    "expected": "Reason carries the folder name only",
+    "observed": "\"the pilot given no longer stands: pilot-001: check-003 did not finish: it has no outcome\". No absolute path in the binding, the conditions or the verdict reasons",
+    "caught": true
+   },
+   {
+    "name": "D5b",
+    "what": "A pilot refused for an altered archive, given by absolute path",
+    "first_pass": "path in the reason",
+    "expected": "Reason carries the folder name only",
+    "observed": "No absolute path (REFUSED, verdict REVISE)",
+    "caught": true
+   },
+   {
+    "name": "C06",
+    "what": "C05 on a check that recorded the true hash (regression)",
+    "first_pass": "caught",
+    "expected": "Caught, two problems listed",
+    "observed": "2 problems listed, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C01",
+    "what": "Frames removed from a distance series (regression)",
+    "first_pass": "caught by the row count",
+    "expected": "Caught by the count, adequacy NOT RUN and no longer PARTIAL",
+    "observed": "Caught, but by the committed hash, which fires before the counts are compared. Adequacy NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C03",
+    "what": "A frame replaced by a copy of its neighbour (regression)",
+    "first_pass": "caught by the series guard, REVISE",
+    "expected": "Caught by the series guard, REVISE",
+    "observed": "Caught, but by the committed hash: all rows withheld, verdict BLOCKED, not REVISE",
+    "caught": true
+   },
+   {
+    "name": "D6",
+    "what": "A lapse of the certificate at frame 0",
+    "first_pass": "odd wording",
+    "expected": "\"no sample, reference not certified from 0.00 a.u.\"",
+    "observed": "\"no sample, reference not certified from 0.00 a.u.\"",
+    "caught": true
+   }
+  ],
+  "first_pass_defects": {
+   "D1": "Closed for the input that showed it (C05, C10, C12, and C07 on box-001). Limit: N2.",
+   "D2": "Closed. Both sentences reworded, and a test holds six sentences of the wording and the absence of the old phrase.",
+   "D3": "Closed for the working tree and for the notes and helper modules. Rest: D3-rest.",
+   "D4": "Closed (R08), with R07 closed in the same change.",
+   "D5": "Closed for the pilot's reason (D5a, D5b). Rest: D5-rest.",
+   "D6": "Closed: NOT RUN with no candidate measured, and the wording of a lapse at frame 0."
+  },
+  "tests_run": "33 tests of test_box_report.py that take no fixture passed at c7bb580, and so did the four that render the report with this review record in place (the wording test, the blocked verdict, the names the notes quote, the printed command). The whole suite was not run again",
+  "compute_cpu_seconds_one_thread": 185,
+  "state_at_this_commit": {
+   "reviewed_code_sha": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+   "recommendation": "pass with reservations",
+   "summary": "Reviewed again at the fix commit: all 338 numbers frozen from the archives before the reader was first run still equal the reader's, and the six defects of the first pass are closed for the inputs that showed them. A table that differs from the hash committed with revision 1, a comparison with listed problems or beside a failed one, and an uncommitted edit of the reader are now refused. Reservations that remain, none touching a number of the report: one sentence of the evidence pages describes a refused table wrongly, a coordinated edit of the table, the run record and the comparison still passes because the committed hash is selected by an unbound field, and a renamed copy with edited records is accepted as a reproduction by design.",
+   "corruptions": [
+    {
+     "name": "C05",
+     "what": "One value of check-001's table changed, counts unchanged",
+     "expected": "Caught by the committed hash, all rows withheld, table NOT MET, BLOCKED",
+     "observed": "Problem: \"the table is not the file revision 1 of the report committed the hash of\". All rows withheld, table NOT MET, coverage NOT MET, reference NOT RUN, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C10",
+     "what": "The largest candidate forged adequate for the whole run by values alone",
+     "expected": "Caught the same way",
+     "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C12",
+     "what": "Two labels of box.distance exchanged",
+     "expected": "Caught the same way",
+     "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C07",
+     "what": "C05, with the hash recorded in the outcome edited to match the edited table",
+     "expected": "Caught for box-001, because the committed hash is in the repository and not in the outcome. In general the outcome stays unbound",
+     "observed": "Same problem, table NOT MET, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C13",
+     "what": "NEW. C05, with the manifest_sha256 field of run.json changed and the comparison's recorded manifest changed to match, through the real build on a copy",
+     "expected": "Not caught: the committed hash is no longer applied. READY FOR REVIEW, smallest box through 10.90 a.u.",
+     "observed": "With the true comparison: verdict BLOCKED, only because the comparison then \"compares a different run that is also called box-001\". With the comparison edited: every condition MET, verdict READY FOR REVIEW, smallest box adequate through frame 218 (10.90 a.u.). Table note: \"row counts match; no hash of this table was recorded, so a changed value would not be seen\"",
+     "caught": false
+    },
+    {
+     "name": "R07",
+     "what": "comparison.json with ok true beside a listed problem, a verdict difference and a largest D of 1e-3",
+     "expected": "Caught: the comparison failed, reproducibility NOT MET, REVISE",
+     "observed": "\"the comparison failed\", reproducibility NOT MET, verdict REVISE. The same with only the distance above the limit (R07b) and with only a verdict difference (R07c)",
+     "caught": true
+    },
+    {
+     "name": "R08",
+     "what": "A failed comparison of box-001 beside the true one",
+     "expected": "Caught: NOT MET, REVISE, the failed reproduction named",
+     "observed": "Reproducibility NOT MET, verdict REVISE: \"a reproduction of the box run did not agree: box-r02\"",
+     "caught": true
+    },
+    {
+     "name": "R05",
+     "what": "A renamed copy of box-001 with edited records, 36 of 36 files bitwise identical",
+     "expected": "Not refused, by design. The reproduction table shows the count and a sentence on it",
+     "observed": "Counts (MET, READY FOR REVIEW). In a generated report its row shows 36 bitwise identical files beside 0 for the true reproduction, with the sentence that such a reproduction deserves a second look",
+     "caught": false
+    },
+    {
+     "name": "V01",
+     "what": "A reader file edited and not committed, the review naming HEAD (scratch clone at c7bb580)",
+     "expected": "Caught: reader_unchanged False for box_readout.py and for box_notes.md, True for a clean tree",
+     "observed": "Clean tree: True. box_readout.py edited: False, with the sentence \"The reader files have changed since that review\". box_notes.md edited: False. schema.py or manifest.py edited: True (not in the list of reader files)",
+     "caught": true
+    },
+    {
+     "name": "D5a",
+     "what": "A pilot refused for a later unfinished check, given by absolute path",
+     "expected": "Reason carries the folder name only",
+     "observed": "\"the pilot given no longer stands: pilot-001: check-003 did not finish: it has no outcome\". No absolute path in the binding, the conditions or the verdict reasons",
+     "caught": true
+    },
+    {
+     "name": "D5b",
+     "what": "A pilot refused for an altered archive, given by absolute path",
+     "expected": "Reason carries the folder name only",
+     "observed": "No absolute path (REFUSED, verdict REVISE)",
+     "caught": true
+    },
+    {
+     "name": "C06",
+     "what": "C05 on a check that recorded the true hash (regression)",
+     "expected": "Caught, two problems listed",
+     "observed": "2 problems listed, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C01",
+     "what": "Frames removed from a distance series (regression)",
+     "expected": "Caught by the count, adequacy NOT RUN and no longer PARTIAL",
+     "observed": "Caught, but by the committed hash, which fires before the counts are compared. Adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C03",
+     "what": "A frame replaced by a copy of its neighbour (regression)",
+     "expected": "Caught by the series guard, REVISE",
+     "observed": "Caught, but by the committed hash: all rows withheld, verdict BLOCKED, not REVISE",
+     "caught": true
+    },
+    {
+     "name": "D6",
+     "what": "A lapse of the certificate at frame 0",
+     "expected": "\"no sample, reference not certified from 0.00 a.u.\"",
+     "observed": "\"no sample, reference not certified from 0.00 a.u.\"",
+     "caught": true
+    }
+   ],
+   "corruptions_not_caught": [
+    "C13",
+    "R05"
+   ],
+   "defects": [
+    {
+     "id": "N1",
+     "severity": "minor",
+     "new_in": "c7bb580",
+     "where": "experiments/E001/box_report.py:700-709",
+     "what": "When the table differs from a hash, the paragraph on the table in the evidence pages says two things that are not so: \"the count of every comparison does not: <the hash problem>\", although every count matches, and, for check-001, \"SHA-256 ..., which no record holds: ... only the row counts hold it\", although the committed hash holds it and differs. With a hash recorded by the check that differs, the same paragraph says \"which equals the hash the check recorded\" (that branch is older than this commit; read, not run). The condition, the Failures row of page 1 and the verdict are right. Only this paragraph is wrong.",
+     "failing_input": "C05 through box_report.generate on a copy of box-001 (figures, PDF and dataset pages stubbed): the paragraph reads \"Residual table as read: 387,135 rows, where the check recorded 387,135, and the count of every comparison does not: the table is not the file revision 1 of the report committed the hash of. SHA-256 2167cd2d04b7..., which no record holds: the check was made before checks recorded a hash of their table, so only the row counts hold it.\""
+    },
+    {
+     "id": "N2",
+     "severity": "minor",
+     "new_in": "c7bb580",
+     "where": "experiments/E001/box_readout.py:90-105 (the identity comes from readout.py:129, a field of run.json)",
+     "what": "committed_table_hash applies the committed hash only when the stage's manifest hash equals the one revision 1 recorded, and the stage takes that hash from run.json, which nothing binds. Changing that one field releases a run that still calls itself box-001 with check-001 from the committed hash. The table condition then reads MET with the note that no hash was recorded. A run of that name and check whose manifest differs from revision 1's record is not treated as a problem.",
+     "failing_input": "C13: a copy of box-001 with the value edit of C05, manifest_sha256 in run.json set to another value, and recorded_manifest_sha256 in the comparison set to the same value. The real build gives READY FOR REVIEW with every condition MET and the smallest box adequate through 10.90 a.u. Without the edit of the comparison the verdict is BLOCKED, through the reproduction and not through the table."
+    },
+    {
+     "id": "D3-rest",
+     "severity": "minor",
+     "new_in": null,
+     "where": "experiments/E001/box_report.py:47-49",
+     "what": "The list of reader files is kept by hand and leaves out modules the reader imports: schema.py (the electron count N of every distance), manifest.py and validate.py (the archive hashes behind every binding), blocks.py, model_budget.py, repeats.py and diversity.py.",
+     "failing_input": "In a scratch clone at c7bb580, one line appended to schema.py or to manifest.py and not committed: reader_unchanged True."
+    },
+    {
+     "id": "D5-rest",
+     "severity": "minor",
+     "new_in": null,
+     "where": "experiments/E001/box_readout.py:72 and :985",
+     "what": "metrics.json still stores the box directory as typed under box.run_dir. And the replacement that shortens a refused pilot's reason would delete every full stop of the message for a pilot given as \".\" (read, not run).",
+     "failing_input": "The report of a box run given by absolute path: box.run_dir in its metrics.json is that path. With the documented relative paths nothing absolute is written (checked at c7bb580)."
+    }
+   ],
+   "blind_spots": [
+    "Records the reader takes on their own word can still be edited together: the run record (N2, C13), a check outcome with its recorded hash for any run that revision 1 did not report (C07), and a comparison with every field consistent. The reader now withstands one changed file. It does not withstand several records edited together.",
+    "A renamed copy of the run with edited records is accepted as a reproduction, by design (R05). The table now shows 36 of 36 identical files beside 0 for the true one.",
+    "For box-001 every change of the table now trips the committed hash first, so the row counts and the whole-series guard are no longer what refuses it (C01, C03). They remain the guards of a run with no hash, and the tests exercise them there.",
+    "A refused table gives BLOCKED with the reason \"no evidence yet for: reference (...)\", the consequence. The cause is named in the Failures row of page 1 and in the conditions table.",
+    "The dirty flag of page 1 is set by any uncommitted or untracked file of the repository, not only by reader files.",
+    "The wording test reads the whole report text, which includes the summary of this review. A summary that quoted the old phrase would fail it.",
+    "The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged. The new timing statement of the cost section is outside the checked evidence, as it says. Its arithmetic is consistent (2 x 44 / 72 = 1.22 and 4 x 44 / 197 = 0.89). It gives 44 s for one trajectory alone where the run record of box-001 gives 37.4 s.",
+    "Not re-run at c7bb580: the full test suite (33 fixture-free tests and four tests that render the report with this record were run), the pilot cases other than two, and the command cases R01 to R04, whose code (compare_runs.py, evidence.py, manifest.py) is unchanged. report.pdf and the figures were not opened.",
+    "This reviewer runs on the same underlying model as the author of the reader. The independence is in what was frozen before the reader first ran and in separate code."
+   ]
+  }
+ },
+ "first_pass": {
+  "reviewer": "claude-numerics",
+  "reviewed_code_sha": "34863c8d259599128b409c603782185148f20b8f",
+  "recommendation": "pass with reservations",
+  "summary": "Recomputed from the stored archives with separate code before the reader was run, all 338 frozen numbers (first samples above each level, lapses, last adequate samples, durations, intervals, starts, the agreement of the two largest boxes and the probe sensitivity) equal the reader's, and all 34,614 distance and certificate values equal the residual table to its ten digits. The new guards refused every removed, duplicated or mistimed frame, every wrong or altered pilot and every comparison of the run with itself, and five of the six original defects fail a test when put back. Reservations: one value changed in the table of check-001, with row counts unchanged, still gives READY FOR REVIEW, a comparison file is trusted on its own word, and the wording fix has no test.",
+  "status": "RUN",
+  "complete": true,
+  "run_id": "box-001",
+  "check_id": "check-001",
+  "readout_revision": 2,
+  "blind": false,
+  "blind_note": "Not blind in the strict sense. Seen before the freeze: the task's list of the six findings, the commit subjects, the handbook, my own notebook and the shapes of the archives. No expected value. Everything that carries results was opened after the freeze.",
+  "disclosures": [
+   "The task listed the six defects Athena found, so I knew which functions had been weak. It gave no expected value.",
+   "The commit subjects shown at start-up named the self-comparison refusal and the table hash. No values.",
+   "Before the freeze I opened the handbook, my own notebook (methods only), the names of the archives and the keys, shapes and end elements of four of them. The protocol, the brief, STATE.md, the mailbox, the code, the tests, every report and every check outcome were opened after the freeze.",
+   "The corruption expectations were written after reading the reader and before any corrupted input was run. They are predictions from reading, not blind ones.",
+   "The 79 further numbers (brackets, direct crossings against the certifier, reference against certifier on all 408 points, window counts) were computed after the freeze and after reading the reader's values.",
+   "The first run of the test command used pytest's default temporary directory, outside my scratch directory."
+  ],
+  "frozen_sha256": "26a11e4e38eb26dcfbbc1cf29653e97596431c4457559cfb0aebdd610dec3ff1",
+  "frozen_files_sha256": {
+   "predictions_by_hand.md": "11bcca7916f428bc0aa7e8824e82c155ed8a8a3afae346d772f98c1ae412abf1",
+   "own_numbers.json": "26a11e4e38eb26dcfbbc1cf29653e97596431c4457559cfb0aebdd610dec3ff1",
+   "own_readout.frozen.py": "f8c516b3435a0c2f4cf80ee8b85fa7602eb35eed9c8bfff7677baa44d68af0d7",
+   "corruption_expectations.md": "1cd91de0afda641da573d38ae7310867901b1d92a1618e2deeaaa96d628a613d"
+  },
+  "frozen_utc": {
+   "predictions_by_hand.md": "2026-12-15T06:38:08Z",
+   "own_numbers.json": "2026-12-15T06:38:21Z",
+   "corruption_expectations.md": "2026-12-15T06:53:47Z"
+  },
+  "frozen_recipe": "frozen_sha256 is the SHA-256 of json.dumps(frozen_numbers, indent=1, sort_keys=True) + a newline, in UTF-8",
+  "numbers_compared": 338,
+  "numbers_equal": 338,
+  "numbers_unequal": [],
+  "comparison_kinds": {
+   "exact integers": 93,
+   "frame index against a time": 123,
+   "exact names": 37,
+   "floats": 85,
+   "largest relative difference of a float": 4.2e-10,
+   "cap set by the table's ten digits": 5e-10
+  },
+  "series_against_the_table": {
+   "series_compared": 54,
+   "values_compared": 34614,
+   "largest_absolute_excess_over_5.1e-10_relative": {
+    "box.distance": 0.0,
+    "box.certificate": 8.881784111227069e-17,
+    "box.certificate.measured": 8.881784111227069e-17
+   },
+   "largest_relative_difference_where_value_above_1e-6": {
+    "box.distance": {
+     "value": 4.94205090764006e-10,
+     "where": "A3.1e wide|g408 frame 546"
+    },
+    "box.certificate": {
+     "value": 5.476042194447012e-10,
+     "where": "A3.1e g408|g808@nom frame 442"
+    },
+    "box.certificate.measured": {
+     "value": 5.476042194447012e-10,
+     "where": "A3.1e g408|g808@nom frame 442"
+    }
+   },
+   "first_value_beyond_table_precision_plus_5e-15": null,
+   "frame_at_which_the_table_switches_the_allowance_on": {
+    "nom": [
+     544
+    ],
+    "wide": [
+     528
+    ],
+    "g208": [
+     512
+    ]
+   },
+   "frame_my_definition_gives": {
+    "nom": 544,
+    "wide": 528,
+    "g208": 512
+   }
+  },
+  "numbers_compared_after_the_freeze": 79,
+  "numbers_equal_after_the_freeze": 79,
+  "corruptions": [
+   {
+    "name": "C01",
+    "what": "Table: frames 218 to 640 of box.distance D3.2e nom|g408 removed",
+    "expected": "Caught by the row count. box.distance withheld, no candidate has an adequacy, REVISE",
+    "observed": "box.distance has 38,037 rows where the check recorded 38,460. Withheld: box.distance. Every candidate NOT RUN. table NOT MET, coverage NOT MET. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "C02",
+    "what": "Table: box.distance and box.certificate cut to frame 0, and the counts in the outcome edited to match",
+    "expected": "Caught by the whole-series guard alone. BLOCKED",
+    "observed": "No count problem. 78 series not whole (640 of 641 frames absent). Certificate and adequacy NOT RUN. table MET, coverage NOT MET, reference NOT RUN. Verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C03",
+    "what": "Table: the row of frame 218 of box.distance D3.2e nom|g408 replaced by a copy of frame 217, counts unchanged",
+    "expected": "Caught by the whole-series guard alone. nom NOT RUN, REVISE",
+    "observed": "1 of 641 frames absent, the first is frame 218; frame 217 is given more than once. Last adequate samples: not measured, 293, 369. table MET, coverage NOT MET. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "C04",
+    "what": "Table: the same row keeps step 218 and takes the time and value of frame 217",
+    "expected": "Caught by the time check alone. nom NOT RUN, REVISE",
+    "observed": "frame 218 carries the time 10.85 a.u. where the run has 10.9. Last adequate samples: not measured, 293, 369. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "C05",
+    "what": "Table of check-001 (no recorded hash): one value changed, frame 218 of box.distance D3.2e nom|g408 given the value of frame 217, counts unchanged",
+    "expected": "Not caught. nom adequate through frame 218 (10.90 a.u.), READY FOR REVIEW, one sentence says the hash differs from revision 1's",
+    "observed": "No problem, no series broken, every condition MET, verdict READY FOR REVIEW. nom: first excluded 219, last adequate 218, 10.90 a.u., 218 intervals, 211 starts. Only sign: \"It DIFFERS from the hash committed with revision 1 of this report, d169fdddbe56: the table has changed since then.\"",
+    "caught": false
+   },
+   {
+    "name": "C06",
+    "what": "The edit of C05 on a check that recorded the hash of its table",
+    "expected": "Caught: the table is not the file the check hashed, all rows withheld, BLOCKED",
+    "observed": "the table is not the file the check hashed. Withheld: all. table NOT MET, coverage NOT MET, reference NOT RUN. Verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C07",
+    "what": "The edit of C05, with the hash recorded in the outcome replaced by the hash of the edited table",
+    "expected": "Not caught. Nothing binds the outcome file",
+    "observed": "Every condition MET, verdict READY FOR REVIEW, nom last adequate 218",
+    "caught": false
+   },
+   {
+    "name": "C08",
+    "what": "Table: frames 590 to 640 of box.certificate A3.2e g408|g808@g208 removed",
+    "expected": "Caught by the row count. Certificate and adequacy NOT RUN, BLOCKED",
+    "observed": "box.certificate has 11,487 rows where the check recorded 11,538. Certificate NOT RUN. table NOT MET, reference NOT RUN. Verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C09",
+    "what": "Table: the row of frame 640 of box.certificate A3.2e g408|g808@g208 replaced by a copy of frame 639, counts unchanged",
+    "expected": "Caught by the whole-series guard alone. g208 NOT RUN, BLOCKED",
+    "observed": "1 of 641 frames absent, the first is frame 640; frame 639 is given more than once. Certificate PARTIAL. Last adequate samples: 217, 293, not measured. reference NOT RUN. Verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "C10",
+    "what": "Table of check-001: box.distance g208|g408 times 1e-3 and box.certificate g408|g808@g208 times 0.1 for all six systems, values only",
+    "expected": "Not caught. g208 reads adequate for the whole run, READY FOR REVIEW",
+    "observed": "Every condition MET, verdict READY FOR REVIEW. g208 at 1e-4: NOT CROSSED, \"the whole 32 a.u.\", smallest adequate box \"±20.9 bohr\". The direct reading against the certifier still says 18.50 a.u. beside it. The reader's comparison of table and archives stays at 5.0e-15",
+    "caught": false
+   },
+   {
+    "name": "C11",
+    "what": "Table: one value of box.distance D3.2e nom|g408 (frame 300) made not-a-number",
+    "expected": "Caught: frame 300 holds no finite value, nom NOT RUN, REVISE",
+    "observed": "frame 300 holds no finite value. Last adequate samples: not measured, 293, 369. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "C12",
+    "what": "Table of check-001: the labels nom|g408 and g208|g408 exchanged in box.distance, counts unchanged",
+    "expected": "Not caught. The two candidates exchange their durations, READY FOR REVIEW",
+    "observed": "Every condition MET, verdict READY FOR REVIEW. Last adequate samples nom, wide, g208: 369, 293, 217",
+    "caught": false
+   },
+   {
+    "name": "P01",
+    "what": "No pilot directory given",
+    "expected": "NOT RUN, reused evidence NOT RUN, BLOCKED",
+    "observed": "NOT RUN (no pilot run directory was given to the report), reused_evidence NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "P02",
+    "what": "A pilot path that does not exist",
+    "expected": "As P01",
+    "observed": "NOT RUN, reused_evidence NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "P03",
+    "what": "Pilot copy with a later check attempt that has no outcome",
+    "expected": "REFUSED, NOT MET, REVISE",
+    "observed": "REFUSED: the pilot given no longer stands: <scratch copy>/P03/pilot-001: check-003 did not finish: it has no outcome. reused_evidence NOT MET, verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P04",
+    "what": "Pilot copy with a later finished PASS (check-003)",
+    "expected": "REFUSED on the check ID, NOT MET, REVISE",
+    "observed": "REFUSED: the pilot given is not the one the box check accepted: check_id is check-003 where the box check accepted check-002. reused_evidence NOT MET, verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P05",
+    "what": "Pilot copy with a later check whose verdict is REVIEW",
+    "expected": "REFUSED, NOT MET, REVISE",
+    "observed": "REFUSED: the pilot given no longer stands: <scratch copy>/P05/pilot-001: the latest check, check-003, is not a passed stage b: stage 'b', verdict 'REVIEW'. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P06",
+    "what": "Pilot copy with one reused archive altered (S3.2e.nom.B+, one density value times 1 + 1e-9)",
+    "expected": "REFUSED: the archives no longer match the manifest. REVISE",
+    "observed": "REFUSED: the pilot given no longer stands: <scratch copy>/P06/pilot-001: check-002 no longer describes the run: the archives no longer match the manifest: trajectories/S3.2e.nom.Bp.npz: SHA-256 ... reused_evidence NOT MET, verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P07",
+    "what": "Pilot copy with an archive the box study does not use altered (A1.1e.nom.Z)",
+    "expected": "REFUSED likewise",
+    "observed": "REFUSED, reused_evidence NOT MET, verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P08",
+    "what": "P06 made consistent: manifest row rehashed, new manifest hash written to the check outcome and to run.json",
+    "expected": "REFUSED: the manifest is not the one the box check accepted",
+    "observed": "REFUSED: the pilot given is not the one the box check accepted: manifest_sha256 is c0e11dd2feea where the box check accepted 223a70594c50. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "P09",
+    "what": "Another pilot altogether (pilot-r02)",
+    "expected": "REFUSED: run ID, manifest and check ID differ",
+    "observed": "REFUSED: the pilot given is not the one the box check accepted: run_id is pilot-r02 where the box check accepted pilot-001; manifest_sha256 is b7643ba12164 where the box check accepted 223a70594c50; check_id is check-001 where the box check accepted check-002. Verdict REVISE",
+    "caught": true
+   },
+   {
+    "name": "R01",
+    "what": "compare_runs.py with box-001 given twice",
+    "expected": "Exit 2, nothing written",
+    "observed": "Exit 2, comparison written: False. \"A run cannot be compared with itself as its own reproduction.\"",
+    "caught": true
+   },
+   {
+    "name": "R02",
+    "what": "compare_runs.py with box-001 and a symbolic link to it",
+    "expected": "Exit 2, nothing written",
+    "observed": "Exit 2, comparison written: False",
+    "caught": true
+   },
+   {
+    "name": "R03",
+    "what": "compare_runs.py with box-001 and a relative spelling of the same directory",
+    "expected": "Exit 2, nothing written",
+    "observed": "Exit 2, comparison written: False",
+    "caught": true
+   },
+   {
+    "name": "R04",
+    "what": "A renamed copy of box-001 compared with box-001",
+    "expected": "Exit 1 with two problems named. The reader does not count it. BLOCKED",
+    "observed": "Exit 1, ok False, problems: both runs are called box-001: a reproduction is another run with its own run ID; both runs have one manifest: the reproduction is a copy of the recorded run. 36 files bitwise identical. Reader: \"compares the run with a copy of itself: both sides have one manifest\", reproducibility NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "R05",
+    "what": "A forged copy of box-001: renamed, another run ID in run.json, one unread header field of the manifest changed, the new manifest hash written to run.json and to the check outcome",
+    "expected": "Not caught. Exit 0, counted as a reproduction, READY FOR REVIEW",
+    "observed": "Exit 0, ok True, no problem, 36 of 36 files bitwise identical, largest D 0. Reader: \"counts\", reproducibility MET, verdict READY FOR REVIEW",
+    "caught": false
+   },
+   {
+    "name": "R06",
+    "what": "comparison.json edited: 12 planned and 12 compared",
+    "expected": "Caught: does not cover the 36 planned. BLOCKED",
+    "observed": "\"does not cover every one of the 36 trajectories of the stage\", reproducibility NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "R07",
+    "what": "comparison.json edited: ok true beside a listed problem, a listed verdict difference and a largest D of 1e-3",
+    "expected": "Not caught. Only the ok field is read",
+    "observed": "Counts: True, reproducibility MET, verdict READY FOR REVIEW",
+    "caught": false
+   },
+   {
+    "name": "R08",
+    "what": "Two comparisons of box-001 given, one that failed and the true one",
+    "expected": "Reproducibility MET all the same. The failure shows only in the table",
+    "observed": "The failed one does not count (\"the comparison failed\"), the true one does, reproducibility MET, verdict READY FOR REVIEW",
+    "caught": false
+   },
+   {
+    "name": "R09",
+    "what": "comparison.json edited: the reproduction named box-001",
+    "expected": "Caught: compares the run with itself",
+    "observed": "\"compares box-001 with itself, not with another run\", reproducibility NOT RUN, verdict BLOCKED",
+    "caught": true
+   },
+   {
+    "name": "V01",
+    "what": "The tie of this review to the code: in a scratch clone, a reader file edited and not committed, the review naming HEAD",
+    "expected": "Not caught. The comparison is between two commits",
+    "observed": "reader_unchanged True, and the sentence printed is \"It then reviewed the reader of this revision at 34863c8 and recommends: ...\" with no caveat. git status in the clone showed the edited box_readout.py",
+    "caught": false
+   }
+  ],
+  "corruptions_planted": 31,
+  "corruptions_caught": 23,
+  "corruptions_not_caught": [
+   "C05",
+   "C07",
+   "C10",
+   "C12",
+   "R05",
+   "R07",
+   "R08",
+   "V01"
+  ],
+  "corruptions_as_predicted": 31,
+  "controls": {
+   "C00": {
+    "what": "unmodified copy of the table",
+    "verdict": "READY FOR REVIEW",
+    "last_adequate_1e-04": "217, 293, 369",
+    "last_adequate_1e-06": "126, 172, 216",
+    "rewritten_copy_is_byte_identical": true
+   },
+   "wiring_equals_build": {
+    "adequacy": true,
+    "certificate": true,
+    "conditions": true,
+    "verdict": true,
+    "build_verdict": "READY FOR REVIEW"
+   },
+   "P00": {
+    "what": "unmodified copy of the pilot",
+    "binding": "BOUND"
+   },
+   "P10": {
+    "what": "the same pilot under another directory name",
+    "binding": "BOUND"
+   }
+  },
+  "edge_cases": {
+   "E01": {
+    "case": "first sample above the level at frame 0",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 0,
+    "last_adequate": null,
+    "through_au": null,
+    "intervals": 0,
+    "starts": 0,
+    "text": "no sample (first sample above at 0.00 a.u., S3.1e; 0.9 and 1.1 of the level first passed at 0.00 and 0.00)"
+   },
+   "E02": {
+    "case": "at frame 1",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 1,
+    "last_adequate": 0,
+    "through_au": 0.0,
+    "intervals": 0,
+    "starts": 0,
+    "text": "0.00 a.u. (first sample above at 0.05 a.u., S3.1e; 0.9 and 1.1 of the level first passed at 0.05 and 0.05)"
+   },
+   "E03": {
+    "case": "at the final frame 640",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 640,
+    "last_adequate": 639,
+    "through_au": 31.95,
+    "intervals": 639,
+    "starts": 632,
+    "text": "31.95 a.u. (first sample above at 32.00 a.u., S3.1e; 0.9 and 1.1 of the level first passed at 32.00 and 32.00)"
+   },
+   "E04": {
+    "case": "no crossing and no lapse",
+    "status": "NOT CROSSED",
+    "excluded_by": null,
+    "first_excluded": null,
+    "last_adequate": 640,
+    "through_au": 32.0,
+    "intervals": 640,
+    "starts": 633,
+    "text": "the whole 32 a.u."
+   },
+   "E05": {
+    "case": "lapse at frame 0",
+    "status": "UNCERTIFIED",
+    "excluded_by": "lapse",
+    "first_excluded": 0,
+    "last_adequate": null,
+    "through_au": null,
+    "intervals": 0,
+    "starts": 0,
+    "text": "at least no sample, reference not certified from 0.00 a.u."
+   },
+   "E06": {
+    "case": "lapse at the final frame",
+    "status": "UNCERTIFIED",
+    "excluded_by": "lapse",
+    "first_excluded": 640,
+    "last_adequate": 639,
+    "through_au": 31.95,
+    "intervals": 639,
+    "starts": 632,
+    "text": "at least 31.95 a.u., reference not certified from 32.00 a.u."
+   },
+   "E07": {
+    "case": "crossing and lapse both at frame 300",
+    "status": "UNCERTIFIED",
+    "excluded_by": "lapse",
+    "first_excluded": 300,
+    "last_adequate": 299,
+    "through_au": 14.95,
+    "intervals": 299,
+    "starts": 292,
+    "text": "at least 14.95 a.u., reference not certified from 15.00 a.u., departure seen at 15.00 a.u."
+   },
+   "E08": {
+    "case": "lapse at 200, crossing at 300",
+    "status": "UNCERTIFIED",
+    "excluded_by": "lapse",
+    "first_excluded": 200,
+    "last_adequate": 199,
+    "through_au": 9.95,
+    "intervals": 199,
+    "starts": 192,
+    "text": "at least 9.95 a.u., reference not certified from 10.00 a.u., departure seen at 15.00 a.u."
+   },
+   "E09a": {
+    "case": "crossing at frame 8",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 8,
+    "last_adequate": 7,
+    "through_au": 0.35,
+    "intervals": 7,
+    "starts": 0,
+    "text": "0.35 a.u. (first sample above at 0.40 a.u., S3.1e; 0.9 and 1.1 of the level first passed at 0.40 and 0.40)"
+   },
+   "E09b": {
+    "case": "crossing at frame 9",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 9,
+    "last_adequate": 8,
+    "through_au": 0.4,
+    "intervals": 8,
+    "starts": 1,
+    "text": "0.40 a.u. (first sample above at 0.45 a.u., S3.1e; 0.9 and 1.1 of the level first passed at 0.45 and 0.45)"
+   },
+   "E10": {
+    "case": "D exactly at the level from frame 100",
+    "status": "NOT CROSSED",
+    "excluded_by": null,
+    "first_excluded": null,
+    "last_adequate": 640,
+    "through_au": 32.0,
+    "intervals": 640,
+    "starts": 633,
+    "text": "the whole 32 a.u."
+   },
+   "E11": {
+    "case": "crossing at 300 in one system only (A3.1e)",
+    "status": "CROSSED",
+    "excluded_by": "crossing",
+    "first_excluded": 300,
+    "last_adequate": 299,
+    "through_au": 14.95,
+    "intervals": 299,
+    "starts": 292,
+    "text": "14.95 a.u. (first sample above at 15.00 a.u., A3.1e; 0.9 and 1.1 of the level first passed at 15.00 and 15.00)"
+   },
+   "E12": {
+    "case": "certificate bound exactly at a tenth of the level",
+    "status": "NOT CROSSED",
+    "excluded_by": null,
+    "first_excluded": null,
+    "last_adequate": 640,
+    "through_au": 32.0,
+    "intervals": 640,
+    "starts": 633,
+    "text": "the whole 32 a.u."
+   },
+   "E13_from_table_rows": {
+    "nom": {
+     "status": "CROSSED",
+     "first_excluded": 0,
+     "last_adequate": null,
+     "through_au": null,
+     "intervals": 0,
+     "starts": 0
+    },
+    "wide": {
+     "status": "CROSSED",
+     "first_excluded": 640,
+     "last_adequate": 639,
+     "through_au": 31.95,
+     "intervals": 639,
+     "starts": 632
+    },
+    "g208": {
+     "status": "NOT CROSSED",
+     "first_excluded": null,
+     "last_adequate": 640,
+     "through_au": 32.0,
+     "intervals": 640,
+     "starts": 633
+    }
+   }
+  },
+  "regression_tests": {
+   "command": "python -m pytest -q experiments/E001/test_box_report.py experiments/E001/test_compare_runs.py",
+   "result": "66 passed",
+   "cpu_seconds_one_thread": 97,
+   "mutants_in_a_scratch_clone": {
+    "defect 1, first excluded sample counted as usable": "11 tests fail",
+    "defect 2, any series taken as whole": "7 tests fail",
+    "defect 2, row counts not compared": "1 test fails",
+    "defect 3, pilot not tied and condition ignoring it": "3 tests fail",
+    "defect 4, self-comparison and counts that only agree with each other accepted by the reader": "1 test fails",
+    "defect 4, one directory accepted twice by the command": "1 test fails",
+    "defect 5, wording": "no test (read, not run)",
+    "defect 6, report command without its reproductions": "1 test fails"
+   }
+  },
+  "defects": [
+   {
+    "id": "D1",
+    "severity": "moderate",
+    "where": "experiments/E001/box_report.py:153-171 and :726, experiments/E001/box_readout.py:107-110 and :997-1000",
+    "what": "The hash of the residual table committed with revision 1 is compared in a sentence of section 2 only. It is not a problem of the table, changes no condition and no verdict, withholds nothing, and its result is not written to metrics.json. For box-001 and check-001, which record no hash of their own, a change of values or labels that keeps the row counts and the frames is therefore read as evidence.",
+    "failing_input": "C05: in a copy of check-001's table, the value of box.distance D3.2e nom|g408 at frame 218 replaced by the value at frame 217. The reader gives READY FOR REVIEW with every condition MET and reports the smallest box adequate through 10.90 a.u. (frame 218) instead of 10.85 a.u. C10 makes the largest candidate adequate for the whole run the same way, and C12 exchanges two candidates."
+   },
+   {
+    "id": "D2",
+    "severity": "minor",
+    "where": "experiments/E001/box_readout.py:1018 and experiments/E001/box_notes.md:159",
+    "what": "Two sentences still word the comparison of two finite boxes as the reference's error: the condition \"The reference's error is measured for every candidate and system\" in the validation table, and \"the measured bound on the reference's error inside reaches ...\" in the notes. Both contradict the report's own statement that nothing here measures the error of a box against an unbounded domain. This is a remainder of Athena's finding 5.",
+    "failing_input": "The report as generated: the conditions table of section 2 and the paragraph on the certificate that Revision 1 had proposed."
+   },
+   {
+    "id": "D3",
+    "severity": "minor",
+    "where": "experiments/E001/box_report.py:47 and :137-138, :532-533, experiments/E001/box_readout.py:1101",
+    "what": "The tie of the reader's review to the code compares the reviewed commit with HEAD and never the working tree, and the report prints its commit without the dirty flag that metrics.json records. The list of reader files leaves out files that make reported numbers and sentences: box_notes.md (all of the wording), readout.py, evidence.py, windows.py, distance.py, check.py, report.py and box_figures.py.",
+    "failing_input": "V01: one line appended to box_readout.py in a scratch clone and not committed, the review naming HEAD. reader_review returns reader_unchanged True and the report sentence carries no caveat. The report made for this review was itself made from a tree with one modified file (report_code_dirty true in its metrics.json) and its text shows only the commit."
+   },
+   {
+    "id": "D4",
+    "severity": "minor",
+    "where": "experiments/E001/box_readout.py:977-985",
+    "what": "When several comparisons of the box run are given, one that counts makes the condition MET although another of the same run failed. The note then reads \"a clean-clone reproduction of the box run agrees\".",
+    "failing_input": "R08: the true comparison of box-r01 and a second comparison of box-001 with ok false. Reproducibility MET, verdict READY FOR REVIEW."
+   },
+   {
+    "id": "D5",
+    "severity": "minor",
+    "where": "experiments/E001/box_readout.py:949-951 (message built in evidence.py:90-97), and box_readout.py:70",
+    "what": "A refused pilot is reported with the directory as it was typed. Given as an absolute path, that path goes into metrics.json (binding reason, condition note, verdict reason) and into the sentence \"Pilot given to the report: REFUSED (...)\" of report.md. The box directory is stored the same way in metrics.json. command_line takes care that no machine path leaves with the report, and this channel does not.",
+    "failing_input": "P03, P05, P06, P07: a pilot copy given by absolute path whose latest check is unfinished, not a PASS, or stale. With the documented relative paths nothing absolute is written (checked in the report made for this review)."
+   },
+   {
+    "id": "D6",
+    "severity": "cosmetic",
+    "where": "experiments/E001/box_readout.py:500 and experiments/E001/box_report.py:117",
+    "what": "With no candidate measured the adequacy has status PARTIAL where the certificate in the same state has NOT RUN (C01). And a lapse at frame 0 is written \"at least no sample, reference not certified from 0.00 a.u.\" (E05).",
+    "failing_input": "C01 and E05."
+   }
+  ],
+  "blind_spots": [
+   "For check-001 the table is protected by exactly this: the total and per-comparison row counts of the outcome; the whole-series guard on box.distance, box.certificate and box.certificate.measured (frames 0 to 640 once each, times within 1e-6 a.u., finite values); and the pilot and manifest rules for the archives. It is not protected against a change of values, of labels or of single-row measurements that keeps counts and frames (C05, C10, C12). The reader compares only box.certificate.measured with the archives, as a number in a sentence. I compared all 34,614 values of the three series with my own arithmetic on the archives and they are equal, so the table read today is sound.",
+   "A check made from now on records the hash of its table, in an outcome file that nothing binds: table and hash can be changed together (C07).",
+   "comparison.json is read on its own word. Only its ok field decides (R07), and a renamed copy with three edited JSON files passes as another run with all 36 archives bitwise identical (R05). The code and a test accept bitwise identical archives by design. The true reproduction has none identical, because the eigensolver's start vector is not seeded, so 36 of 36 identical is itself a sign of a copy and the reproduction table does not show the count.",
+   "The wording fix (finding 5) has no regression test. Putting the old wording back in box_notes.md fails nothing.",
+   "Sentences of box_notes.md that are not built from named values are not computed: \"Every adequate duration ... ends inside that span\" is true of this run and would stay in the text if the numbers changed.",
+   "The certifier's allowance starts at times that fall exactly on stored samples 512, 528 and 544. The check decides the tie by the rounding of a grid spacing taken as a difference of two positions (check.py:1135 and :1145), and the reader's sensitivity by comparing six-decimal table times with that value (box_readout.py:626-627). The rounding went the way of the definition. With the allowance one sample late no lapse and no adequate sample changes.",
+   "Costs at each box's own adequate duration are computed from the last adequate sample and are not quoted anywhere in the report. At the one decimal they would be printed with, the last adequate and the first excluded sample give the same figure.",
+   "Not examined: report.pdf, the figures, the dataset pages, the report run with its test command, and a box run whose own archives changed (an older rule, not part of this revision).",
+   "The study drives B+ only, and after 25.6 a.u. the certifier is trusted on an estimate. The report says both.",
+   "This reviewer runs on the same underlying model as the author of the reader and shares NumPy's load, abs and sum with it. The independence is in what was frozen before the reader ran and in separate code."
+  ],
+  "evidence_trail": {
+   "run": "box-001 at 45ba4d9, clean tree",
+   "check": "check-001 PASS by the checker at 45ba4d9, clean tree",
+   "protocol_sha256": "e05d0a2ac7edf5a3071c144f96112ce0fc09ba881ef81dddd6d41c17a273abd5",
+   "brief_sha256": "c6423f6f17973c915ec850af63e4773f7b006e666056a907f30a3af57d620fca",
+   "tolerances": "levels 1e-4 and 1e-6, margin 0.1 and reproduction limit 1e-6 as in the protocol and the brief",
+   "report_made_for_this_review": "at 34863c8 with one unrelated file modified in the tree (STATE.md), verdict BLOCKED because the tests were skipped as the task's command says"
+  },
+  "compute": {
+   "cpu_seconds_one_thread": 320,
+   "limit": 600
+  }
+ },
+ "frozen_numbers": {
+  "candidates": {
+   "g208": {
+    "0.0001": {
+     "rule": {
+      "duration_au": 18.45,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 370,
+      "first_excluded_e": 370,
+      "intervals": 369,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 592,
+      "last_adequate_sample": 369,
+      "limited_by": "departure",
+      "starts_8_targets": 362
+     },
+     "sensitivity": {
+      "duration_au": 18.45,
+      "first_departure_f": 370,
+      "first_excluded_e": 370,
+      "intervals": 369,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 582,
+      "last_adequate_sample": 369,
+      "limited_by": "departure",
+      "starts_8_targets": 362
+     }
+    },
+    "1e-06": {
+     "rule": {
+      "duration_au": 10.8,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 217,
+      "first_excluded_e": 217,
+      "intervals": 216,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 390,
+      "last_adequate_sample": 216,
+      "limited_by": "departure",
+      "starts_8_targets": 209
+     },
+     "sensitivity": {
+      "duration_au": 10.8,
+      "first_departure_f": 217,
+      "first_excluded_e": 217,
+      "intervals": 216,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 390,
+      "last_adequate_sample": 216,
+      "limited_by": "departure",
+      "starts_8_targets": 209
+     }
+    }
+   },
+   "nom": {
+    "0.0001": {
+     "rule": {
+      "duration_au": 10.85,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 218,
+      "first_excluded_e": 218,
+      "intervals": 217,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 594,
+      "last_adequate_sample": 217,
+      "limited_by": "departure",
+      "starts_8_targets": 210
+     },
+     "sensitivity": {
+      "duration_au": 10.85,
+      "first_departure_f": 218,
+      "first_excluded_e": 218,
+      "intervals": 217,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 592,
+      "last_adequate_sample": 217,
+      "limited_by": "departure",
+      "starts_8_targets": 210
+     }
+    },
+    "1e-06": {
+     "rule": {
+      "duration_au": 6.3,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 127,
+      "first_excluded_e": 127,
+      "intervals": 126,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 395,
+      "last_adequate_sample": 126,
+      "limited_by": "departure",
+      "starts_8_targets": 119
+     },
+     "sensitivity": {
+      "duration_au": 6.3,
+      "first_departure_f": 127,
+      "first_excluded_e": 127,
+      "intervals": 126,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 395,
+      "last_adequate_sample": 126,
+      "limited_by": "departure",
+      "starts_8_targets": 119
+     }
+    }
+   },
+   "wide": {
+    "0.0001": {
+     "rule": {
+      "duration_au": 14.65,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 294,
+      "first_excluded_e": 294,
+      "intervals": 293,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 593,
+      "last_adequate_sample": 293,
+      "limited_by": "departure",
+      "starts_8_targets": 286
+     },
+     "sensitivity": {
+      "duration_au": 14.65,
+      "first_departure_f": 294,
+      "first_excluded_e": 294,
+      "intervals": 293,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 592,
+      "last_adequate_sample": 293,
+      "limited_by": "departure",
+      "starts_8_targets": 286
+     }
+    },
+    "1e-06": {
+     "rule": {
+      "duration_au": 8.6,
+      "f_systems": [
+       "D3.2e"
+      ],
+      "first_departure_f": 173,
+      "first_excluded_e": 173,
+      "intervals": 172,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 390,
+      "last_adequate_sample": 172,
+      "limited_by": "departure",
+      "starts_8_targets": 165
+     },
+     "sensitivity": {
+      "duration_au": 8.6,
+      "first_departure_f": 173,
+      "first_excluded_e": 173,
+      "intervals": 172,
+      "l_systems": [
+       "A3.2e"
+      ],
+      "lapse_l": 390,
+      "last_adequate_sample": 172,
+      "limited_by": "departure",
+      "starts_8_targets": 165
+     }
+    }
+   }
+  },
+  "conventions": {
+   "probe": {
+    "points_M_by_float_abs_x_ge_60.9": 200,
+    "points_Mprime_by_float_abs_x_ge_55.9": 250,
+    "points_Mprime_by_float_abs_x_ge_r_float": 250,
+    "points_per_side_M_by_index": 100,
+    "points_per_side_Mprime_by_index": 125,
+    "radius_M_bohr": 60.9,
+    "radius_Mprime_exact_bohr": 55.9,
+    "radius_Mprime_float_expression": "55.900000000000006"
+   },
+   "tau": {
+    "g208": {
+     "k_tau_exact": 512,
+     "k_tau_from_float_expression_and_stored_t": 512,
+     "tau_exact_au": 25.6,
+     "tau_float_expression": "25.6"
+    },
+    "nom": {
+     "k_tau_exact": 544,
+     "k_tau_from_float_expression_and_stored_t": 544,
+     "tau_exact_au": 27.2,
+     "tau_float_expression": "27.200000000000003"
+    },
+    "wide": {
+     "k_tau_exact": 528,
+     "k_tau_from_float_expression_and_stored_t": 528,
+     "tau_exact_au": 26.4,
+     "tau_float_expression": "26.400000000000002"
+    }
+   }
+  },
+  "grid_checks": {
+   "P1_max_violation_of_nested_Rr_ordering": 0.0,
+   "P5_Mprime_ge_M_all_systems": true,
+   "max_abs_t_minus_k_dt_au": 0.0,
+   "max_abs_x_minus_ideal_or_nested_bohr": 0.0
+  },
+  "systems": {
+   "A3.1e": {
+    "M_probe_mass": 3.05320130778891e-15,
+    "M_probe_mass_float_mask": 3.05320130778891e-15,
+    "Mprime_probe_mass": 1.4019145519828104e-13,
+    "Mprime_probe_mass_float_mask": 1.4019145519828104e-13,
+    "N": 1,
+    "candidates": {
+     "g208": {
+      "B_at_K": 2.6498358466471675e-05,
+      "B_bracket_0.0001": [
+       9.530225077636105e-06,
+       1.0360276074594433e-05
+      ],
+      "B_bracket_1e-06": [
+       8.73183643554009e-08,
+       1.1128810068695915e-07
+      ],
+      "B_max": 2.6498358466471675e-05,
+      "Bprime_bracket_0.0001": [
+       9.253776087006622e-06,
+       1.0168556504186707e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.73183643554009e-08,
+       1.1128810068695915e-07
+      ],
+      "Bprime_max": 2.7136689893022273e-05,
+      "D_argmax_k": 625,
+      "D_at_0": 1.3314718362683335e-14,
+      "D_at_K": 0.00046787229748307684,
+      "D_bracket_0.0001": [
+       9.89534947289518e-05,
+       0.00010562229655272824
+      ],
+      "D_bracket_1e-06": [
+       9.64217491132369e-07,
+       1.1024042868340627e-06
+      ],
+      "D_max": 0.0005828514723912448,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 462,
+      "Rr_max": 1.3193923450362868e-05,
+      "Rr_max_before_causal_frame": 4.8006321592097725e-15,
+      "f_0.0001": 390,
+      "f_1e-06": 223,
+      "l_0.0001": 604,
+      "l_1e-06": 397,
+      "lprime_0.0001": 603,
+      "lprime_1e-06": 397
+     },
+     "nom": {
+      "B_at_K": 2.62942959996658e-05,
+      "B_bracket_0.0001": [
+       9.393203705585782e-06,
+       1.0221832891815034e-05
+      ],
+      "B_bracket_1e-06": [
+       9.665285821492584e-08,
+       1.2393252109891776e-07
+      ],
+      "B_max": 2.62942959996658e-05,
+      "Bprime_bracket_0.0001": [
+       9.117280504724257e-06,
+       1.0031535132136384e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.665285821492584e-08,
+       1.2393252109891776e-07
+      ],
+      "Bprime_max": 2.69326274262164e-05,
+      "D_argmax_k": 475,
+      "D_at_0": 9.953251508282282e-15,
+      "D_at_K": 0.00015854624436718195,
+      "D_bracket_0.0001": [
+       9.961925698287455e-05,
+       0.00010707067481301245
+      ],
+      "D_bracket_1e-06": [
+       9.77149852345981e-07,
+       1.066186527007662e-06
+      ],
+      "D_max": 0.0014119299892732693,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 462,
+      "Rr_max": 1.3091892216959931e-05,
+      "Rr_max_before_causal_frame": 4.800632159156822e-15,
+      "f_0.0001": 224,
+      "f_1e-06": 129,
+      "l_0.0001": 604,
+      "l_1e-06": 402,
+      "lprime_0.0001": 603,
+      "lprime_1e-06": 402
+     },
+     "wide": {
+      "B_at_K": 2.6392226941906064e-05,
+      "B_bracket_0.0001": [
+       9.448218161234232e-06,
+       1.0276626592263938e-05
+      ],
+      "B_bracket_1e-06": [
+       7.720324685908053e-08,
+       1.0109825148653788e-07
+      ],
+      "B_max": 2.6392226941906064e-05,
+      "Bprime_bracket_0.0001": [
+       9.172804251626118e-06,
+       1.0086549587784834e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       7.720324685908053e-08,
+       1.0109825148653788e-07
+      ],
+      "Bprime_max": 2.7030558368456662e-05,
+      "D_argmax_k": 619,
+      "D_at_0": 8.817661252647585e-15,
+      "D_at_K": 0.001134376944481485,
+      "D_bracket_0.0001": [
+       9.54825926185874e-05,
+       0.0001040326320155965
+      ],
+      "D_bracket_1e-06": [
+       9.841467935106794e-07,
+       1.0911619107504023e-06
+      ],
+      "D_max": 0.0013215423126092627,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 462,
+      "Rr_max": 1.3140857688080063e-05,
+      "Rr_max_before_causal_frame": 4.8006321592097204e-15,
+      "f_0.0001": 307,
+      "f_1e-06": 176,
+      "l_0.0001": 604,
+      "l_1e-06": 397,
+      "lprime_0.0001": 603,
+      "lprime_1e-06": 397
+     }
+    },
+    "max_abs_dN_over_2N": 4.440892098500626e-15,
+    "two_sqrt_M_over_N": 1.1051156152708928e-07,
+    "two_sqrt_Mprime_over_N": 7.488429880776905e-07
+   },
+   "A3.2e": {
+    "M_probe_mass": 1.3198853002237793e-14,
+    "M_probe_mass_float_mask": 1.3198853002237793e-14,
+    "Mprime_probe_mass": 5.056681648710184e-13,
+    "Mprime_probe_mass_float_mask": 5.056681648710184e-13,
+    "N": 2,
+    "candidates": {
+     "g208": {
+      "B_at_K": 3.110230596484769e-05,
+      "B_bracket_0.0001": [
+       9.711144515070704e-06,
+       1.0320904478876835e-05
+      ],
+      "B_bracket_1e-06": [
+       9.045019590647818e-08,
+       1.0602482911544976e-07
+      ],
+      "B_max": 3.110230596484769e-05,
+      "Bprime_bracket_0.0001": [
+       9.66960079097961e-06,
+       1.0090536778707119e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.045019590647818e-08,
+       1.0602482911544976e-07
+      ],
+      "Bprime_max": 3.194548444742969e-05,
+      "D_argmax_k": 634,
+      "D_at_0": 5.7633824861898986e-15,
+      "D_at_K": 0.0011194255243290672,
+      "D_bracket_0.0001": [
+       9.843485285540297e-05,
+       0.00011120973536217821
+      ],
+      "D_bracket_1e-06": [
+       9.79727528927595e-07,
+       1.1037869201648857e-06
+      ],
+      "D_max": 0.001583535010426162,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 449,
+      "Rr_max": 1.546991612515369e-05,
+      "Rr_max_before_causal_frame": 6.670722295902157e-15,
+      "f_0.0001": 374,
+      "f_1e-06": 219,
+      "l_0.0001": 592,
+      "l_1e-06": 390,
+      "lprime_0.0001": 582,
+      "lprime_1e-06": 390
+     },
+     "nom": {
+      "B_at_K": 2.932511709245293e-05,
+      "B_bracket_0.0001": [
+       9.746896694144492e-06,
+       1.0277896702541101e-05
+      ],
+      "B_bracket_1e-06": [
+       9.839161341787221e-08,
+       1.2133008276123867e-07
+      ],
+      "B_max": 2.932511709245293e-05,
+      "Bprime_bracket_0.0001": [
+       9.580021740150997e-06,
+       1.0166139128580776e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.839161341787221e-08,
+       1.2133008276123867e-07
+      ],
+      "Bprime_max": 3.0168295575034927e-05,
+      "D_argmax_k": 637,
+      "D_at_0": 7.100701501270593e-15,
+      "D_at_K": 0.0019488739923170786,
+      "D_bracket_0.0001": [
+       9.33167938743995e-05,
+       0.00010295197697600839
+      ],
+      "D_bracket_1e-06": [
+       9.838321248429059e-07,
+       1.0381131728797752e-06
+      ],
+      "D_max": 0.002000355609076259,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 449,
+      "Rr_max": 1.458132168895631e-05,
+      "Rr_max_before_causal_frame": 6.6707222956519155e-15,
+      "f_0.0001": 220,
+      "f_1e-06": 128,
+      "l_0.0001": 594,
+      "l_1e-06": 395,
+      "lprime_0.0001": 592,
+      "lprime_1e-06": 395
+     },
+     "wide": {
+      "B_at_K": 2.991624993688096e-05,
+      "B_bracket_0.0001": [
+       9.666581045788238e-06,
+       1.0103060599796567e-05
+      ],
+      "B_bracket_1e-06": [
+       8.458344367777994e-08,
+       1.0020168287484065e-07
+      ],
+      "B_max": 2.991624993688096e-05,
+      "Bprime_bracket_0.0001": [
+       9.912325447489491e-06,
+       1.0509759528370233e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.458344367777994e-08,
+       1.0020168287484065e-07
+      ],
+      "Bprime_max": 3.075942841946296e-05,
+      "D_argmax_k": 517,
+      "D_at_0": 8.80282738454851e-15,
+      "D_at_K": 0.0005073207515974386,
+      "D_bracket_0.0001": [
+       9.697330380294472e-05,
+       0.00010806665592356911
+      ],
+      "D_bracket_1e-06": [
+       8.818685439701284e-07,
+       1.0219302752507606e-06
+      ],
+      "D_max": 0.0017292634052667297,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 449,
+      "Rr_max": 1.4876888111170327e-05,
+      "Rr_max_before_causal_frame": 6.670722295901294e-15,
+      "f_0.0001": 298,
+      "f_1e-06": 174,
+      "l_0.0001": 593,
+      "l_1e-06": 390,
+      "lprime_0.0001": 592,
+      "lprime_1e-06": 390
+     }
+    },
+    "max_abs_dN_over_2N": 5.995204332975845e-15,
+    "two_sqrt_M_over_N": 1.6247370865612562e-07,
+    "two_sqrt_Mprime_over_N": 1.0056521912381222e-06
+   },
+   "D3.1e": {
+    "M_probe_mass": 1.2013399889049624e-15,
+    "M_probe_mass_float_mask": 1.2013399889049624e-15,
+    "Mprime_probe_mass": 1.342334229551093e-13,
+    "Mprime_probe_mass_float_mask": 1.342334229551093e-13,
+    "N": 1,
+    "candidates": {
+     "g208": {
+      "B_at_K": 1.1242095940444254e-05,
+      "B_bracket_0.0001": [
+       9.489833899267252e-06,
+       1.0366987652972138e-05
+      ],
+      "B_bracket_1e-06": [
+       8.239657863773462e-08,
+       1.147998856073538e-07
+      ],
+      "B_max": 1.3561447128658256e-05,
+      "Bprime_bracket_0.0001": [
+       8.920202200389932e-06,
+       1.0153270789783923e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.239657863773462e-08,
+       1.147998856073538e-07
+      ],
+      "Bprime_max": 1.4224884019174928e-05,
+      "D_argmax_k": 634,
+      "D_at_0": 2.2567202562315453e-14,
+      "D_at_K": 0.0006396298731213173,
+      "D_bracket_0.0001": [
+       9.106111876847628e-05,
+       0.00010682150185156276
+      ],
+      "D_bracket_1e-06": [
+       9.51058301508003e-07,
+       1.2190371898936746e-06
+      ],
+      "D_max": 0.0009739694600063598,
+      "Rr_argmax_k": 638,
+      "Rr_argmax_t_au": 31.9,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 451,
+      "Rr_max": 6.746063203229839e-06,
+      "Rr_max_before_causal_frame": 3.0969792296738264e-14,
+      "f_0.0001": 406,
+      "f_1e-06": 224,
+      "l_0.0001": 627,
+      "l_1e-06": 402,
+      "lprime_0.0001": 626,
+      "lprime_1e-06": 402
+     },
+     "nom": {
+      "B_at_K": 1.0999636329655092e-05,
+      "B_bracket_0.0001": [
+       9.288702421466542e-06,
+       1.0161568516403074e-05
+      ],
+      "B_bracket_1e-06": [
+       9.670421647698787e-08,
+       1.1999957095780208e-07
+      ],
+      "B_max": 1.3325394356785314e-05,
+      "Bprime_bracket_0.0001": [
+       9.952139311983213e-06,
+       1.0825005406919747e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.670421647698787e-08,
+       1.1999957095780208e-07
+      ],
+      "Bprime_max": 1.3988831247301984e-05,
+      "D_argmax_k": 482,
+      "D_at_0": 7.066587916993173e-15,
+      "D_at_K": 0.0009704519212728804,
+      "D_bracket_0.0001": [
+       9.540644595838413e-05,
+       0.00011115805515205962
+      ],
+      "D_bracket_1e-06": [
+       9.136408347934811e-07,
+       1.0177413108736886e-06
+      ],
+      "D_max": 0.0019030597396222358,
+      "Rr_argmax_k": 638,
+      "Rr_argmax_t_au": 31.9,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 451,
+      "Rr_max": 6.628036817293368e-06,
+      "Rr_max_before_causal_frame": 3.0969792296629155e-14,
+      "f_0.0001": 237,
+      "f_1e-06": 129,
+      "l_0.0001": 627,
+      "l_1e-06": 403,
+      "lprime_0.0001": 627,
+      "lprime_1e-06": 403
+     },
+     "wide": {
+      "B_at_K": 1.1105038802378197e-05,
+      "B_bracket_0.0001": [
+       9.370794535783535e-06,
+       1.0245060683593061e-05
+      ],
+      "B_bracket_1e-06": [
+       6.969803091542647e-08,
+       1.0217150927794161e-07
+      ],
+      "B_max": 1.3425730193596563e-05,
+      "Bprime_bracket_0.0001": [
+       8.805152301239489e-06,
+       1.0034231426300208e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       6.969803091542647e-08,
+       1.0217150927794161e-07
+      ],
+      "Bprime_max": 1.4089167084113235e-05,
+      "D_argmax_k": 580,
+      "D_at_0": 8.812515217416672e-15,
+      "D_at_K": 0.000372999680506044,
+      "D_bracket_0.0001": [
+       9.515088374985508e-05,
+       0.00011100887509939204
+      ],
+      "D_bracket_1e-06": [
+       8.713407567645228e-07,
+       1.0687740675176467e-06
+      ],
+      "D_max": 0.0016847921932468689,
+      "Rr_argmax_k": 638,
+      "Rr_argmax_t_au": 31.9,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 451,
+      "Rr_max": 6.6782047356989925e-06,
+      "Rr_max_before_causal_frame": 3.096979229673822e-14,
+      "f_0.0001": 322,
+      "f_1e-06": 176,
+      "l_0.0001": 627,
+      "l_1e-06": 402,
+      "lprime_0.0001": 626,
+      "lprime_1e-06": 402
+     }
+    },
+    "max_abs_dN_over_2N": 1.8540724511240114e-14,
+    "two_sqrt_M_over_N": 6.932070365785282e-08,
+    "two_sqrt_Mprime_over_N": 7.327575941745245e-07
+   },
+   "D3.2e": {
+    "M_probe_mass": 7.408426765461216e-15,
+    "M_probe_mass_float_mask": 7.408426765461216e-15,
+    "Mprime_probe_mass": 5.700120789002847e-13,
+    "Mprime_probe_mass_float_mask": 5.700120789002847e-13,
+    "N": 2,
+    "candidates": {
+     "g208": {
+      "B_at_K": 2.0034729561119763e-05,
+      "B_bracket_0.0001": [
+       9.441241253672645e-06,
+       1.0493662894531841e-05
+      ],
+      "B_bracket_1e-06": [
+       8.242767093481285e-08,
+       1.0782898975504385e-07
+      ],
+      "B_max": 2.0034729561119763e-05,
+      "Bprime_bracket_0.0001": [
+       8.972398010398227e-06,
+       1.0387235893259533e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.242767093481285e-08,
+       1.0782898975504385e-07
+      ],
+      "Bprime_max": 2.0980724200706652e-05,
+      "D_argmax_k": 620,
+      "D_at_0": 2.3250920516554953e-15,
+      "D_at_K": 0.0013512329966370415,
+      "D_bracket_0.0001": [
+       9.865459554345233e-05,
+       0.00010258312040613152
+      ],
+      "D_bracket_1e-06": [
+       8.724785151212395e-07,
+       1.0483244394987885e-06
+      ],
+      "D_max": 0.001484877755216816,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 446,
+      "Rr_max": 9.956502522769696e-06,
+      "Rr_max_before_causal_frame": 4.794029709427856e-15,
+      "f_0.0001": 370,
+      "f_1e-06": 217,
+      "l_0.0001": 601,
+      "l_1e-06": 396,
+      "lprime_0.0001": 600,
+      "lprime_1e-06": 396
+     },
+     "nom": {
+      "B_at_K": 1.828539340963962e-05,
+      "B_bracket_0.0001": [
+       9.529300853658924e-06,
+       1.0138979812798528e-05
+      ],
+      "B_bracket_1e-06": [
+       8.941329354313535e-08,
+       1.161211781610856e-07
+      ],
+      "B_max": 1.828539340963962e-05,
+      "Bprime_bracket_0.0001": [
+       9.428016650656868e-06,
+       1.0475295493245812e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.941329354313535e-08,
+       1.161211781610856e-07
+      ],
+      "Bprime_max": 1.923138804922651e-05,
+      "D_argmax_k": 416,
+      "D_at_0": 5.341506363819106e-15,
+      "D_at_K": 0.0007833289678113183,
+      "D_bracket_0.0001": [
+       9.266551638852306e-05,
+       0.00010435844007274289
+      ],
+      "D_bracket_1e-06": [
+       9.8974659695724e-07,
+       1.0336544870740547e-06
+      ],
+      "D_max": 0.001938855152800309,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 446,
+      "Rr_max": 9.081834447029625e-06,
+      "Rr_max_before_causal_frame": 5.23629345365286e-15,
+      "f_0.0001": 218,
+      "f_1e-06": 127,
+      "l_0.0001": 602,
+      "l_1e-06": 397,
+      "lprime_0.0001": 601,
+      "lprime_1e-06": 397
+     },
+     "wide": {
+      "B_at_K": 1.8922133056221002e-05,
+      "B_bracket_0.0001": [
+       9.884407399280492e-06,
+       1.0502256737407342e-05
+      ],
+      "B_bracket_1e-06": [
+       7.59202713309497e-08,
+       1.0140963347290326e-07
+      ],
+      "B_max": 1.8922133056221002e-05,
+      "Bprime_bracket_0.0001": [
+       9.778105719162701e-06,
+       1.083040203886738e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       7.59202713309497e-08,
+       1.0140963347290326e-07
+      ],
+      "Bprime_max": 1.986812769580789e-05,
+      "D_argmax_k": 529,
+      "D_at_0": 1.3018665987372642e-14,
+      "D_at_K": 0.000489154092083136,
+      "D_bracket_0.0001": [
+       9.197789433631116e-05,
+       0.00010028187211237113
+      ],
+      "D_bracket_1e-06": [
+       8.87053710207729e-07,
+       1.074746280551345e-06
+      ],
+      "D_max": 0.0017058109840768871,
+      "Rr_argmax_k": 640,
+      "Rr_argmax_t_au": 32.0,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 446,
+      "Rr_max": 9.400204270320316e-06,
+      "Rr_max_before_causal_frame": 4.794017941714447e-15,
+      "f_0.0001": 294,
+      "f_1e-06": 173,
+      "l_0.0001": 602,
+      "l_1e-06": 396,
+      "lprime_0.0001": 601,
+      "lprime_1e-06": 396
+     }
+    },
+    "max_abs_dN_over_2N": 1.7208456881689926e-14,
+    "two_sqrt_M_over_N": 1.217244984829366e-07,
+    "two_sqrt_Mprime_over_N": 1.0677191380698247e-06
+   },
+   "S3.1e": {
+    "M_probe_mass": 5.439980521892465e-19,
+    "M_probe_mass_float_mask": 5.439980521892465e-19,
+    "Mprime_probe_mass": 9.779505776703897e-17,
+    "Mprime_probe_mass_float_mask": 9.779505776703897e-17,
+    "N": 1,
+    "candidates": {
+     "g208": {
+      "B_at_K": 1.001598911312947e-06,
+      "B_bracket_1e-06": [
+       9.575398023031294e-08,
+       1.0624901108046351e-07
+      ],
+      "B_max": 4.697664300158182e-06,
+      "Bprime_bracket_1e-06": [
+       9.575398023031294e-08,
+       1.0624901108046351e-07
+      ],
+      "Bprime_max": 4.7159674524325665e-06,
+      "D_argmax_k": 628,
+      "D_at_0": 2.2813561575904886e-15,
+      "D_at_K": 5.727944890377497e-05,
+      "D_bracket_0.0001": [
+       9.769526220261042e-05,
+       0.0001051952390316071
+      ],
+      "D_bracket_1e-06": [
+       9.397782060684267e-07,
+       1.0627873525582403e-06
+      ],
+      "D_max": 0.0002898117771396075,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 610,
+      "Rr_max": 2.348094578017471e-06,
+      "Rr_max_before_causal_frame": 6.151482890574871e-15,
+      "f_0.0001": 489,
+      "f_1e-06": 292,
+      "l_0.0001": null,
+      "l_1e-06": 463,
+      "lprime_0.0001": null,
+      "lprime_1e-06": 463
+     },
+     "nom": {
+      "B_at_K": 9.01844216835473e-07,
+      "B_bracket_1e-06": [
+       9.44726002205635e-08,
+       1.049415764878624e-07
+      ],
+      "B_max": 4.6034712570692435e-06,
+      "Bprime_bracket_1e-06": [
+       9.44726002205635e-08,
+       1.049415764878624e-07
+      ],
+      "Bprime_max": 4.621774409343628e-06,
+      "D_argmax_k": 439,
+      "D_at_0": 4.488234267349531e-15,
+      "D_at_K": 0.00022546561387159922,
+      "D_bracket_0.0001": [
+       9.78267263301497e-05,
+       0.00011108565805395619
+      ],
+      "D_bracket_1e-06": [
+       8.034592365185978e-07,
+       1.0125702150294267e-06
+      ],
+      "D_max": 0.000455200896210542,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 610,
+      "Rr_max": 2.3009980564730016e-06,
+      "Rr_max_before_causal_frame": 7.116276477197258e-15,
+      "f_0.0001": 294,
+      "f_1e-06": 172,
+      "l_0.0001": null,
+      "l_1e-06": 463,
+      "lprime_0.0001": null,
+      "lprime_1e-06": 463
+     },
+     "wide": {
+      "B_at_K": 9.48504559058964e-07,
+      "B_bracket_1e-06": [
+       9.49981572033114e-08,
+       1.0548312140238184e-07
+      ],
+      "B_max": 4.650272458592858e-06,
+      "Bprime_bracket_1e-06": [
+       9.49981572033114e-08,
+       1.0548312140238184e-07
+      ],
+      "Bprime_max": 4.668575610867242e-06,
+      "D_argmax_k": 570,
+      "D_at_0": 8.970127398002348e-15,
+      "D_at_K": 0.00025151575246730424,
+      "D_bracket_0.0001": [
+       9.696398356009683e-05,
+       0.00010406635732625053
+      ],
+      "D_bracket_1e-06": [
+       8.537074775292344e-07,
+       1.045971325917096e-06
+      ],
+      "D_max": 0.000420484708328175,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 610,
+      "Rr_max": 2.324398657234809e-06,
+      "Rr_max_before_causal_frame": 6.800531083222895e-15,
+      "f_0.0001": 383,
+      "f_1e-06": 232,
+      "l_0.0001": null,
+      "l_1e-06": 463,
+      "lprime_0.0001": null,
+      "lprime_1e-06": 463
+     }
+    },
+    "max_abs_dN_over_2N": 1.9761969838327786e-14,
+    "two_sqrt_M_over_N": 1.4751244722927575e-09,
+    "two_sqrt_Mprime_over_N": 1.9778276746677296e-08
+   },
+   "S3.2e": {
+    "M_probe_mass": 8.58991786168337e-15,
+    "M_probe_mass_float_mask": 8.58991786168337e-15,
+    "Mprime_probe_mass": 3.052970293670877e-14,
+    "Mprime_probe_mass_float_mask": 3.052970293670877e-14,
+    "N": 2,
+    "candidates": {
+     "g208": {
+      "B_at_K": 5.294306964631373e-06,
+      "B_bracket_0.0001": [
+       9.53026722861059e-06,
+       1.0124539544493074e-05
+      ],
+      "B_bracket_1e-06": [
+       9.543673919925564e-08,
+       1.1390692616538682e-07
+      ],
+      "B_max": 1.352903035255608e-05,
+      "Bprime_bracket_0.0001": [
+       9.646297371366874e-06,
+       1.0240569687249359e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.543673919925564e-08,
+       1.1390692616538682e-07
+      ],
+      "Bprime_max": 1.3645060495312363e-05,
+      "D_argmax_k": 579,
+      "D_at_0": 5.656303230410533e-15,
+      "D_at_K": 0.00046917101008110717,
+      "D_bracket_0.0001": [
+       9.343913030582507e-05,
+       0.00010113499167154421
+      ],
+      "D_bracket_1e-06": [
+       8.975542700057372e-07,
+       1.0140754821958873e-06
+      ],
+      "D_max": 0.0005477316945434223,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 571,
+      "Rr_max": 6.6989792275536435e-06,
+      "Rr_max_before_causal_frame": 1.0030960426817702e-14,
+      "f_0.0001": 414,
+      "f_1e-06": 261,
+      "l_0.0001": 621,
+      "l_1e-06": 440,
+      "lprime_0.0001": 621,
+      "lprime_1e-06": 440
+     },
+     "nom": {
+      "B_at_K": 4.523213948640455e-06,
+      "B_bracket_0.0001": [
+       8.802253993139875e-06,
+       1.0549370209058577e-05
+      ],
+      "B_bracket_1e-06": [
+       8.778326181790495e-08,
+       1.0571551445435705e-07
+      ],
+      "B_max": 1.2807583205336009e-05,
+      "Bprime_bracket_0.0001": [
+       8.918284135896159e-06,
+       1.0665400351814861e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       8.778326181790495e-08,
+       1.0571551445435705e-07
+      ],
+      "Bprime_max": 1.2923613348092293e-05,
+      "D_argmax_k": 583,
+      "D_at_0": 8.898330505612603e-15,
+      "D_at_K": 0.0006040159212038493,
+      "D_bracket_0.0001": [
+       9.333789917769403e-05,
+       0.00010372938715484404
+      ],
+      "D_bracket_1e-06": [
+       9.16794918113171e-07,
+       1.0123581377858006e-06
+      ],
+      "D_max": 0.0018538224704791135,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 573,
+      "Rr_max": 6.338255653943608e-06,
+      "Rr_max_before_causal_frame": 1.1264543056530158e-14,
+      "f_0.0001": 249,
+      "f_1e-06": 156,
+      "l_0.0001": 632,
+      "l_1e-06": 440,
+      "lprime_0.0001": 632,
+      "lprime_1e-06": 440
+     },
+     "wide": {
+      "B_at_K": 4.777846538748502e-06,
+      "B_bracket_0.0001": [
+       9.027535501499751e-06,
+       1.0780659566196349e-05
+      ],
+      "B_bracket_1e-06": [
+       9.061752312204089e-08,
+       1.0869088948155438e-07
+      ],
+      "B_max": 1.3051646564818811e-05,
+      "Bprime_bracket_0.0001": [
+       9.143565644256036e-06,
+       1.0896689708952633e-05
+      ],
+      "Bprime_bracket_1e-06": [
+       9.061752312204089e-08,
+       1.0869088948155438e-07
+      ],
+      "Bprime_max": 1.3167676707575095e-05,
+      "D_argmax_k": 640,
+      "D_at_0": 8.862904737451271e-15,
+      "D_at_K": 0.0010819163345407593,
+      "D_bracket_0.0001": [
+       9.762331958030502e-05,
+       0.00010529710041604328
+      ],
+      "D_bracket_1e-06": [
+       9.434099385120182e-07,
+       1.0276578607174189e-06
+      ],
+      "D_max": 0.0010819163345407593,
+      "Rr_argmax_k": 635,
+      "Rr_argmax_t_au": 31.75,
+      "Rr_first_above_1e-4": null,
+      "Rr_first_above_1e-6": 572,
+      "Rr_max": 6.460287333685009e-06,
+      "Rr_max_before_causal_frame": 1.0621937817899684e-14,
+      "f_0.0001": 332,
+      "f_1e-06": 209,
+      "l_0.0001": 632,
+      "l_1e-06": 440,
+      "lprime_0.0001": 632,
+      "lprime_1e-06": 440
+     }
+    },
+    "max_abs_dN_over_2N": 2.55351295663786e-14,
+    "two_sqrt_M_over_N": 1.3107187235775165e-07,
+    "two_sqrt_Mprime_over_N": 2.471020151140365e-07
+   }
+  },
+  "variant_step_one_sample_late": {
+   "g208": {
+    "0.0001": {
+     "l_late_step": 592,
+     "lprime_late_step": 582
+    },
+    "1e-06": {
+     "l_late_step": 390,
+     "lprime_late_step": 390
+    }
+   },
+   "nom": {
+    "0.0001": {
+     "l_late_step": 594,
+     "lprime_late_step": 592
+    },
+    "1e-06": {
+     "l_late_step": 395,
+     "lprime_late_step": 395
+    }
+   },
+   "wide": {
+    "0.0001": {
+     "l_late_step": 593,
+     "lprime_late_step": 592
+    },
+    "1e-06": {
+     "l_late_step": 390,
+     "lprime_late_step": 390
+    }
+   }
+  }
+ }
+}
