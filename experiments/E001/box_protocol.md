@@ -1,7 +1,7 @@
 # E001 box study · protocol
 
-**LQM · Revision 2 · 15 December 2026 UTC**
-Jack Wetherell asked for this study and set its parameters. Claude Code wrote this protocol from his instruction and fixes it here before any new measurement. Revision 2 was also made before any official run existed. Its changes are listed at the end. Athena reviews it. It adds to [brief.md](brief.md), Revision 1, and changes nothing in it. Hartree atomic units throughout.
+**LQM · Revision 3 · 15 December 2026 UTC**
+Jack Wetherell asked for this study and set its parameters. Claude Code wrote this protocol from his instruction and fixes it here before any new measurement. Revisions 2 and 3 were also made before any official run existed. Their changes are listed at the end. Athena reviews it. It adds to [brief.md](brief.md), Revision 1, and changes nothing in it. Hartree atomic units throughout.
 
 **Question.** How large must the box be, and for how long can a trajectory run, before the hard walls change the density that Dataset v1 would store?
 
@@ -45,7 +45,7 @@ For boxes a inside b, with N electrons, at every stored frame:
 
 For every pair, sentinel and sector, on B+: D at every frame, both first crossings, the maximum D and its time, the largest pointwise density difference with its position and time, the induced-response ratio, the largest difference in first moment X, and the largest mass beyond the smaller wall. On Z: D at every frame.
 
-As evidence of reflection: the signed density difference in space and time, the mass beyond each candidate wall and beyond the reference wall against time in the certifier run, the front speed that the arrival times imply, and D against the square root of the escaped mass. For every pair, the first time D exceeds 10⁻¹⁰ is recorded as the earliest sign of a departure. The edge populations of all 168 nominal pilot trajectories are compared by drive, to show whether B+ is the most demanding drive in the pilot.
+As evidence of reflection: the signed density difference in space and time, the mass beyond each candidate wall and beyond the reference wall against time in the certifier run, the front speed that the arrival times imply, and D against the square root of the escaped mass. For every pair, the first time D has grown by 10⁻¹⁰ from its value at frame 0 is recorded as the earliest sign of a departure. The edge populations of all 168 nominal pilot trajectories are compared by drive, to show whether B+ is the most demanding drive in the pilot.
 
 For cost: wall time, CPU time, peak resident memory and bytes on disk per trajectory, for each box and sector, and the projection to the 3,360 trajectories of Dataset v1.
 
@@ -65,17 +65,22 @@ The limits are those of the brief. The check fails if any of these fails.
 | Reused evidence | The pilot's latest check is a finished, current PASS that covers S3, D3 and A3. Each reused archive matches the pilot manifest. |
 | Agreement at rest | Every pair at frame 0, and every pair of Z runs at every frame, D ≤ 10⁻⁶. |
 | Exact relations | For nested boxes a, b, c at every frame, `D_ac ≤ D_ab + D_bc`. For every pair, `D_ab ≥ (mass of b beyond the wall of a) / N − |N_a − N_b| / (2N)`. Both hold for any arrays, so they test the comparison code and not the trajectories. |
-| Independent route | For every case the reviewer froze, on all five grids, D between the stored density and the reviewer's independent density ≤ 10⁻⁶ at every frame. This includes the reused pilot trajectories. |
+| Independent route | For every case the reviewer froze, on all five grids, D between the stored density and the reviewer's independent density ≤ 10⁻⁶ at every frame. This includes the reused pilot trajectories and every two-electron B+ run on the certifier grid. |
 
 The first crossings, maxima, ratios and reflection measures are measurements. They decide nothing in the check.
 
 ## 5. The reference and the adequacy rule
 
-**Reference certificate.** The reference stands in for an unbounded domain only while nothing that came back from its own walls has changed the density inside a candidate box. That is measured, not assumed. For a candidate a, the reference R and the certifier C, both of which conserve number,
+**Reference certificate.** The reference stands in for an unbounded domain only while nothing that came back from its own walls has changed the density inside a candidate box. That is measured, not assumed. For a candidate a, the reference R and the certifier C,
 
-`|D_aR(t) − D_aC(t)| ≤ 2 × (restricted distance of R and C on the grid of a)`.
+`|D_aR(t) − D_aC(t)| ≤ 2 × (restricted distance of R and C on the grid of a) + |N_R − N_C| / (2N)`.
 
-The right-hand side is the certificate bound of candidate a. The reference is certified for candidate a at a level of D while that bound is at most one tenth of the level. Times after the bound passes a tenth of a level are reported as "reference not certified" for that candidate and level. The certifier itself is taken as free of its walls inside the candidates. This is supported by two measurements that the report states: the largest population within 1 bohr of the certifier's own walls, and the largest mass ever found beyond ±60.9 bohr, half way from the reference wall to the certifier wall.
+This holds for any non-negative arrays. The right-hand side, with the measured numbers, is the measured bound of candidate a. It compares the reference with the certifier, so the certifier's own walls have to be dealt with too, in two stages.
+
+- **Before the certifier's walls can be felt.** No wave on this lattice travels faster than 1/dx = 5 bohr per a.u. To come back inside candidate a, a wave must start inside ±12.9 bohr, reach ±80.9 bohr and return, a path of `2 × 80.9 − (wall of a) − 12.9` bohr. That takes at least 25.6 a.u. for ±20.9, 26.4 a.u. for ±16.9 and 27.2 a.u. for ±12.9. Until then the certificate bound is the measured bound.
+- **After it.** The certificate bound is the measured bound plus a bound on the certifier itself. At t = 15 a.u. nothing has come back from ±80.9 bohr, and whatever is fast enough to be back inside ±20.9 bohr by 32 a.u. is by then at or beyond ±60.9 bohr, half way between the reference wall and the certifier wall. That holds for anything emitted within 9.7 bohr of the centre, which is where the bound density is: a wave that starts at −s and returns inside +20.9 bohr by 32 a.u. needs a speed of at least (140.9 + s)/32, and is then at 66.0 − 0.53 s at 15 a.u. With M the mass of the certifier there at that time, the certifier's error inside is at most `2 √(M/N)`. This is the reviewer's bound. It is exact for one electron, and for two it leaves out a term linear in the escaped mass.
+
+The reference is certified for candidate a at a level of D while the certificate bound is at most one tenth of the level. Times after that are reported as "reference not certified" for that candidate and level. Because the certificate fixes a level and not a time, each first crossing is reported with a bracket: the first times D exceeds 0.9 and 1.1 of the level. The first crossing against the certifier directly is reported beside the one against the reference.
 
 **Adequacy rule,** chosen by Jack on 14 December 2026 before any new measurement. A candidate box is adequate up to the first time its density departs from the certified reference by D = 10⁻⁴, taking the earliest such time over the six sentinel systems. If the certificate lapses before a departure is seen, the box is reported as adequate at least until the lapse and nothing is claimed after it. The 10⁻⁶ crossing is reported beside it. The recommendation is the smallest adequate box with the longest adequate duration up to 32 a.u. If no candidate is adequate for the whole 32 a.u., the report gives the adequate duration of each box, and any weighing of duration against token count is labelled as the lead's judgement. Jack decides.
 
@@ -109,4 +114,14 @@ Revision 1 (SHA-256 `17d53c7bbb2ff44804d7ad51ff6ed56408b3ee6c3fdf8d6829d23ea861d
 4. **The mass beyond a wall** was defined by a comparison of positions that lands on a grid point. It is now defined by index.
 5. **The first time D exceeds 10⁻¹⁰** is added as a measurement, since a wrong drive on a new grid would show as a departure before anything can have reached a wall.
 
-Claude Code made these changes and reports them to Jack and Athena. Jack's decisions of 14 December 2026 (the reference box at ±40.9 bohr and the adequacy rule) are unchanged.
+## 9. Changes from Revision 2
+
+Revision 2 (SHA-256 `802096171787673aa1be2ca97c805f22c6bc87c8e21c3ef5f2b5d8b0f29464fb`, commit `56374f5`) was summarised to the reviewer, which froze an addendum to its predictions before computing anything on the certifier box. It confirmed the inequality of section 5, showed that its factor of two cannot be reduced, and found the following. No official run existed when Revision 3 was written.
+
+1. **The two measurements given for trusting the certifier did not support it.** The largest population at its walls and the largest mass beyond ±60.9 bohr over the whole run are dominated by slow components that can never return inside a candidate by 32 a.u. Revision 3 replaces them with the time before which the certifier's walls cannot be felt, and after it a bound from the mass beyond ±60.9 bohr at 15 a.u., which is added to the certificate bound.
+2. **The number slack** of the inequality is now written out and included.
+3. **The first departure at 10⁻¹⁰** is now measured from frame 0, since two ground states may already differ by more than that at rest.
+4. **A bracket** is reported with each first crossing, because a tenth of a level in D is a range of times.
+5. **The independent route** now also covers the two remaining two-electron B+ runs on the certifier grid, which the reviewer had computed and frozen but left out of its mandatory list.
+
+Claude Code made the changes of Revisions 2 and 3 and reports them to Jack and Athena. Jack's decisions of 14 December 2026 (the reference box at ±40.9 bohr and the adequacy rule) are unchanged.
