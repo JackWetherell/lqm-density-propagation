@@ -4,17 +4,19 @@ Run from the project root, from a clean tree, with a fresh run directory:
 
     python experiments/E001/run.py --stage a --run-dir runs/E001/cal-001
     python experiments/E001/run.py --stage b --run-dir runs/E001/pilot-001 --calibration runs/E001/cal-001
+    python experiments/E001/run.py --stage box --run-dir runs/E001/box-001 --pilot runs/E001/pilot-001
 
-Stage a is the calibration of section 3 of brief.md and stage b the pilot of section 4. Each
-trajectory is propagated in RAM, reduced to densities and diagnostics, and written as one
-archive through the strict writer. No wavefunction reaches the disk. Hartree atomic units.
+Stage a is the calibration of section 3 of brief.md and stage b the pilot of section 4. Stage
+box generates the larger boxes of box_protocol.md for the sentinel systems. Each trajectory is
+propagated in RAM, reduced to densities and diagnostics, and written as one archive through
+the strict writer. No wavefunction reaches the disk. Hartree atomic units.
 
 A run directory is written once. An interrupted run is continued with --resume, which audits
 the archives already present, solves the ground states again and carries on. The manifest is
 written only when every planned case is either stored or recorded as not admitted.
 
 This module never reads a reference, an independent output or a check outcome, apart from
-confirming that the calibration named by --calibration passed.
+confirming that the calibration named by --calibration, or the pilot named by --pilot, passed.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import shlex
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -53,9 +56,11 @@ log = logging.getLogger("e001.run")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BRIEF = Path(__file__).with_name("brief.md")
+PROTOCOL = Path(__file__).with_name("box_protocol.md")
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
-STAGE_CASES = {"a": recipes.stage_a_cases, "b": recipes.stage_b_cases}
+STAGES = ("a", "b", "box")
 NOMINAL_VARIANT = "nom"
+PREREQUISITE_KEYS = ("run_id", "manifest_sha256", "source_revision")
 
 
 def sha256_file(path: Path) -> str:
@@ -120,12 +125,35 @@ def passed_calibration(calibration_dir: Path) -> dict:
             "source_revision": outcome["run_code_sha"]}
 
 
+def passed_pilot(pilot_dir: Path, family_ids: Sequence[str]) -> dict:
+    """Return the provenance of a pilot run whose latest check passed and covers `family_ids`.
+
+    The box study reuses the pilot's nominal and wide trajectories of the sentinel systems.
+    The generator only confirms that they stand: nothing from the pilot enters a trajectory.
+    The same rule as for the calibration applies (see evidence.py), and a partial pilot counts
+    only for the families it was run for. Raises evidence.EvidenceError with the reason.
+    """
+    outcome = evidence.accepted_check(pilot_dir, "b")
+    covered = outcome.get("family_filter") or []
+    uncovered = sorted(set(family_ids) - set(covered)) if covered else []
+    if uncovered:
+        raise evidence.EvidenceError(f"{pilot_dir}: its latest check, {outcome['check_id']}, was "
+                                     f"run for {covered} and does not cover {uncovered}")
+    return {"run_id": outcome["run_id"], "check_id": outcome["check_id"],
+            "manifest_sha256": outcome["manifest_sha256"],
+            "source_revision": outcome["run_code_sha"], "partial": bool(outcome.get("partial"))}
+
+
 def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case]:
     """Return the cases of a stage, restricted to some families when a filter is given."""
     if stage == "b":
         return recipes.stage_b_cases(family_filter)
+    if stage == "box":
+        return recipes.box_cases(family_filter)
+    if stage != "a":
+        raise ValueError(f"Unknown stage {stage!r}. Expected one of {STAGES}")
     if family_filter:
-        raise ValueError("--families applies to stage b only")
+        raise ValueError("--families applies to stages b and box only")
     return recipes.stage_a_cases()
 
 
@@ -222,13 +250,19 @@ def peak_rss_mib() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
 
+def _prerequisite_identity(provenance: dict | None) -> dict | None:
+    """Return what identifies a prerequisite run, leaving out the check that accepted it."""
+    return None if provenance is None else {key: provenance.get(key) for key in PREREQUISITE_KEYS}
+
+
 def resumable_record(record_path: Path, *, stage: str, run_id: str, code_sha: str | None,
                      family_filter: tuple[str, ...] | None, brief_sha256: str,
-                     calibration: dict | None, found: dict[str, dict]) -> dict:
+                     calibration: dict | None, found: dict[str, dict],
+                     pilot: dict | None = None) -> dict:
     """Return the record of an interrupted run, or raise if this session may not continue it.
 
     A resumed run must be the same run: the same stage, run ID, family filter, brief,
-    calibration and source revision as the session that started it. Otherwise one manifest
+    calibration, pilot and source revision as the session that started it. Otherwise one manifest
     would name a single revision for archives written by two. Every archive the record
     already lists must also still be on disk with the hash recorded for it. Raises
     RuntimeError naming the first difference, and changes nothing.
@@ -238,17 +272,14 @@ def resumable_record(record_path: Path, *, stage: str, run_id: str, code_sha: st
                            "ran cannot be established. Start a fresh run ID.")
     record = json.loads(record_path.read_text(encoding="utf-8"))
     first = (record.get("sessions") or [{}])[0]
-    same_calibration = None if calibration is None else {
-        key: calibration[key] for key in ("run_id", "manifest_sha256", "source_revision")}
-    recorded_calibration = None if record.get("calibration") is None else {
-        key: record["calibration"].get(key) for key in ("run_id", "manifest_sha256",
-                                                        "source_revision")}
     expected = [
         ("stage", record.get("stage"), stage),
         ("run ID", record.get("run_id"), run_id),
         ("family filter", record.get("family_filter"), list(family_filter) if family_filter else None),
         ("brief SHA-256", record.get("brief_sha256"), brief_sha256),
-        ("calibration", recorded_calibration, same_calibration),
+        ("calibration", _prerequisite_identity(record.get("calibration")),
+         _prerequisite_identity(calibration)),
+        ("pilot", _prerequisite_identity(record.get("pilot")), _prerequisite_identity(pilot)),
         ("source revision", first.get("code_sha"), code_sha),
     ]
     for name, recorded, now in expected:
@@ -286,12 +317,12 @@ def build_manifest(cases: list[recipes.Case], record: dict, header: dict) -> dic
 
 
 def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
-            family_filter: tuple[str, ...] | None = None, resume: bool = False,
-            allow_dirty: bool = False, command: str = "") -> dict:
+            pilot_dir: Path | None = None, family_filter: tuple[str, ...] | None = None,
+            resume: bool = False, allow_dirty: bool = False, command: str = "") -> dict:
     """Run one stage into `run_dir` and return the run record.
 
     Raises before creating anything if the tree is dirty, the run ID is malformed, the
-    calibration has not passed, or the directory exists without `resume`.
+    calibration or the pilot has not passed, or the directory exists without `resume`.
     """
     run_id = run_dir.name
     if schema.RUN_RE.fullmatch(run_id) is None:
@@ -306,6 +337,11 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             raise ValueError("Stage b needs --calibration, the run directory of a passed stage a")
         calibration = passed_calibration(calibration_dir)
     cases = plan(stage, family_filter)
+    pilot = None
+    if stage == "box":
+        if pilot_dir is None:
+            raise ValueError("Stage box needs --pilot, the run directory of a passed stage b")
+        pilot = passed_pilot(pilot_dir, list(dict.fromkeys(case.family_id for case in cases)))
 
     if run_dir.exists() and not resume:
         raise FileExistsError(f"{run_dir} exists. Use a fresh run ID, or --resume to continue it.")
@@ -320,7 +356,7 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     if resume:
         record = resumable_record(record_path, stage=stage, run_id=run_id, code_sha=code_sha,
                                   family_filter=family_filter, brief_sha256=brief_sha256,
-                                  calibration=calibration, found=found)
+                                  calibration=calibration, found=found, pilot=pilot)
     else:
         record = {"experiment": "E001", "stage": stage, "run_id": run_id, "sessions": [],
                   "admissions": {}, "quarantined": {}, "not_admitted": {}, "trajectories": {}}
@@ -346,6 +382,8 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
                    "family_filter": list(family_filter) if family_filter else None,
                    "partial": bool(family_filter), "planned_trajectories": len(cases),
                    "status": "running"})
+    if stage == "box":
+        record.update({"pilot": pilot, "protocol_sha256": sha256_file(PROTOCOL)})
     # On disk before the first trajectory, and again after each one, so that a session that
     # dies leaves a record of what it was and what it had stored.
     write_record(record_path, record)
@@ -380,6 +418,8 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             "calibration": calibration,
             "quarantined": record["quarantined"], "not_admitted": record["not_admitted"],
         }
+        if stage == "box":
+            header.update({"pilot": pilot, "protocol_sha256": record["protocol_sha256"]})
         document = build_manifest(cases, record, header)
         record["manifest_sha256"] = manifest.write(run_dir / "manifest.json", document)
         record["status"] = "complete"
@@ -431,16 +471,19 @@ def parse_families(text: str | None) -> tuple[str, ...] | None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--stage", required=True, choices=sorted(STAGE_CASES))
+    parser.add_argument("--stage", required=True, choices=STAGES)
     parser.add_argument("--run-dir", required=True, type=Path, help="Fresh run directory")
-    parser.add_argument("--calibration", type=Path, help="Run directory of a passed stage a")
-    parser.add_argument("--families", help="Stage b only: comma-separated family IDs, for a "
+    parser.add_argument("--calibration", type=Path, help="Stage b: run directory of a passed "
+                                                         "stage a")
+    parser.add_argument("--pilot", type=Path, help="Stage box: run directory of a passed stage b")
+    parser.add_argument("--families", help="Stages b and box: comma-separated family IDs, for a "
                                            "partial reproduction")
     parser.add_argument("--resume", action="store_true", help="Continue an interrupted run")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     record = execute(args.stage, args.run_dir, calibration_dir=args.calibration,
-                     family_filter=parse_families(args.families), resume=args.resume,
+                     pilot_dir=args.pilot, family_filter=parse_families(args.families),
+                     resume=args.resume,
                      command=shlex.join([sys.executable, *sys.argv]))
     stored, quarantined = len(record["trajectories"]), sorted(record["quarantined"])
     print(f"Run {record['run_id']}: {stored} of {record['planned_trajectories']} trajectories "

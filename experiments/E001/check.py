@@ -1,9 +1,11 @@
-"""Check an E001 run against section 3 (stage a) or section 4 (stage b) of brief.md.
+"""Check an E001 run against section 3 (stage a) or section 4 (stage b) of brief.md, or
+against box_protocol.md (stage box).
 
 Run from the project root after run.py:
 
     python experiments/E001/check.py --stage a --run-dir runs/E001/cal-001
     python experiments/E001/check.py --stage b --run-dir runs/E001/pilot-001 --calibration runs/E001/cal-001
+    python experiments/E001/check.py --stage box --run-dir runs/E001/box-001 --pilot runs/E001/pilot-001
 
 The checker reads the stored archives and nothing the generator kept in memory. What a case
 should contain is stated here a second time, from the brief: the grids and the calibration
@@ -32,6 +34,7 @@ from typing import NamedTuple
 import numpy as np
 
 import blocks
+import box
 import calibration
 import evidence
 import families
@@ -45,16 +48,26 @@ import windows
 from blocks import Block, DISTANCE_TOL
 from distance import density_distance
 
+try:  # the reviewer's route for the box study, absent from a checkout made before its freeze
+    import box_independent
+except ImportError:
+    box_independent = None
+
 log = logging.getLogger("e001.check")
 
 BRIEF = Path(__file__).with_name("brief.md")
+PROTOCOL = Path(__file__).with_name("box_protocol.md")
 FROZEN_HASHES = Path(__file__).with_name("review") / "independent_outputs.sha256"
+BOX_FROZEN_HASHES = Path(__file__).with_name("review") / "box_independent_outputs.sha256"
 
 # Grids and time steps of sections 2 to 4, restated from the brief: interior points, wall
 # position in bohr, time step in a.u. and number of intervals. dx = 2 * wall / (points + 1).
 VARIANTS = {"nom": (128, 12.9, 0.05, 640), "red": (32, 12.9, 0.05, 640),
             "wide": (168, 16.9, 0.05, 640), "fine": (257, 12.9, 0.05, 640),
-            "hdt": (128, 12.9, 0.025, 1280), "k40": (128, 12.9, 0.05, 40)}
+            "hdt": (128, 12.9, 0.025, 1280), "k40": (128, 12.9, 0.05, 40),
+            # The larger boxes of box_protocol.md, section 1.
+            "g208": (208, 20.9, 0.05, 640), "g408": (408, 40.9, 0.05, 640),
+            "g808": (808, 80.9, 0.05, 640)}
 SECTORS = ("1e", "2e")
 
 # Section 3. The anchor's tilt and the intervals on which each calibration drive is nonzero.
@@ -70,6 +83,23 @@ RESOLUTION_VARIANTS = ("wide", "fine", "hdt")
 RESOLUTION_DRIVES = ("Z", "B+")
 READINESS_RATIO = 0.10
 LOCAL_AMPLITUDE_HA, LOCAL_OFFSET_BOHR, LOCAL_WIDTH_BOHR, DEEPEN_FACTOR = 0.08, 0.5, 0.55, 0.04
+
+# box_protocol.md, sections 1 to 5. Candidates from the smallest box up, then the reference,
+# then the box that certifies the reference.
+BOX_CANDIDATES = ("nom", "wide", "g208")
+BOX_REFERENCE, BOX_CERTIFIER = "g408", "g808"
+BOX_REUSED, BOX_NEW = ("nom", "wide"), ("g208", "g408", "g808")
+BOX_ORDER = BOX_CANDIDATES + (BOX_REFERENCE, BOX_CERTIFIER)
+BOX_DRIVES = ("Z", "B+")
+BOX_PAIRS = tuple((a, b) for i, a in enumerate(BOX_ORDER) for b in BOX_ORDER[i + 1:])
+BOX_TRIPLES = tuple((a, b, c) for i, a in enumerate(BOX_ORDER)
+                    for j, b in enumerate(BOX_ORDER[i + 1:], start=i + 1) for c in BOX_ORDER[j + 1:])
+# Escaped masses, in electrons, whose arrival beyond each wall the study reports.
+BOX_MASS_LEVELS = (1e-12, 1e-10, 1e-8, 1e-6)
+# The time, in a.u., at which the mass far out in the certifier is read (protocol section 5).
+# Nothing has yet come back from its walls, and whatever could be back inside a candidate by
+# the end of the run is by then beyond the half-way point between reference and certifier.
+BOX_PROBE_AU = 15.0
 
 # Admission limits of section 2.
 RESIDUAL_TOL_HA, STATE_NORM_TOL, EXCHANGE_TOL, NODE_TOL, GAP_MIN_HA = 1e-9, 1e-10, 1e-10, 1e-10, 1e-4
@@ -534,16 +564,18 @@ def evaluate_candidate(trajectory_id: str, candidate: dict, reference: dict) -> 
             + timing_blocks(trajectory_id, candidate)[0])
 
 
-def compare_frozen_hashes(independent_dir: Path) -> dict:
+def compare_frozen_hashes(independent_dir: Path, frozen_hashes: Path | None = None) -> dict:
     """Compare the independent outputs just recomputed with the hashes the reviewer froze.
 
     Informational: a different BLAS or machine can change the last bits, and the density
-    comparison itself does not depend on this.
+    comparison itself does not depend on this. `frozen_hashes` defaults to the calibration's
+    list.
     """
-    if not FROZEN_HASHES.exists():
-        return {"status": "NOT RUN", "reason": f"{FROZEN_HASHES.name} is not in this checkout"}
+    frozen_hashes = FROZEN_HASHES if frozen_hashes is None else frozen_hashes
+    if not frozen_hashes.exists():
+        return {"status": "NOT RUN", "reason": f"{frozen_hashes.name} is not in this checkout"}
     frozen = dict(reversed(line.split()) for line in
-                  FROZEN_HASHES.read_text(encoding="utf-8").splitlines() if line.strip())
+                  frozen_hashes.read_text(encoding="utf-8").splitlines() if line.strip())
     files = {}
     for path in sorted(independent_dir.glob("*.npz")):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -835,6 +867,423 @@ def pilot_ids(family_filter: tuple[str, ...] | None) -> list[str]:
     return ids
 
 
+# --------------------------------------------------------------------------------------------
+# Stage box
+# --------------------------------------------------------------------------------------------
+
+def box_ids(family_filter: tuple[str, ...] | None) -> list[str]:
+    """Return the trajectory IDs the box stage plans: the sentinels on the two new grids."""
+    return [tid(family, sector, variant, drive)
+            for family in SENTINELS if family_filter is None or family in family_filter
+            for sector in SECTORS for variant in BOX_NEW for drive in BOX_DRIVES]
+
+
+def level_key(level: float) -> str:
+    """Return a level of D or of mass as the key used in outcome.json, for example "1e-06"."""
+    return f"{level:.0e}"
+
+
+def pair_block(comparison_id: str, family: str, sector: str, drive: str, label: str,
+               quantity: str, units: str, values: np.ndarray, times_au: np.ndarray,
+               threshold: float | None, direction: str, *, mandatory: bool = True) -> Block:
+    """Build a block with one value per frame for a comparison between boxes.
+
+    `label` names the boxes, smallest first, joined by "|". It goes in the grid column.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    steps = np.arange(values.size)
+    return Block(comparison_id, family, sector, drive, label, quantity, units, threshold,
+                 direction, mandatory, values, steps, np.asarray(times_au, dtype=np.float64)[steps])
+
+
+def pair_missing(comparison_id: str, family: str, sector: str, drive: str, label: str,
+                 quantity: str, units: str, threshold: float | None, reason: str, *,
+                 mandatory: bool = True) -> Block:
+    """Record that a comparison between boxes could not be made."""
+    return Block(comparison_id, family, sector, drive, label, quantity, units, threshold, "max",
+                 mandatory, np.array([]), np.array([], dtype=int), np.array([]), reason)
+
+
+def pilot_blocks(run: Run, pilot_dir: Path | None,
+                 family_ids: list[str]) -> tuple[list[Block], Run | None, dict | None]:
+    """Hold the box study to a pilot whose latest check is a finished, current PASS.
+
+    The pilot must cover the sentinel families checked here, and it must be the pilot the box
+    run was generated against. Returns the block, the pilot as a run to read from, and its
+    provenance. The run is None when the pilot cannot be relied on, so that nothing is
+    compared with it.
+    """
+    if pilot_dir is None:
+        provenance, reason = None, "no pilot run was named with --pilot"
+    else:
+        try:
+            provenance, reason = generator.passed_pilot(pilot_dir, family_ids), ""
+        except evidence.EvidenceError as error:
+            provenance, reason = None, str(error)
+    recorded = (run.record or {}).get("pilot")
+    if provenance is not None and recorded is not None and any(
+            recorded.get(key) != provenance[key] for key in ("run_id", "manifest_sha256")):
+        reason = (f"the run was generated against pilot {recorded.get('run_id')} with manifest "
+                  f"{str(recorded.get('manifest_sha256'))[:12]}, and the check was given "
+                  f"{provenance['run_id']} with {provenance['manifest_sha256'][:12]}")
+        provenance = None
+    block = blocks.scope_block("prerequisite.pilot", "pilot accepted as passed", "1 = yes",
+                               1.0 if provenance else 0.0, 1, "min", reason=reason)
+    return [block], (load_run(pilot_dir) if provenance else None), provenance
+
+
+def reused_trajectory(pilot: Run | None, trajectory_id: str) -> tuple[dict | None, Block, str]:
+    """Load one trajectory of the pilot, only if its archive is the one its manifest lists.
+
+    Returns the trajectory (None when it cannot be used), the block that records the decision
+    and the reason when it cannot.
+    """
+    def decided(value: float, reason: str = "") -> Block:
+        return blocks.scope_block("reuse.sha256", "reused archive matches the pilot manifest",
+                                  "1 = yes", value, 1, "min", reason=reason,
+                                  **blocks.ids_of(trajectory_id))
+
+    if pilot is None:
+        reason = "the pilot is not accepted"
+        return None, decided(float("nan"), reason), reason
+    rows = {row["trajectory_id"]: row for row in (pilot.manifest or {}).get("trajectories", [])}
+    path = pilot.archives.get(trajectory_id)
+    if path is None or trajectory_id not in rows:
+        reason = "not in the pilot run or its manifest"
+        return None, decided(float("nan"), reason), reason
+    if hashlib.sha256(path.read_bytes()).hexdigest() != rows[trajectory_id]["sha256"]:
+        reason = "the archive differs from the hash in the pilot manifest"
+        return None, decided(0.0, reason), reason
+    stored = pilot.trajectory(trajectory_id)
+    if stored is None:
+        reason = f"archive cannot be read: {pilot.unreadable.get(trajectory_id)}"
+        return None, decided(float("nan"), reason), reason
+    return stored, decided(1.0), ""
+
+
+def box_reference_name(family: str, sector: str, variant: str, drive: str) -> str:
+    """Return the file name of an independent output, as the reviewer named its frozen ones."""
+    return f"{family}.{sector}.{variant}.{drive.replace('+', 'p').replace('-', 'm')}.reference.npz"
+
+
+def box_independent_blocks(family: str, sector: str, loaded: dict, why: dict,
+                           independent_dir: Path) -> tuple[list[Block], list[str]]:
+    """Compare stored densities with the reviewer's independent route, for the cases it froze.
+
+    Mandatory on every grid, the reused ones included: the pilot's own check never compared
+    the sentinels with an independent density. Returns the blocks and the IDs of the cases
+    that were compared.
+    """
+    result, compared = [], []
+    for case in tuple(box_independent.CASES) + tuple(getattr(box_independent, "EXTRA_CASES", ())):
+        case_family, case_sector, variant, drive = case
+        if (case_family, case_sector) != (family, sector) or variant not in BOX_ORDER:
+            continue
+        trajectory_id = tid(family, sector, variant, drive)
+        comparison_id = "box.independent"
+        reference = box_independent.reference(family, sector, variant, drive)
+        np.savez(independent_dir / box_reference_name(family, sector, variant, drive),
+                 **{key: reference[key] for key in ("x", "t", "v0", "u", "n")})
+        stored = loaded.get((variant, drive))
+        if stored is None:
+            result.append(blocks.missing_block(trajectory_id, comparison_id, "D", "1", DISTANCE_TOL,
+                                               why.get((variant, drive), "trajectory not available")))
+            continue
+        if stored["n"].shape != reference["n"].shape:
+            result.append(blocks.scope_block(
+                comparison_id, "D", "1", float("nan"), DISTANCE_TOL, "max",
+                reason=f"shape {stored['n'].shape}, the independent route gives "
+                       f"{reference['n'].shape}", **blocks.ids_of(trajectory_id)))
+            continue
+        result.append(blocks.distance_block(trajectory_id, comparison_id, stored["n"],
+                                            reference["n"], stored))
+        compared.append(trajectory_id)
+    return result, compared
+
+
+def box_pair_blocks(family: str, sector: str, loaded: dict, why: dict) -> tuple[list[Block], dict]:
+    """Compare every pair of boxes for one sentinel and sector (box_protocol.md, sections 2 to 4).
+
+    Mandatory: agreement at frame 0, agreement of the undriven runs at every frame, and the
+    two exact relations. Measured and deciding nothing: the distance of the driven runs at
+    every frame with its first crossings and maximum, the induced-response ratio, the largest
+    pointwise and first-moment differences and the mass beyond the smaller wall.
+    """
+    result, summary, distances = [], {}, {}
+    n_electrons = schema.N_ELECTRONS[sector]
+    grids = {variant: expected_grid(variant)[0] for variant in BOX_ORDER}
+    t = expected_grid(BOX_ORDER[0])[1]
+    dx_bohr = grids[BOX_ORDER[0]][1] - grids[BOX_ORDER[0]][0]
+
+    for small_box, large_box in BOX_PAIRS:
+        label = f"{small_box}|{large_box}"
+        pad = box.padding(grids[small_box], grids[large_box])
+        entry: dict = {}
+        for drive in BOX_DRIVES:
+            small, large = loaded.get((small_box, drive)), loaded.get((large_box, drive))
+            if small is None or large is None:
+                reason = "; ".join(f"{name}.{drive}: {why.get((name, drive), 'not available')}"
+                                   for name, held in ((small_box, small), (large_box, large))
+                                   if held is None)
+                result += [pair_missing(check_id, family, sector, drive, label, quantity, units,
+                                        limit, reason)
+                           for check_id, quantity, units, limit in (
+                               ("box.initial", "D at frame 0", "1", DISTANCE_TOL),
+                               ("box.mass_bound", "(mass outside) / N - D", "1", box.EXACT_SLACK),
+                               ("box.undriven" if drive == "Z" else "box.distance", "D", "1",
+                                DISTANCE_TOL if drive == "Z" else None))]
+                continue
+            d = box.pair_distance(small["n"], large["n"], pad, dx_bohr, n_electrons)
+            distances[small_box, large_box, drive] = d
+            result += [
+                pair_block("box.initial", family, sector, drive, label, "D at frame 0", "1",
+                           d[:1], t, DISTANCE_TOL, "max"),
+                pair_block("box.mass_bound", family, sector, drive, label, "(mass outside) / N - D",
+                           "1", box.mass_bound_deficit(d, small["n"], large["n"], pad, dx_bohr,
+                                                       n_electrons), t, box.EXACT_SLACK, "max"),
+            ]
+            if drive == "Z":
+                result.append(pair_block("box.undriven", family, sector, drive, label, "D", "1", d,
+                                         t, DISTANCE_TOL, "max"))
+                entry["undriven_max_d"] = float(d.max())
+                continue
+            result.append(pair_block("box.distance", family, sector, drive, label, "D", "1", d, t,
+                                     None, "info", mandatory=False))
+            moment = box.first_moment_difference(small["n"], large["n"], pad, grids[large_box],
+                                                 dx_bohr)
+            outside = box.outside_mass(large["n"], pad, dx_bohr)
+            entry.update({
+                "max_d": float(d.max()), "time_of_max_au": float(t[int(d.argmax())]),
+                "final_d": float(d[-1]), "crossing": {},
+                "response_ratio": box.response_ratio(small["n"], large["n"], pad),
+                "largest_pointwise": box.largest_pointwise(small["n"], large["n"], pad,
+                                                           grids[large_box], t),
+                "max_first_moment_difference_bohr": float(moment.max()),
+                "max_outside_mass": float(outside.max()),
+            })
+            # Measured from frame 0, so that a pair whose ground states already differ by more
+            # than the level at rest does not read as departed at once.
+            early_step, early_au = box.first_crossing(d - d[0], t, box.EARLY_LEVEL)
+            entry["first_departure"] = {"level": box.EARLY_LEVEL, "step": early_step,
+                                        "time_au": early_au}
+            for level in box.LEVELS:
+                step, time_au = box.first_crossing(d, t, level)
+                entry["crossing"][level_key(level)] = {"step": step, "time_au": time_au}
+                result.append(blocks.scope_block(
+                    f"box.first_crossing.{level_key(level)}", f"first time D exceeds {level:.0e}",
+                    "a.u.", float("nan") if time_au is None else time_au, None, "info",
+                    family=family, sector=sector, grid=label, drive=drive, mandatory=False,
+                    reason="" if time_au is not None else "not crossed within the run"))
+            result.append(blocks.scope_block(
+                "box.response_ratio", "induced-response discrepancy", "1", entry["response_ratio"],
+                READINESS_RATIO, "max", family=family, sector=sector, grid=label, drive=drive,
+                mandatory=False))
+        summary[label] = entry
+
+    for first, second, third in BOX_TRIPLES:
+        label = f"{first}|{second}|{third}"
+        for drive in BOX_DRIVES:
+            parts = [distances.get((a, b, drive))
+                     for a, b in ((first, second), (second, third), (first, third))]
+            if any(part is None for part in parts):
+                result.append(pair_missing("box.triangle", family, sector, drive, label,
+                                           "D_ac - D_ab - D_bc", "1", box.EXACT_SLACK,
+                                           "a distance of this triple could not be measured"))
+            else:
+                result.append(pair_block("box.triangle", family, sector, drive, label,
+                                         "D_ac - D_ab - D_bc", "1", box.triangle_excess(*parts), t,
+                                         box.EXACT_SLACK, "max"))
+    return result, summary
+
+
+def certifier_probe(certifier: dict, sector: str) -> dict:
+    """Read the mass far out in the certifier at BOX_PROBE_AU and bound what can come back.
+
+    The mass on the outer half of the sites the certifier has beyond the reference, at the
+    stored frame nearest BOX_PROBE_AU (or the last frame of a shorter run), and the reviewer's
+    bound on the D it could cause inside once it has returned.
+    """
+    x, t = expected_grid(BOX_CERTIFIER)
+    dx_bohr = x[1] - x[0]
+    outer_half = box.padding(expected_grid(BOX_REFERENCE)[0], x) // 2
+    frame = min(int(round(BOX_PROBE_AU / (t[1] - t[0]))), t.size - 1)
+    n = certifier["n"][frame]
+    mass = float(dx_bohr * (n[:outer_half].sum() + n[x.size - outer_half:].sum()))
+    return {"time_au": float(t[frame]), "step": frame, "from_bohr": float(x[x.size - outer_half]),
+            "mass": mass, "bound": box.return_bound(mass, schema.N_ELECTRONS[sector])}
+
+
+def box_certificate_blocks(family: str, sector: str, loaded: dict) -> tuple[list[Block], dict]:
+    """Measure how far the reference can be trusted for each candidate (protocol section 5).
+
+    For each candidate box, under B+, at every frame:
+
+    - the measured bound: twice the distance between the reference and the certifier
+      restricted to the candidate's grid, plus the number slack;
+    - the certificate bound: the measured bound, to which the bound on the certifier's own
+      error is added from the time its walls can first be felt inside the candidate.
+
+    The summary gives the largest value of each and when the certificate bound first exceeds
+    a tenth of each level. Measured and deciding nothing in the check.
+    """
+    reference, certifier = loaded.get((BOX_REFERENCE, "B+")), loaded.get((BOX_CERTIFIER, "B+"))
+    if reference is None or certifier is None:
+        return [], {}
+    n_electrons = schema.N_ELECTRONS[sector]
+    grids = {variant: expected_grid(variant)[0] for variant in BOX_ORDER}
+    t = expected_grid(BOX_REFERENCE)[1]
+    dx_bohr = grids[BOX_REFERENCE][1] - grids[BOX_REFERENCE][0]
+    probe = certifier_probe(certifier, sector)
+    result, summary = [], {"probe": probe, "candidates": {}}
+    for candidate in BOX_CANDIDATES:
+        label = f"{BOX_REFERENCE}|{BOX_CERTIFIER}@{candidate}"
+        measured = box.certificate_bound(
+            reference["n"], certifier["n"], box.padding(grids[candidate], grids[BOX_REFERENCE]),
+            box.padding(grids[candidate], grids[BOX_CERTIFIER]), dx_bohr, n_electrons)
+        returns_at = box.first_return_time(VARIANTS[BOX_CERTIFIER][1], VARIANTS[candidate][1],
+                                           VARIANTS[BOX_CANDIDATES[0]][1], dx_bohr)
+        bound = measured + np.where(t >= returns_at, probe["bound"], 0.0)
+        result += [
+            pair_block("box.certificate.measured", family, sector, "B+", label,
+                       "twice the restricted distance of reference and certifier", "1", measured, t,
+                       None, "info", mandatory=False),
+            pair_block("box.certificate", family, sector, "B+", label, "certificate bound on D", "1",
+                       bound, t, None, "info", mandatory=False),
+        ]
+        lapses = {}
+        for level in box.LEVELS:
+            step, time_au = box.certificate_lapse(bound, t, level)
+            lapses[level_key(level)] = {"step": step, "time_au": time_au}
+        summary["candidates"][candidate] = {
+            "max_measured": float(measured.max()), "max_bound": float(bound.max()),
+            "time_of_max_au": float(t[int(bound.argmax())]),
+            "certifier_walls_felt_from_au": returns_at, "lapse": lapses}
+    return result, summary
+
+
+def box_escape_blocks(family: str, sector: str, loaded: dict) -> tuple[list[Block], dict]:
+    """Measure what leaves each box, in the certifier run under B+, and the certifier's own walls.
+
+    For the wall of each candidate and of the reference: the mass on the certifier's sites
+    beyond it at every frame, its maximum and when it first exceeds each of BOX_MASS_LEVELS.
+    For the certifier itself: the largest population within EDGE_STRIP_BOHR of its walls, for
+    the record. It does not say whether the certifier is spoiled, since most of what reaches
+    the far region is too slow to come back in time (see `certifier_probe` for what does).
+    Also how well the time integral of the stored flux reproduces the mass beyond the largest
+    candidate wall, a check of the stored flux that needs no reference. Nothing here is
+    mandatory.
+    """
+    certifier = loaded.get((BOX_CERTIFIER, "B+"))
+    if certifier is None:
+        return [], {}
+    grids = {variant: expected_grid(variant)[0] for variant in BOX_ORDER}
+    x, t = expected_grid(BOX_CERTIFIER)
+    dx_bohr = x[1] - x[0]
+    result, summary = [], {"walls": {}}
+    for inner in BOX_CANDIDATES + (BOX_REFERENCE,):
+        beyond = box.outside_mass(certifier["n"], box.padding(grids[inner], x), dx_bohr)
+        result.append(pair_block("box.escape", family, sector, "B+", f"{BOX_CERTIFIER}@{inner}",
+                                 "mass beyond the wall", "electrons", beyond, t, None, "info",
+                                 mandatory=False))
+        summary["walls"][inner] = {
+            "wall_bohr": VARIANTS[inner][1], "max_mass": float(beyond.max()),
+            "final_mass": float(beyond[-1]),
+            "arrival_time_au": {level_key(level): box.first_crossing(beyond, t, level)[1]
+                                for level in BOX_MASS_LEVELS}}
+    summary["certifier"] = {
+        "wall_bohr": VARIANTS[BOX_CERTIFIER][1],
+        "edge_population": max(edge_population(certifier["n"], x, VARIANTS[BOX_CERTIFIER][1])),
+    }
+    reference = loaded.get((BOX_REFERENCE, "B+"))
+    if reference is not None:
+        summary["reference_edge_population"] = max(
+            edge_population(reference["n"], grids[BOX_REFERENCE], VARIANTS[BOX_REFERENCE][1]))
+    surface_bohr = VARIANTS[BOX_CANDIDATES[-1]][1]
+    net = box.cumulative(box.outward_flux(certifier["j_link"], x, surface_bohr), t)
+    beyond = box.mass_beyond(certifier["n"], x, surface_bohr)
+    summary["flux_continuity"] = {
+        "surface_bohr": surface_bohr,
+        "max_abs_error": float(np.abs(net - (beyond - beyond[0])).max()),
+        "max_mass": float(beyond.max())}
+    return result, summary
+
+
+def stage_box(run: Run, pilot_dir: Path | None, check_dir: Path,
+              family_filter: tuple[str, ...] | None) -> tuple[list[Block], dict]:
+    """Run every check of box_protocol.md, section 4, and take its measurements."""
+    table = pilot_table()
+    family_ids = [family for family in SENTINELS
+                  if family_filter is None or family in family_filter]
+    result, extra = [], {"pairs": {}, "certificate": {}, "escape": {}, "independent_cases": []}
+    storage, tree = storage_blocks(run)
+    result += storage
+    extra["storage"] = tree
+    prerequisite, pilot, extra["pilot"] = pilot_blocks(run, pilot_dir, family_ids)
+    result += prerequisite
+    independent_dir = check_dir / "independent"
+    independent_dir.mkdir()
+
+    for family in family_ids:
+        row = table[family]
+        for sector in SECTORS:
+            loaded, why = {}, {}
+            for variant in BOX_NEW:
+                result += admission_blocks(run, schema.make_system_id(family, sector, variant))
+                x, t = expected_grid(variant)
+                for drive in BOX_DRIVES:
+                    trajectory_id = tid(family, sector, variant, drive)
+                    stored = run.trajectory(trajectory_id)
+                    loaded[variant, drive] = stored
+                    if stored is None:
+                        missing = absent(trajectory_id, run, "output.number",
+                                         "abs(particle number - N)", "1", blocks.NUMBER_TOL)
+                        why[variant, drive] = missing.reason
+                        result.append(missing)
+                        continue
+                    result += blocks.output_blocks(trajectory_id, stored)
+                    result += input_blocks(trajectory_id, stored, x, t,
+                                           expected_v0(row["wells"], x),
+                                           expected_pilot_drive(row, drive, variant))
+                zero_id = tid(family, sector, variant, "Z")
+                zero = loaded[variant, "Z"]
+                if zero is None:
+                    result.append(absent(zero_id, run, "stationarity"))
+                else:
+                    result.append(blocks.distance_block(zero_id, "stationarity", zero["n"],
+                                                        zero["n"][0], zero))
+            for variant in BOX_REUSED:
+                for drive in BOX_DRIVES:
+                    stored, decision, reason = reused_trajectory(
+                        pilot, tid(family, sector, variant, drive))
+                    loaded[variant, drive] = stored
+                    result.append(decision)
+                    if stored is None:
+                        why[variant, drive] = reason
+
+            if box_independent is not None:
+                independent_result, compared = box_independent_blocks(family, sector, loaded, why,
+                                                                      independent_dir)
+                result += independent_result
+                extra["independent_cases"] += compared
+            pairs, summary = box_pair_blocks(family, sector, loaded, why)
+            result += pairs
+            extra["pairs"][f"{family}.{sector}"] = summary
+            for name, measure in (("certificate", box_certificate_blocks),
+                                  ("escape", box_escape_blocks)):
+                measured_blocks, measured = measure(family, sector, loaded)
+                result += measured_blocks
+                extra[name][f"{family}.{sector}"] = measured
+
+    result.append(blocks.scope_block(
+        "box.independent_cases", "cases compared with the independent route", "cases",
+        len(extra["independent_cases"]), 1, "min",
+        reason="" if box_independent is not None else "box_independent.py is not in this checkout"))
+    if box_independent is not None:
+        extra["kernels"] = dict(box_independent.KERNELS)
+    extra["frozen_hashes"] = compare_frozen_hashes(independent_dir, BOX_FROZEN_HASHES)
+    return result, extra
+
+
 def next_check_dir(run_dir: Path) -> Path:
     """Create and return a new checks/check-NNN directory. A check never replaces another."""
     parent = run_dir / "checks"
@@ -876,7 +1325,7 @@ def prerequisite_blocks(calibration_dir: Path) -> tuple[list[Block], dict | None
 
 
 def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
-          family_filter: tuple[str, ...] | None = None) -> dict:
+          pilot_dir: Path | None = None, family_filter: tuple[str, ...] | None = None) -> dict:
     """Check one run and write its outcome. Returns the outcome.
 
     An attempt always ends with an outcome on disk. If the checks themselves cannot be
@@ -902,6 +1351,10 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
         if stage == "a":
             expected = calibration_ids()
             result, extra = stage_a(run, check_dir)
+        elif stage == "box":
+            expected = box_ids(family_filter)
+            outcome["protocol_sha256"] = generator.sha256_file(PROTOCOL)
+            result, extra = stage_box(run, pilot_dir, check_dir, family_filter)
         else:
             expected = pilot_ids(family_filter)
             result, extra = stage_b(run, family_filter)
@@ -974,17 +1427,19 @@ def print_summary(outcome: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--stage", required=True, choices=("a", "b"))
+    parser.add_argument("--stage", required=True, choices=generator.STAGES)
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--calibration", type=Path, help="Stage b: the passed calibration run")
-    parser.add_argument("--families", help="Stage b: the families of a partial reproduction")
+    parser.add_argument("--pilot", type=Path, help="Stage box: the passed pilot run")
+    parser.add_argument("--families", help="Stages b and box: the families of a partial "
+                                           "reproduction")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
     if not (args.run_dir / "trajectories").is_dir():
         print(f"{args.run_dir} is not a run directory", file=sys.stderr)
         return 2
     outcome = check(args.stage, args.run_dir, calibration_dir=args.calibration,
-                    family_filter=generator.parse_families(args.families))
+                    pilot_dir=args.pilot, family_filter=generator.parse_families(args.families))
     print_summary(outcome)
     return 0 if outcome["verdict"] == "PASS" else 1
 

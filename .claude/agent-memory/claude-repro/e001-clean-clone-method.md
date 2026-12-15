@@ -22,4 +22,12 @@ metadata:
 - `run.json`, the manifest `header` and `outcome.json` all carry `partial` and `family_filter`; `run.json` has `planned_trajectories`. The manifest `trajectories` list entries carry `family_id`, `drive_id`, `file`; sector is in the file name (`.1e.`/`.2e.`). Archive file names replace `+` with `p` and `-` with `m`.
 - A filtered check drops the `resolution.*` rows (they need S3/D3/A3) and shrinks coverage, leak comparisons and window-count scope. Diff outcome `checks` as dicts keyed on `id` and list the unmatched ids separately; the "worst" case names differ because the scope differs.
 - Archive keys for spot checks: `n` (density, frames x grid), `x`, `t`, `v0`, `u`, `sector`.
+## Full box-study reproduction (added 2026-12-14)
+
+- Chain: pytest, `run.py/check.py --stage a`, `--stage b --calibration <cal> --families S3,D3,A3`, `--stage box --pilot <pilot>`, then three `compare_runs.py` calls. Each needs the earlier run in the same clone, so a failure upstream breaks the later ones.
+- Use one driver script (`seq.sh`) that runs each command with `step name cmd...`, logging to `<scratch>/logs/NN_name.log` and appending `rc` and wall time to `summary.txt`; start it with nohup in the background.
+- Tool behaviour: a foreground bash wait is moved to the background after 180 s whatever the timeout, so wait with repeated loops of at most 170 s (`until grep DONE summary.txt`) and ignore the stale completion notices.
+- Timings (one thread, machine shared): pytest 180 s (1100+ tests), stage a 23 s + check 20 s, pilot S3/D3/A3 450 s + check 3 s, box run 2340 s, box check 274 s, comparisons a few seconds. Total about 55 min. The box run holds 36 archives, about 260 MB.
+- Quick storage audit: `validate.audit_run_tree(d)['state_files']` per run, a dtype scan of every npz for kind `c`, and `find runs -type f ! -name '*.npz'` (expect run.json, manifest.json, log.txt, outcome.json, residuals.csv, comparison.json).
+- `comparison.json` carries `recorded_code_sha` and `reproduction_code_sha`, which show the revision difference for older recorded runs.
 - Plain `python -I` with `sys.path.insert(0,'experiments/E001')` is enough to import `validate` in a clone.

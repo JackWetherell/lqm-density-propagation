@@ -42,3 +42,16 @@ SciPy CSR container, its arithmetic and its matrix-vector product (shared with a
 ## Cost, measured 2026-12-14
 
 One thread. Product grid of about 16 thousand unknowns with five nonzeros per row: factorisation plus about thirty solves took under 0.1 s. About 23 products per interval at a scaled argument near 3, and about 15 thousand products with per-frame reduction took 2.4 CPU-seconds. A repeated call reproduced every array bitwise.
+
+## Entry of 2026-12-15: several frames per Chebyshev recurrence
+
+- The Chebyshev vectors of a constant Hamiltonian do not depend on time, so one recurrence serves a block of frames, each with its own Bessel coefficients. Restart each block from its own last frame.
+- With w_m = (-i)^m T_m(A) psi the recurrence is w_{m+1} = -2i A w_m + w_{m-1} and the coefficients (2 - delta) J_m(j alpha) are real. Hold w_m as interleaved real pairs, so the real matrix acts once, and combine all frames with one real matrix product. Accumulating frame by frame is memory-bound and slower.
+- Size the Bessel table as ceil(alpha) + 80 + 12 alpha^(1/3) and raise if the cut is not inside it.
+- A test of the coefficients through cos(m arccos y) is good to about m ulp only. Scale its tolerance with the order.
+- Mutants that survive by right: a per-frame global phase, and a tighter spectral enclosure on small grids. The guard for the second is the norm on the full-size run. A reversed sign of i passes every density test and fails only the flux and the state tests.
+- Ten frames per recurrence cut the products per interval by about three.
+
+Cost, measured 2026-12-15, one thread: 166 thousand unknowns, 640 intervals with per-frame reduction, about 12 CPU-seconds, ground state by sparse LU about 1 s, 0.4 GiB. 653 thousand unknowns: 52 to 54 CPU-seconds, ground state 13 s, 1.4 GiB.
+
+A sample of a few intervals over-projects when factorisation, tables and first-touch allocation dominate (mine by 60 %). Time two lengths and use the slope.

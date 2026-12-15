@@ -43,3 +43,13 @@ metadata:
 - An absolute-path pattern has to leave "Ha/bohr", "1 / (1 + |x − y|)" and URLs alone. Requiring the path to begin a token, after white space, a quote or one of `= ( , ;`, did that.
 - A second guard behind a first one (here `allow_nan=False` behind a finiteness check) cannot be killed by a mutation test. That is expected and worth a line in the return.
 - A test helper that names a file from the payload's own ID raises on a payload whose ID is deliberately malformed. Name the file explicitly for that case.
+
+## 2026-12-14 · Third task: readiness reviews and shared checkouts
+
+- A leak check that skips pairs on different grids still returns `ok`. If the dataset moves to another grid, every comparison against systems stored on the old grid lands in the not-compared count and nothing fails. For a readiness review, feed the check one real system stored on two grids and report what it says. Nested grids of equal spacing can be made common by zero-extension.
+- The archives hold no class label for a family. The run manifest's recipe does. A summary "by class" needs it handed in, and should say "unclassified" when it is not.
+- When a review asks which modules assume a grid size, grep the modules for the literal numbers and then prove it by running them on other sizes with synthetic archives. The first finds constants, the second finds assumptions that are not written as constants. Both found nothing in the data modules here; the tables that fix the sizes live with the generator and the checker.
+- Editing one of my own files from a script changes it behind the editor's back, and the next reminder that "the file changed on disk" is then about my own edit. Check the modification time before suspecting another agent.
+- A profile's line numbers that look impossible mean the file is longer than I thought, not that someone rewrote it. `wc -l` and the modification time settle it in one command.
+- Keep pytest's temporary directory in a sibling of the task's scratch directory, not inside it. The scratch audit then stays clean although the validator's own tests plant stand-in forbidden files.
+- Scaling statistics pooled over every stored element inherit the repeats: undriven trajectories contribute exact zeros to any statistic of a change, and shared pasts count twice. Say so beside the numbers, and leave the weighting to the brief.

@@ -1,6 +1,6 @@
 ---
 name: pitfalls
-description: Traps in baselines, scoring, row alignment, precision, drive indexing and position inputs, from reading the design and from the first NumPy baseline and rollout code
+description: Traps in baselines, scoring, row alignment, precision, drive indexing, position inputs and forecasting several frames at once, from reading the design, from the first NumPy baseline and rollout code, and from checking that code against an eight-frame proposal
 metadata:
   type: reference
 ---
@@ -49,6 +49,19 @@ Added 2026-12-13 after writing the NumPy baselines, rollout and metrics. Each wa
   - With LayerNorm before the attention (pre-norm), the division by the vector's norm supplies that quadratic term, so a peak at a position chosen by the query is possible. Its sharpness depends on the size of the coordinate columns relative to the field part of the embedding, so the scaling of x and t is not a detail.
   - My first version of this note claimed the limit for every layout. Working through LayerNorm showed that was wrong for pre-norm.
 - If a model fails to use history or distance, rule out the position input before reading the failure as physics.
+
+## Forecasting several frames at once
+
+Added 2026-12-14 while checking the one-step rollout and metrics against a proposal to predict eight frames and commit one. Probes were run in scratch. Nothing was implemented.
+
+- **A one-step loop refuses a block of frames, by design.** The shape check that stops a wrong answer broadcasting into a row also stops an (H, G) answer. A multi-horizon rollout is a second function, not a relaxed check.
+- **One-step baselines already have forecasts by horizon.** A seeded rollout of H steps from exact frames up to k gives the H-step forecast, and each step j reads drive row k + j, which is the allowed prefix. For copy it equals n[k] exactly and for linear extrapolation it equals n[k] + h·(n[k] − n[k−1]) to rounding. Only the scoring by horizon is missing.
+- **Copy and linear extrapolation agree with themselves perfectly in a free rollout.** The consistency between consecutive calls is zero for both, from rest and after a warm start (to rounding for linear). A consistency score therefore cannot rank them and is no evidence of accuracy. Scored between two calls on exact frames instead, copy's consistency is the one-step change of the true density. Say which of the two a number is.
+- **"Later drives" depends on the horizon.** A causality check that changes every drive row after k and demands unchanged output is a statement about horizon one. For horizon h the rows that must not matter start at k + h, and row k + h − 1 must matter for a predictor that sees the drive. The two-schedule test needs a positive control: a cheat that reads one row too far has to fail at exactly one horizon earlier.
+- **A masked horizon is not a NaN.** Metrics that refuse values that are not finite will refuse a forecast array padded with NaN at the end of a trajectory. Carry an explicit boolean mask, and count the masked slots by hand: with H horizons the last H − 1 calls lose 1 + 2 + ... + (H − 1) slots.
+- **A NumPy window builder carries no gradient.** A paired training pass needs the first prediction, with its gradient, as the newest row of the second window. The safe construction is the builder's window on exact frames with exactly that one row replaced, compared element for element with the builder's own window on detached values.
+- **A window that carries drives only up to interval k cannot feed a horizon above one.** The extra drive rows have to travel through the same builder that training uses, or two pieces of code decide which rows a forecast may see.
+- **Reviewing a gap is not reviewing correctness.** Checking my own rollout and metrics against a new requirement shows what is missing. It does not make their existing behaviour independently reviewed.
 
 ## Working in this repository
 

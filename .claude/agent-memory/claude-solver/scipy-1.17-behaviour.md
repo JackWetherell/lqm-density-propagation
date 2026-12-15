@@ -38,3 +38,9 @@ Checked 2026-12-13 by reading the installed SciPy 1.17.1 source and running smal
 
 - The selection is a function of the shifted 1-norm alone while that norm is below the determinism threshold. Halving the grid spacing at a fixed time step quadruples the norm, and SciPy then moves to a higher Taylor degree and may take two scaling steps. Reproduce the choice for every new grid and time step with the private helpers listed above, for the free and the driven matrix, before trusting bitwise repeatability.
 - The drive changes the norm in the fourth digit only, so free and driven intervals get the same degree. Their cost still differs by a few percent, because the Taylor loop stops on the state.
+
+## Corrections from counting the products (run 2026-12-14)
+
+- **Count what the loop really takes.** Wrap `scipy.sparse.linalg.expm_multiply` for one driven and one free interval, rebuild the shifted matrix and the selection with the private helpers, and repeat the core loop of `_expm_multiply_simple_core` with a counter. On four grids, starting from the ground state, the loop ran to the full degree on both intervals. The early stop did not fire.
+- The "few percent" between driven and free intervals in the entry above was not a state effect I can stand behind. An undriven and a driven run differed by no more than repeated samples of one run did, and per-drive mean times in a run record agreed.
+- "The fourth digit only" holds while the tilt at the far corner of the box stays below the deepest well. On a much larger box the driven norm was larger in the second digit. The degree was still the same there, but check it.

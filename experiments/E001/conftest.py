@@ -3,7 +3,8 @@
 The entry points take their sizes from three tables written by three authors: `recipes.VARIANTS`
 (the generator), `check.VARIANTS` with the pilot table of brief.md (the checker) and
 `independent.VARIANTS` (the reviewer's route). `apply_tiny` shrinks all three consistently, so a
-test exercises the real code paths of both stages on 32 grid points and 28 intervals.
+test exercises the real code paths of every stage on 32 grid points and 28 intervals. The box
+study adds the reviewer's `box_independent` tables, shrunk the same way.
 
 Nothing here writes a wavefunction. The tiny runs go through the same strict writer as the
 official ones, into pytest's temporary directory.
@@ -29,6 +30,8 @@ def apply_tiny(patch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     The walls stay at 12.9 bohr, which the reviewer's route requires. The nominal grid becomes
     the brief's reduced grid (32 points), and the other variants keep their relation to it:
     `wide` adds four sites at each end, `fine` halves the spacing, `hdt` halves the time step.
+    The boxes of the box study add eight (`g208`), sixteen (`g408`) and thirty-two (`g808`)
+    sites at each end.
     The calibration pulses are literals of the brief (intervals 0 to 19, and 5 to 24 of 40),
     so every calibration variant keeps at least that many intervals.
     """
@@ -50,13 +53,31 @@ def apply_tiny(patch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "fine": (2 * TINY_POINTS + 1, dx / 2, WALL_BOHR, 0.05, TINY_INTERVALS),
         "hdt": (TINY_POINTS, dx, WALL_BOHR, 0.025, 2 * TINY_INTERVALS),
         "k40": (TINY_POINTS, dx, WALL_BOHR, 0.05, 40),
+        "g208": (TINY_POINTS + 4 * pad, dx, WALL_BOHR + 2 * pad * dx, 0.05, TINY_INTERVALS),
+        "g408": (TINY_POINTS + 8 * pad, dx, WALL_BOHR + 4 * pad * dx, 0.05, TINY_INTERVALS),
+        "g808": (TINY_POINTS + 16 * pad, dx, WALL_BOHR + 8 * pad * dx, 0.05, TINY_INTERVALS),
     }
+    try:  # the reviewer's route for the box study, absent from a checkout made before its freeze
+        import box_independent
+    except ImportError:
+        box_independent = None
     for name, (points, spacing, wall, dt, intervals) in tiny.items():
         patch.setitem(recipes.VARIANTS, name, recipes.Variant(points, spacing, wall, dt, intervals))
         patch.setitem(check.VARIANTS, name, (points, wall, dt, intervals))
         if name in independent.VARIANTS:
             patch.setitem(independent.VARIANTS, name,
                           independent.Variant(n_points=points, dx_bohr=spacing, n_intervals=intervals))
+        if box_independent is not None and name in box_independent.VARIANTS:
+            patch.setitem(box_independent.VARIANTS, name,
+                          independent.Variant(n_points=points, dx_bohr=spacing, n_intervals=intervals))
+    if box_independent is not None:
+        import dataclasses
+
+        patch.setattr(box_independent, "FAMILIES", {
+            family_id: dataclasses.replace(
+                family, pulse_intervals=family.pulse_intervals // PULSE_SHRINK,
+                second_pulse_start=family.second_pulse_start // PULSE_SHRINK)
+            for family_id, family in box_independent.FAMILIES.items()})
 
     rows = ["id,class,A1,c1,w1,A2,c2,w2,F,m,q"]
     for family_id in recipes.PILOT_FAMILIES:
@@ -103,6 +124,24 @@ def tiny_runs(tmp_path_factory: pytest.TempPathFactory) -> dict:
     return {"root": root, "calibration_dir": calibration_dir, "pilot_dir": pilot_dir,
             "calibration_record": calibration_record, "calibration_outcome": calibration_outcome,
             "pilot_record": pilot_record, "pilot_outcome": pilot_outcome}
+
+
+@pytest.fixture(scope="session")
+def tiny_box(tiny_runs: dict) -> dict:
+    """Run and check the box stage once on the tiny tables, against the tiny pilot.
+
+    Returns the entries of `tiny_runs` with the box run's directory, record and outcome.
+    """
+    import check
+    import run
+
+    box_dir = tiny_runs["root"] / "runs" / "box-t01"
+    with pytest.MonkeyPatch.context() as patch:
+        apply_tiny(patch, tiny_runs["root"])
+        record = run.execute("box", box_dir, pilot_dir=tiny_runs["pilot_dir"], allow_dirty=True,
+                             command="test")
+        outcome = check.check("box", box_dir, pilot_dir=tiny_runs["pilot_dir"])
+    return {**tiny_runs, "box_dir": box_dir, "box_record": record, "box_outcome": outcome}
 
 
 @pytest.fixture

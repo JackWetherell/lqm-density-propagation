@@ -61,6 +61,19 @@ Added 2026-12-13, questions a scoring section left open when the metrics were fi
 - Whether phase, peak-time and second-moment errors belong in the per-horizon score or in a separate analysis, and their formulas.
 - Whether the rollout carries the static potential to a predictor, or the predictor holds it.
 
+Added 2026-12-14, questions a multi-horizon scheme (several frames predicted, one committed, paired passes) adds:
+
+- Which document governs where the window contract and the architecture guide differ on the drive rows a forecast may read, and through which function the extra rows travel.
+- The tolerance behind "identical at numerical precision" in a two-schedule drive test, for a float32 network.
+- The denominator of a score by forecast horizon: the true change over h steps from the newest frame, or the response from rest.
+- Whether consistency is logged for full pairs only, and whether it is computed in a free rollout, between calls on exact frames, or both.
+- Whether the predictor returns densities or changes, and where a float32 change is added to a float64 state.
+- How the forecast rows are conditioned on the drive, since that adds parameters no budget can count until it is specified.
+- Whether one model is trained on all electron sectors or one per sector.
+- Whether mirror images and sign-reversed drives count as training data, augmentation or tests.
+- The stride and sampling of starts in training, given how much consecutive starts repeat.
+- Whether anything is held out other than static potentials: a drive shape, an amplitude, a later switch-on time, a longer run.
+
 ## Logistics
 
 - Where shared model code lives if more than one experiment uses it.

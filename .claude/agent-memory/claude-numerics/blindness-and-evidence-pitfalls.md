@@ -84,3 +84,28 @@ A task may tell me which kernels the candidate uses. That is needed to choose a 
 ## What an acceptance table tends to leave unread
 
 Stored diagnostics that no check reads (currents, energy components, pair probabilities) can be wrong while every density check passes. Guards from stored data: recompute moments from the density, lattice continuity for the current, work-energy for the energy sum, norm² against the integrated density. A two-body quantity has no guard from stored one-body data, so compute it in the independent route and freeze it with the densities.
+
+## Entries of 2026-12-15
+
+**Blindness.**
+- A protocol's own "why now" paragraph and its list of planned plots can carry qualitative results. Record them at the top of the predictions and say the review was not blind on those points.
+- Even a grep for import lines in a file that is not mine has to be disclosed. Keep every command to my own files until the freeze.
+- When the implementer is still writing, keep my own measured values out of the return and say so. Print only round-off floors and residuals of exact relations.
+- Run the line-length and unused-import checks before the output run, or choose afterwards between the lint and the tie of outputs to a source blob.
+- A rule frozen on a projection should say what happens if the measurement disagrees.
+- Put a non-triviality guard in every test of an inequality: both sides well above round-off, and the bound nearly attained somewhere. Mine caught a vacuous test.
+- After a tables-only or comment-only change: compare the syntax trees, then let one full recomputation reproduce the frozen hash list. An unmodified control check does both jobs at once.
+
+**Recomputing what a report rests on.**
+- Recompute every reported number from the stored archives with my own code and compare frame indices, not rounded times. State the cap a printed table sets (ten digits give 5e-10 relative).
+- Derived numbers computed in a readout (crossings, brackets, lapses, a decision rule) usually have no check. Call the functions with doctored inputs: a certificate that lapses early, one that is missing, a lapse in the crossing frame.
+- Compare stored diagnostics that no check reads (a flux, a far-field mass) directly with my own route.
+
+**Planting on a multi-system checker.**
+- Corruptions in different (family, sector) systems, or at run level, do not interact. Several can share one full check, attributed by the case of the failing rows. Write that attribution into the expectations.
+- For a content check to do the work, keep the manifest honest: point the manifest row and the run record at the rewritten archive.
+- Read the evidence rule first. A stale-evidence rule can refuse a whole prerequisite run before the specific archive check is reached, and everything that depended on it turns up missing.
+- A family filter on a full copy fails coverage by construction. Expect it.
+- A placeholder for missing evidence may be built as mandatory under the ID of a measurement, which then shows among the failures.
+- Tests in RAM cost seconds: build the per-system dictionary of loaded trajectories from the run loaders and call the block builders on changed copies.
+- Size a corruption in RAM on the real arrays before hashing the expectation, and say so.
