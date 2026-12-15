@@ -884,3 +884,21 @@ def test_window_counts_and_tokens_match_the_architecture_guide():
     assert box_readout.window_counts()["16"]["per_trajectory"]["eight_targets"] == 313
     assert {name: held["tokens_per_window"] for name, held in box_readout.tokens().items()} == {
         "nom": 128, "wide": 168, "g208": 208}
+
+
+def test_the_table_is_compared_with_the_hash_revision_1_committed(tmp_path, monkeypatch):
+    """Only for the run and check that revision 1 reported. Any other run is left alone."""
+    (tmp_path / "residuals.sha256").write_text("a" * 64 + "  residuals.csv\n")
+    (tmp_path / "metrics.json").write_text(json.dumps(
+        {"box": {"manifest_sha256": "m" * 64, "check": {"check_id": "check-001"}}}))
+    monkeypatch.setattr(box_report, "EARLIER_REPORT", tmp_path)
+    stage = {"manifest_sha256": "m" * 64, "check": {"check_id": "check-001"}}
+    assert "equals the hash committed with revision 1" in box_report.earlier_table_text(
+        {"status": "READ", "sha256": "a" * 64}, stage)
+    assert "DIFFERS from the hash committed with revision 1" in box_report.earlier_table_text(
+        {"status": "READ", "sha256": "b" * 64}, stage)
+    assert box_report.earlier_table_text({"status": "NOT RUN"}, stage) == ""
+    for other in ({**stage, "manifest_sha256": "x" * 64}, {**stage, "check": {"check_id": "check-002"}}):
+        assert box_report.earlier_table_text({"status": "READ", "sha256": "b" * 64}, other) == ""
+    monkeypatch.setattr(box_report, "EARLIER_REPORT", tmp_path / "absent")
+    assert box_report.earlier_table_text({"status": "READ", "sha256": "a" * 64}, stage) == ""

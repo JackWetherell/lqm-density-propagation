@@ -46,6 +46,8 @@ READOUT_REVISION = 2  # of the report of box-001. Revision 1 is kept in report-b
 # the revision it read, and counts only while these files are as they were then.
 READER_FILES = ("box.py", "box_readout.py", "box_report.py", "compare_runs.py")
 READER_REVIEW_KEYS = ("reviewer", "reviewed_code_sha", "recommendation", "summary")
+# Revision 1 of this report, which committed the hash of the residual table it read.
+EARLIER_REPORT = HERE / "report-box"
 NOTES = HERE / "box_notes.md"
 REVIEW = HERE / "review"
 QUESTION = ("How large must the box be, and for how long can a trajectory run, before the hard "
@@ -146,6 +148,27 @@ def reader_review_text(review: dict) -> str:
             f"and recommends: {review['recommendation']}. {review['summary']}")
     return text if review["reader_unchanged"] else (
         text + " The reader files have changed since that review, which therefore does not cover them.")
+
+
+def earlier_table_text(table: dict, stage: dict) -> str:
+    """Say whether the table read is the one revision 1 of the report hashed and committed.
+
+    That hash was committed before this revision existed, so it holds the table of a check
+    that recorded none of its own. It is compared only when revision 1 reported the same run
+    and check, by manifest and check ID. For any other run it says nothing.
+    """
+    hash_path, metrics_path = EARLIER_REPORT / "residuals.sha256", EARLIER_REPORT / "metrics.json"
+    if table.get("status") != "READ" or not hash_path.exists() or not metrics_path.exists():
+        return ""
+    earlier = json.loads(metrics_path.read_text(encoding="utf-8")).get("box") or {}
+    same_evidence = (earlier.get("manifest_sha256") == stage.get("manifest_sha256")
+                     and (earlier.get("check") or {}).get("check_id") == (stage.get("check") or {}).get("check_id"))
+    recorded = hash_path.read_text(encoding="utf-8").split()
+    if not same_evidence or not recorded:
+        return ""
+    return (" It equals the hash committed with revision 1 of this report." if recorded[0] == table["sha256"]
+            else " It DIFFERS from the hash committed with revision 1 of this report, "
+                 f"{recorded[0][:12]}: the table has changed since then.")
 
 
 def command_line(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[Path],
@@ -700,7 +723,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
                    f"{table['rows_recorded']:,}, and the count of every comparison "
                    + ("equals the check's." if not table["problems"] else
                       "does not: " + "; ".join(table["problems"]) + ".")
-                   + f" SHA-256 {table['sha256']}, {hashed}. Per-frame series that are not whole: "
+                   + f" SHA-256 {table['sha256']}, {hashed}.{earlier_table_text(table, stage)} Per-frame "
+                   "series that are not whole: "
                    + ("none." if not table["series_not_whole"] else "; ".join(
                        f"{name} ({reason})" for name, reason in table["series_not_whole"].items()) + "."))
     else:
