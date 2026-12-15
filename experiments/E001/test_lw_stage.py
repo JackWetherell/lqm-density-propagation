@@ -219,6 +219,22 @@ def test_a_density_from_the_wrong_drive_is_caught_by_the_independent_route(tiny_
     assert "lw.initial" not in outcome["failed_checks"] and "output.number" not in outcome["failed_checks"]
 
 
+def test_every_case_the_reviewer_froze_has_to_be_compared(tiny_lw, tiny_tables, clone_run, monkeypatch):
+    """Found by the reviewer: the check asked for one compared case. With its list of cases cut
+    to the one-electron half, a comparison box that was secretly the smaller one passed, the
+    distance read zero and the rule accepted."""
+    run_dir = clone_run(tiny_lw["run_dir"], "lw-m05")
+    assert len(check.lw_frozen_ids(list(check.SENTINELS))) == 36
+    assert len(check.lw_frozen_ids(["D3"])) == 12
+    half = tuple(case for case in check.lw_independent.CASES if case[1] == "1e")
+    monkeypatch.setattr(check.lw_independent, "CASES", half)
+    outcome = check.check("lw", run_dir)
+    assert outcome["verdict"] == "REVIEW" and outcome["failed_checks"] == ["lw.independent_cases"]
+    record = next(entry for entry in outcome["checks"] if entry["id"] == "lw.independent_cases")
+    assert record["worst"]["value"] == 18 and record["threshold"] == 36
+    assert len(outcome["independent_frozen"]) == 36 and len(outcome["independent_cases"]) == 18
+
+
 def test_a_repeat_of_the_stage_compares_as_a_reproduction(tiny_lw, tiny_tables, tmp_path):
     repeat = tmp_path / "lw-r01"
     run.execute("lw", repeat, allow_dirty=True, command="test")

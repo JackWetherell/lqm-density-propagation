@@ -1312,6 +1312,23 @@ def stage_box(run: Run, pilot_dir: Path | None, check_dir: Path,
 # L and W on the production box (lw_protocol.md)
 # --------------------------------------------------------------------------------------------
 
+def lw_frozen_ids(family_ids: list[str]) -> list[str]:
+    """Return the trajectory IDs of the stage that the reviewer froze, for some families.
+
+    Read from the committed list of output hashes, which is the reviewer's own record of what
+    it froze, and not from the list of cases in its module. Every planned trajectory counts
+    when the hash list is not in the checkout.
+    """
+    planned = [tid(family, sector, variant, drive) for family in family_ids for sector in SECTORS
+               for variant in LW_VARIANTS for drive in LW_DRIVES]
+    if not LW_FROZEN_HASHES.exists():
+        return planned
+    names = {line.split()[-1] for line in LW_FROZEN_HASHES.read_text(encoding="utf-8").splitlines()
+             if line.strip()}
+    return [trajectory_id for trajectory_id in planned
+            if box_reference_name(*schema.parse_trajectory_id(trajectory_id)) in names]
+
+
 def lw_independent_blocks(family: str, sector: str, loaded: dict, why: dict,
                           independent_dir: Path) -> tuple[list[Block], list[str]]:
     """Compare stored densities with the reviewer's independent route, for the cases it froze.
@@ -1482,10 +1499,17 @@ def stage_lw(run: Run, check_dir: Path,
             result += pairs
             extra["pairs"][f"{family}.{sector}"] = summary
 
+    # Every case the reviewer froze has to be compared. One case would not do: a comparison box
+    # that is secretly the smaller one makes the measured distance read zero, and only the
+    # independent route on that box can tell (found by the reviewer with a list cut in half).
+    frozen = lw_frozen_ids(family_ids)
+    left_out = sorted(set(frozen) - set(extra["independent_cases"]))
     result.append(blocks.scope_block(
-        "lw.independent_cases", "cases compared with the independent route", "cases",
-        len(extra["independent_cases"]), 1, "min",
-        reason="" if lw_independent is not None else "lw_independent.py is not in this checkout"))
+        "lw.independent_cases", "frozen cases compared with the independent route", "cases",
+        len(frozen) - len(left_out), max(len(frozen), 1), "min",
+        reason="lw_independent.py is not in this checkout" if lw_independent is None
+        else ("not compared: " + ", ".join(left_out[:8])) if left_out else ""))
+    extra["independent_frozen"] = frozen
     if lw_independent is not None:
         extra["kernels"] = dict(getattr(lw_independent, "KERNELS", {}))
         extra["independent_planned"] = [tid(*case) for case in lw_independent.CASES
