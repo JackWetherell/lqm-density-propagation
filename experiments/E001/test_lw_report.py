@@ -168,11 +168,92 @@ def test_the_first_sample_above_the_level_is_not_part_of_what_the_box_supports(f
     entry = applied["drives"]["L"]
     held = entry["levels"][RULE]
     assert entry["status"] == "NOT ACCEPTED" and not applied["validated"]
-    assert (held["first_above_step"], held["limiting_system"]) == (first, "D3.2e")
+    assert held["first_above_step"] == first and "D3.2e" in held["limiting_systems"]
     assert (held["last_inside_step"], held["inside_through_au"]) == (last, through)
     assert f"so the box agrees through {through:.2f} a.u." in lw_report.result_text(entry)
     assert applied["drives"]["W"]["status"] == "ACCEPTED"
-    assert lw_report.facts_text_validated(applied) == "not accepted for both L and W"
+    assert lw_report.facts_text_validated(applied) == "accepted for W and not for L"
+
+
+def test_neither_drive_accepted_is_said_in_those_words():
+    applied = lw_report.rule(distances({("L", "S3.2e"): 410, ("W", "D3.2e"): 467}), {}, {}, T_AU)
+    assert not applied["validated"]
+    assert lw_report.facts_text_validated(applied) == "accepted for neither L nor W"
+    assert (applied["drives"]["L"]["levels"][RULE]["inside_through_au"],
+            applied["drives"]["W"]["levels"][RULE]["inside_through_au"]) == (20.45, 23.3)
+    named = lw_report.planning_facts({"rule": applied, "costs": {}, "box_study": {"status": "NOT RUN"},
+                                      "comparison_box": {"status": "NOT RUN"}})
+    assert (named["supported_intervals"], named["supported_au"]) == ("409", "20.45")
+
+
+def test_every_system_that_is_first_above_the_level_at_the_same_sample_is_named():
+    """Found by the reviewer: a tie was broken by table order and one system was named."""
+    applied = lw_report.rule(distances({("L", "D3.1e"): 319, ("L", "S3.2e"): 319, ("L", "D3.2e"): 319,
+                                        ("L", "A3.1e"): 400}), {}, {}, T_AU)
+    held = applied["drives"]["L"]["levels"][RULE]
+    assert held["limiting_systems"] == ["D3.1e", "D3.2e", "S3.2e"] and held["first_above_step"] == 319
+    assert "15.95 a.u. (D3.1e, D3.2e, S3.2e)" in lw_report.result_text(applied["drives"]["L"])
+
+
+def outcome_with(crossing_steps: dict[tuple[str, str], int | None], verdict: str = "PASS",
+                 strict_steps: dict[tuple[str, str], int | None] | None = None) -> dict:
+    """A check outcome that holds the first sample above each level for every system and drive."""
+    strict_steps = strict_steps or {}
+    pairs = {key: {drive: {"crossing": {RULE: {"step": crossing_steps.get((drive, key))},
+                                        STRICT: {"step": strict_steps.get((drive, key))}}}
+                   for drive in check.LW_DRIVEN} for key in lw_report.systems()}
+    return {"check": {"status": "RUN", "verdict": verdict, "pairs": pairs,
+                      "failed_checks": [] if verdict == "PASS" else ["lw.independent"]}}
+
+
+def test_a_distance_a_hair_above_the_level_is_not_read_as_inside():
+    """Found by the reviewer: the table prints ten digits, so D = 1.00000000004e-4 reads as the
+    level itself and as inside it, while the check, at full precision, found it above."""
+    held = distances({})
+    held["S3", "2e", "L", PAIR]["value"][500:] = 1e-4          # what the table prints
+    strict = {("L", "S3.2e"): 500}                             # above 10⁻⁶ from the same sample
+    agrees = lw_report.rule(held, {}, outcome_with({}, strict_steps=strict), T_AU)
+    assert agrees["drives"]["L"]["status"] == "ACCEPTED"       # the check found nothing above 10⁻⁴
+    above = lw_report.rule(held, {}, outcome_with({("L", "S3.2e"): 500}, strict_steps=strict), T_AU)
+    entry = above["drives"]["L"]["levels"][RULE]
+    assert above["drives"]["L"]["status"] == "NOT ACCEPTED"
+    assert (entry["first_above_step"], entry["last_inside_step"]) == (500, 499)
+    assert entry["taken_from_outcome"] == ["S3.2e"]
+    # A difference that no rounding explains is a contradiction between the two records.
+    contradicts = lw_report.rule(distances({}), {}, outcome_with({("W", "A3.1e"): 300}), T_AU)
+    assert contradicts["drives"]["W"]["status"] == "NOT RUN"
+    assert "contradict each other" in contradicts["drives"]["W"]["reason"]
+    assert contradicts["drives"]["L"]["status"] == "ACCEPTED"
+
+
+def test_a_failed_check_supports_no_answer_of_the_rule():
+    """Found by the reviewer: with the larger box's densities replaced the check failed and the
+    report still printed "accepted ... largest value of 0"."""
+    applied = lw_report.rule(distances({}, low=0.0), {}, outcome_with({}, verdict="REVIEW"), T_AU)
+    assert applied["status"] == "NOT RUN" and "lw.independent" in applied["reason"]
+    assert lw_report.facts_text_validated(applied) == "not measured"
+
+
+def test_the_reviewers_direct_measurement_is_read_from_its_scorecard():
+    measured = {"larger_box": "1,088 points", "largest_change_of_any_D_g408": 1e-7,
+                "largest_error_of_g808_on_the_central_408_points": {
+                    "L": {"value": 1.5e-6, "system": "S3.2e"}, "W": {"value": 7e-8, "system": "D3.2e"}},
+                "largest_error_of_g808_on_the_central_128_points": {"L": 6e-7, "W": 8e-9},
+                "rule_read_against_the_larger_box": {
+                    drive: {"accepted": False, "last_sample_inside_1e-4": 409, "largest_D": 1e-3,
+                            "largest_system": "S3.2e", "same_crossing_samples_as_against_g808": True}
+                    for drive in check.LW_DRIVEN}}
+    held = lw_report.comparison_box({"status": "RUN", "comparison_box": measured})
+    assert held["status"] == "MEASURED BY THE REVIEWER"
+    assert held["drives"]["L"]["g808_error_central_408"]["value"] == 1.5e-6
+    named = lw_report.planning_facts({"rule": {"status": "NOT RUN"}, "costs": {},
+                                      "box_study": {"status": "NOT RUN"}, "comparison_box": held})
+    assert named["g808_error_W"] == report.sci(7e-8)
+    assert named["larger_box_answer"] == "the same answer at the same samples"
+    assert lw_report.comparison_box({"status": "NOT RUN"})["status"] == "NOT RUN"
+    assert lw_report.comparison_box({"status": "RUN"})["status"] == "NOT RUN"
+    broken = lw_report.comparison_box({"status": "RUN", "comparison_box": {"larger_box": "x"}})
+    assert broken["status"] == "NOT RUN" and "lacks" in broken["reason"]
 
 
 def test_a_level_exceeded_at_sample_0_leaves_no_sample():
@@ -219,7 +300,7 @@ def test_the_allowance_is_carried_beside_the_rule_and_does_not_decide_it():
     assert entry["allowance"]["g408"]["status"] == "ESTIMATE"
     named = lw_report.facts({"rule": large, "restricted": {}, "escape": {}, "box_study": {"status": "NOT RUN"},
                              "run": {"status": "NOT RUN"}, "reliability": {"independent_route": None},
-                             "tests": {}})
+                             "tests": {}, "costs": {}, "comparison_box": {"status": "NOT RUN"}})
     assert named["with_allowance_L"].endswith("which is above 10⁻⁴")
 
 
@@ -241,6 +322,17 @@ def test_a_crossing_written_into_the_table_makes_the_drive_not_accepted(tiny_lw,
         return rows
 
     rewrite_table(run_dir, change)
+    # The table alone now contradicts what the check recorded at full precision, and is refused.
+    refused = lw_report.build(run_dir, [], None, {"status": "NOT RUN"})
+    assert refused["rule"]["drives"]["L"]["status"] == "NOT RUN"
+    assert "contradict each other" in refused["rule"]["drives"]["L"]["reason"]
+    assert refused["rule"]["drives"]["W"]["status"] == "ACCEPTED"
+    # With the check's own record of the crossing changed to match, the rule can be read.
+    outcome_path = evidence.latest_check(run_dir)[1] / "outcome.json"
+    outcome = json.loads(outcome_path.read_text())
+    for name in (RULE, STRICT):
+        outcome["pairs"]["D3.2e"]["L"]["crossing"][name] = {"step": 10, "time_au": 0.5}
+    outcome_path.write_text(json.dumps(outcome))
     metrics = lw_report.generate(run_dir, tmp_path / "readout", skip_tests=True)
     entry = metrics["rule"]["drives"]["L"]
     held = entry["levels"][RULE]
@@ -249,7 +341,7 @@ def test_a_crossing_written_into_the_table_makes_the_drive_not_accepted(tiny_lw,
     assert metrics["rule"]["drives"]["W"]["status"] == "ACCEPTED"
     text = (tmp_path / "readout" / "report.md").read_text()
     assert "L: NOT ACCEPTED" in text and "W: ACCEPTED" in text
-    assert "not accepted for both L and W" in text
+    assert "accepted for W and not for L" in text
     assert "no hash of this table" in text.lower() or "No record holds a hash of this table" in text
 
 

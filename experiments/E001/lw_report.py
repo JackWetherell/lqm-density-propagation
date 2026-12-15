@@ -56,6 +56,11 @@ PAIR = f"{check.LW_SMALL}|{check.LW_LARGE}"
 DRIVE_NAME = {"L": "L, the local bump", "W": "W, the deeper wells"}
 WINDOW_NAME = {"g408": "all 408 points", "g208": "central 208 points", "wide": "central 168 points",
                "nom": "central 128 points"}
+# Dataset v1 as section 6 of the brief proposes it: trajectories in each electron sector.
+TRAJECTORIES_PER_SECTOR = 1680
+# The residual table prints ten significant digits. A value this close to a level, relatively,
+# can print as the level itself.
+TABLE_ROUNDING = 1e-9
 
 
 def systems() -> list[str]:
@@ -130,25 +135,47 @@ def held_for(drive: str, label: str, whole: dict, broken: dict) -> tuple[dict, l
     return held, absent
 
 
-def level_entry(held: dict[str, dict], level: float, t_au: np.ndarray) -> dict:
+def level_entry(held: dict[str, dict], level: float, t_au: np.ndarray,
+                stored_steps: dict[str, int | None] | None = None) -> dict:
     """Return, over the systems, the first sample above a level and the last one inside it.
 
     The last sample inside is the one before the first above, or the final sample of the run
-    when the level is never exceeded. It is None when sample 0 is already above.
+    when the level is never exceeded. It is None when sample 0 is already above. Every system
+    that is first above the level at that same sample is named in `limiting_systems`.
+
+    `stored_steps` holds, for some systems, the first sample above the level as the check
+    computed it from the densities at full precision. The table prints ten digits, so a value
+    a hair above the level can print as the level and read as inside. Where the two differ
+    and the table's value at the check's sample is the level to within its rounding, the
+    check's sample is taken and the system is listed in `taken_from_outcome`. Where they
+    differ by more, the two records contradict each other and ValueError is raised.
     """
     found = {key: box_readout.crossing(series, level) for key, series in held.items()}
+    resolved = []
+    for key, step in (stored_steps or {}).items():
+        if key not in found or step == found[key]["step"]:
+            continue
+        value = held[key]["value"][step] if step is not None else None
+        if value is None or abs(value - level) > TABLE_ROUNDING * level:
+            raise ValueError(f"for {key} the check found the first sample above {level:.0e} at "
+                             f"{step} and the table gives {found[key]['step']}")
+        found[key] = {"status": "MEASURED", "step": int(step),
+                      "time_au": float(held[key]["time_au"][step])}
+        resolved.append(key)
     crossed = {key: entry["step"] for key, entry in found.items() if entry["step"] is not None}
     final = t_au.size - 1
     if not crossed:
         return {"exceeded": False, "first_above_step": None, "first_above_au": None,
                 "last_inside_step": final, "inside_through_au": float(t_au[final]),
-                "limiting_system": None, "by_system": {key: None for key in found}}
-    first = min(crossed, key=crossed.get)
-    step = crossed[first]
-    return {"exceeded": True, "first_above_step": step, "first_above_au": found[first]["time_au"],
+                "limiting_system": None, "limiting_systems": [], "taken_from_outcome": resolved,
+                "by_system": {key: None for key in found}}
+    step = min(crossed.values())
+    limiting = sorted(key for key, value in crossed.items() if value == step)
+    return {"exceeded": True, "first_above_step": step, "first_above_au": found[limiting[0]]["time_au"],
             "last_inside_step": step - 1 if step > 0 else None,
             "inside_through_au": float(t_au[step - 1]) if step > 0 else None,
-            "limiting_system": first,
+            "limiting_system": limiting[0], "limiting_systems": limiting,
+            "taken_from_outcome": resolved,
             "by_system": {key: entry["time_au"] for key, entry in found.items()}}
 
 
@@ -170,7 +197,14 @@ def rule(distances: dict, broken: dict, stage: dict, t_au: np.ndarray) -> dict:
     largest D plus that system's allowance, and whether the largest such sum is still within
     the level.
     """
-    stored = (stage.get("check") or {}).get("pairs") or {}
+    checked = stage.get("check") or {}
+    if checked.get("status") == "RUN" and checked.get("verdict") != "PASS":
+        # Found by the reviewer: with the larger box's densities replaced the check failed and
+        # the report still printed "accepted". A failed check supports no answer.
+        return not_run("the check of the run did not pass ("
+                       + ", ".join(checked.get("failed_checks") or ["no verdict"])
+                       + "), so its measurements are not read as an answer")
+    stored = checked.get("pairs") or {}
     result = {}
     for drive in check.LW_DRIVEN:
         held, absent = held_for(drive, PAIR, distances, broken)
@@ -178,8 +212,16 @@ def rule(distances: dict, broken: dict, stage: dict, t_au: np.ndarray) -> dict:
             result[drive] = not_run("the distance is not measured at every sample for "
                                     + ", ".join(absent))
             continue
-        entry = {"levels": {check.level_key(level): level_entry(held, level, t_au)
-                            for level in box.LEVELS},
+        crossings = {key: ((stored.get(key) or {}).get(drive) or {}).get("crossing") for key in held}
+        try:
+            levels = {check.level_key(level): level_entry(
+                held, level, t_au, {key: value[check.level_key(level)]["step"]
+                                    for key, value in crossings.items() if value})
+                for level in box.LEVELS}
+        except ValueError as error:
+            result[drive] = not_run(f"the table and the check outcome contradict each other: {error}")
+            continue
+        entry = {"levels": levels,
                  "largest_d": largest_of(held),
                  "by_system": {key: {"max_d": float(series["value"].max()),
                                      "time_of_max_au": float(series["time_au"][int(series["value"].argmax())]),
@@ -456,6 +498,7 @@ def build(run_dir: Path | None, reproduction_dirs: list[Path], review_path: Path
         "verdict": decided, "verdict_reasons": reasons, "conditions": evidence_rule,
         "run": stage, "table": table, "rule": applied, "restricted": restricted,
         "escape": escape_summary(stage), "costs": costs(stage), "box_study": box_study(),
+        "comparison_box": comparison_box(review),
         "reliability": {
             "independent_route": readout.worst_row(rows, ("lw.independent",)) or not_run(
                 "no trajectory was compared with the independent route", "claude-numerics"),
@@ -482,7 +525,7 @@ def first_above_text(held: dict) -> str:
     """Write when a level is first exceeded, or that it never is."""
     if not held["exceeded"]:
         return "never"
-    return f"{held['first_above_au']:.2f} a.u. ({held['limiting_system']})"
+    return f"{held['first_above_au']:.2f} a.u. ({', '.join(held['limiting_systems'])})"
 
 
 def result_text(entry: dict) -> str:
@@ -497,7 +540,7 @@ def result_text(entry: dict) -> str:
     through = ("no sample" if held["inside_through_au"] is None
                else f"{held['inside_through_au']:.2f} a.u.")
     return (f"not accepted: D is first above 10⁻⁴ at {held['first_above_au']:.2f} a.u. "
-            f"({held['limiting_system']}), so the box agrees through {through}, and D reaches "
+            f"({', '.join(held['limiting_systems'])}), so the box agrees through {through}, and D reaches "
             f"{sci(worst['value'])} ({worst['system']} at {worst['time_au']:.2f} a.u.)")
 
 
@@ -505,9 +548,82 @@ def facts_text_validated(applied: dict) -> str:
     """Write the answer of the rule for the production box as a whole."""
     if applied.get("status") == "NOT RUN":
         return "not measured"
-    if applied.get("status") != "MEASURED":
+    drives = applied["drives"]
+    if any(drives[drive].get("status") == "NOT RUN" for drive in check.LW_DRIVEN):
         return "not measured for both L and W"
-    return "accepted for both L and W" if applied["validated"] else "not accepted for both L and W"
+    accepted = [drive for drive in check.LW_DRIVEN if drives[drive]["status"] == "ACCEPTED"]
+    if len(accepted) == len(check.LW_DRIVEN):
+        return "accepted for both L and W"
+    if not accepted:
+        return "accepted for neither L nor W"
+    refused = next(drive for drive in check.LW_DRIVEN if drive not in accepted)
+    return f"accepted for {accepted[0]} and not for {refused}"
+
+
+def comparison_box(review: dict) -> dict:
+    """Return the reviewer's direct measurement of the comparison box, if its scorecard has one.
+
+    The reviewer compares the ±80.9 bohr run, and the ±40.9 bohr run, with a box large enough
+    that its walls cannot matter within the run, by its independent route. It is outside the
+    protocol and decides nothing. It is the evidence on how good the comparison box was.
+    """
+    held = review.get("comparison_box") if review.get("status") == "RUN" else None
+    if not held:
+        return not_run("the reviewer's scorecard holds no direct comparison with a larger box",
+                       "claude-numerics")
+    try:
+        drives = {drive: {
+            "g808_error_central_408": held["largest_error_of_g808_on_the_central_408_points"][drive],
+            "g808_error_central_128": held["largest_error_of_g808_on_the_central_128_points"][drive],
+            "rule": held["rule_read_against_the_larger_box"][drive]} for drive in check.LW_DRIVEN}
+    except (KeyError, TypeError) as error:
+        return not_run(f"the scorecard's comparison lacks {error}", "claude-numerics")
+    return {"status": "MEASURED BY THE REVIEWER", "larger_box": held.get("larger_box"),
+            "largest_change_of_any_d": held.get("largest_change_of_any_D_g408"), "drives": drives}
+
+
+def planning_facts(metrics: dict) -> dict[str, str]:
+    """Return the named values that bear on what to generate: the duration the box supports for
+    the drives tested here, what Dataset v1 would cost at that duration and at the full one,
+    in this box and in the larger one, and the reviewer's measurement of the comparison box.
+
+    The costs are estimates: the measured mean cost per trajectory of this run, one process,
+    in proportion to the number of intervals, for 1,680 trajectories per sector.
+    """
+    named: dict[str, str] = {}
+    applied, held = metrics["rule"], (metrics["costs"].get("boxes") or {})
+    drives = applied.get("drives") or {}
+    usable = [drives[drive]["levels"][RULE]["last_inside_step"] for drive in check.LW_DRIVEN
+              if drives.get(drive, {}).get("status") not in (None, "NOT RUN")]
+    n_intervals, dt_au = check.VARIANTS[check.LW_SMALL][3], check.VARIANTS[check.LW_SMALL][2]
+    measured = len(usable) == len(check.LW_DRIVEN) and None not in usable
+    supported = min(usable) if measured else None
+    named["supported_intervals"] = str(supported) if measured else "not measured"
+    named["supported_au"] = f"{supported * dt_au:.2f}" if measured else "not measured"
+    hours = {}
+    for name, variant in (("small", check.LW_SMALL), ("large", check.LW_LARGE)):
+        sectors = held.get(variant) or {}
+        complete = len(sectors) == len(check.SECTORS)
+        hours[name] = (TRAJECTORIES_PER_SECTOR * sum(entry["wall_s"] for entry in sectors.values()) / 3600
+                       if complete else None)
+        named[f"wall_2e_{name}"] = fixed(sectors["2e"]["wall_s"], 1) if "2e" in sectors else "not measured"
+    named["hours_full"] = fixed(hours["small"], 1) if hours["small"] is not None else "not measured"
+    named["hours_large"] = fixed(hours["large"], 0) if hours["large"] is not None else "not measured"
+    named["hours_supported"] = (fixed(hours["small"] * supported / n_intervals, 1)
+                                if measured and hours["small"] is not None else "not measured")
+    quoted, worst = metrics["box_study"], (drives.get("L") or {}).get("largest_d")
+    named["ratio_L_bplus"] = (f"{worst['value'] / quoted['largest_d']['value']:.0f}"
+                              if worst and quoted.get("status") == "QUOTED" else "not measured")
+    larger = metrics["comparison_box"]
+    for drive in check.LW_DRIVEN:
+        entry = (larger.get("drives") or {}).get(drive)
+        named[f"g808_error_{drive}"] = sci(entry["g808_error_central_408"]["value"]) if entry else "not measured"
+    named["larger_box_answer"] = (
+        "not measured" if larger.get("status") == "NOT RUN" else
+        "the same answer at the same samples" if all(
+            entry["rule"].get("same_crossing_samples_as_against_g808") for entry in larger["drives"].values())
+        else "a different answer or different samples")
+    return named
 
 
 def facts(metrics: dict) -> dict[str, str]:
@@ -526,6 +642,12 @@ def facts(metrics: dict) -> dict[str, str]:
                                          f"{entry['largest_d']['time_au']:.2f} a.u." if measured else "not measured")
         named[f"first_strict_{drive}"] = first_above_text(entry["levels"][STRICT]) if measured else "not measured"
         named[f"first_rule_{drive}"] = first_above_text(entry["levels"][RULE]) if measured else "not measured"
+        for name, level in (("rule", RULE), ("strict", STRICT)):
+            through = entry["levels"][level]["inside_through_au"] if measured else None
+            named[f"through_{name}_{drive}"] = ("not measured" if not measured else
+                                                "no sample" if through is None else f"{through:.2f}")
+        named[f"over_{drive}"] = (str(sum(time is not None for time in entry["levels"][RULE]["by_system"].values()))
+                                  if measured else "not measured")
         for inner, name in ((check.LW_SMALL, "full"), ("nom", "128")):
             held = (entry.get("allowance") or {}).get(inner) if measured else None
             estimated = bool(held) and held.get("status") == "ESTIMATE"
@@ -542,6 +664,7 @@ def facts(metrics: dict) -> dict[str, str]:
         for inner, name in ((check.LW_SMALL, "g408"), ("nom", "nom")):
             named[f"escaped_{name}_{drive}"] = (sci(leaves["outside_mass"][inner]["value"])
                                                 if leaves.get("status") == "MEASURED" else "not measured")
+    named.update(planning_facts(metrics))
     quoted = metrics["box_study"]
     named["bplus_max_d"] = sci(quoted["largest_d"]["value"]) if quoted.get("status") == "QUOTED" else "not quoted"
     named["bplus_central_128"] = (sci(quoted["largest_central_128"]["value"])
@@ -614,10 +737,10 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
                 estimates.append(f"{drive}: nothing can return within the run, so no allowance is needed")
             elif held.get("status") == "ESTIMATE":
                 estimates.append(
-                    f"{drive}: {sci(held['mass'])} electrons beyond ±{abs(held['from_bohr']):g} bohr at "
-                    f"{held['time_au']:g} a.u. give an allowance of {sci(held['bound'])}. Largest D plus "
-                    f"allowance {sci(combined['value'])}, "
-                    f"{'within' if combined['within_rule'] else 'ABOVE'} 10⁻⁴")
+                    f"{drive}: at most {sci(held['mass'])} electrons beyond ±{abs(held['from_bohr']):g} bohr "
+                    f"at {held['time_au']:g} a.u. ({held['system']}), an allowance of {sci(held['bound'])}. "
+                    f"Largest sum of a system's D and its own allowance {sci(combined['value'])} "
+                    f"({combined['system']}), {'within' if combined['within_rule'] else 'ABOVE'} 10⁻⁴")
             window = metrics["restricted"][drive]["nom"]
             if window.get("status") == "MEASURED":
                 inner.append(f"{drive}: {where(window['largest'])}")
@@ -626,6 +749,12 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
         estimate = ("ESTIMATE of what the ±80.9 bohr box's own walls could add, from the speed limit of the "
                     "lattice. It decides nothing. " + ". ".join(estimates) + "." if estimates else
                     "The check stored no allowance.")
+        larger = metrics["comparison_box"]
+        if larger.get("status") != "NOT RUN":
+            estimate += (" MEASURED by the reviewer against a still larger box, outside the protocol: the "
+                         "±80.9 bohr run is within " + " and ".join(
+                             f"{sci(larger['drives'][drive]['g808_error_central_408']['value'])} ({drive})"
+                             for drive in check.LW_DRIVEN) + " on the production grid.")
         points = ("Largest D between the two boxes on the central 128 points, where a first model would "
                   "look. " + ". ".join(inner) + "." if inner else "Not measured.")
 
@@ -784,6 +913,32 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str]) -> 
         document.table(["Drive", "Points", "Probe", "Largest mass there (electrons)",
                         "Allowance 2√(M/N)", "Largest measured D on those points"], rows,
                        [0.6, 1.6, 2.2, 2.0, 1.4, 1.8])
+
+    larger = metrics["comparison_box"]
+    document.h(3, "Measured by the reviewer: the comparison box against a larger one")
+    if larger.get("status") == "NOT RUN":
+        document.p(missing(larger))
+    else:
+        box_report.add_note(document, note(notes, "larger_box"))
+        dt_au = check.VARIANTS[check.LW_SMALL][2]
+        rows = []
+        for drive in check.LW_DRIVEN:
+            entry = larger["drives"][drive]
+            held = entry["rule"]
+            inside = held.get("last_sample_inside_1e-4")
+            rows.append([drive,
+                         f"{sci(entry['g808_error_central_408']['value'])} "
+                         f"({entry['g808_error_central_408']['system']})",
+                         sci(entry["g808_error_central_128"]),
+                         "accepted" if held["accepted"] else "not accepted",
+                         "the whole run" if held["accepted"] else
+                         "no sample" if inside is None else f"{inside * dt_au:.2f} a.u.",
+                         f"{sci(held['largest_D'])} ({held['largest_system']})",
+                         "yes" if held.get("same_crossing_samples_as_against_g808") else "NO"])
+        document.table(["Drive", "±80.9 against the larger box, all 408 points",
+                        "The same, central 128 points", "Rule read against the larger box",
+                        "±40.9 agrees with the larger box through", "Largest D of ±40.9 against it",
+                        "Same samples as against ±80.9"], rows, [0.6, 1.9, 1.3, 1.3, 1.5, 1.8, 1.1])
 
     document.h(2, "5. Discussion and conclusion")
     box_report.add_note(document, note(notes, "discussion"))
