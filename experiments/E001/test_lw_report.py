@@ -71,7 +71,7 @@ def test_the_report_is_written_in_both_forms_with_its_figure(tiny_lw_report):
     assert metrics["command"].startswith("python experiments/E001/lw_report.py --run lw-t01 --out readout")
     assert "run_dir" not in metrics["run"]
     for sentence in ("It compares two finite boxes", "Labelled as an estimate throughout",
-                     "ESTIMATE of what the ±80.9 bohr box's own walls could add"):
+                     "ESTIMATE, from the speed limit of the lattice"):
         assert sentence in text, sentence
 
 

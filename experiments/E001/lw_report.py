@@ -732,22 +732,19 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
             parts.append(f"{drive}: {entry['status']}. Largest D {where(entry['largest_d'])}. First sample "
                          f"above 10⁻⁶: {first_above_text(entry['levels'][STRICT])}. Above 10⁻⁴: "
                          f"{first_above_text(entry['levels'][RULE])}")
-            held, combined = entry["allowance"][check.LW_SMALL], entry["with_allowance"]
-            if held.get("status") == "ESTIMATE" and not held["needed"]:
-                estimates.append(f"{drive}: nothing can return within the run, so no allowance is needed")
-            elif held.get("status") == "ESTIMATE":
-                estimates.append(
-                    f"{drive}: at most {sci(held['mass'])} electrons beyond ±{abs(held['from_bohr']):g} bohr "
-                    f"at {held['time_au']:g} a.u. ({held['system']}), an allowance of {sci(held['bound'])}. "
-                    f"Largest sum of a system's D and its own allowance {sci(combined['value'])} "
-                    f"({combined['system']}), {'within' if combined['within_rule'] else 'ABOVE'} 10⁻⁴")
+            held = entry["allowance"][check.LW_SMALL]
+            if held.get("status") == "ESTIMATE":
+                estimates.append(f"{sci(held['bound'])} ({drive})" if held["needed"]
+                                 else f"nothing can return within the run ({drive})")
             window = metrics["restricted"][drive]["nom"]
             if window.get("status") == "MEASURED":
                 inner.append(f"{drive}: {where(window['largest'])}")
         answer = ("Jack's rule: accepted for a drive if D between the two boxes is at most 10⁻⁴ at every "
                   "sample for all six systems. " + ". ".join(parts) + ".")
-        estimate = ("ESTIMATE of what the ±80.9 bohr box's own walls could add, from the speed limit of the "
-                    "lattice. It decides nothing. " + ". ".join(estimates) + "." if estimates else
+        estimate = ("ESTIMATE, from the speed limit of the lattice, of what the ±80.9 bohr box's own walls "
+                    "could add to D on the production grid: up to " + " and ".join(estimates) + ". The "
+                    "reviewer showed before the run that this allowance is too loose to certify "
+                    "anything at this level. It decides nothing." if estimates else
                     "The check stored no allowance.")
         larger = metrics["comparison_box"]
         if larger.get("status") != "NOT RUN":
