@@ -67,7 +67,7 @@ Lead's judgement, for Jack to decide: do not generate Dataset v1 at ±40.9 bohr 
 ## conclusion
 Under drives L and W the box with walls at ±40.9 bohr does not agree with the box at ±80.9 bohr to D = 10⁻⁴ for 32 a.u. It agrees through {through_rule_L} a.u. under L and through {through_rule_W} a.u. under W. Under B+ it agreed for the whole run.
 
-One recommendation: do not start Dataset v1 at ±40.9 bohr for 32 a.u. Choose first between a shorter trajectory and a smoother pulse. The shorter trajectory can be generated today and takes about {hours_supported} h. The smoother pulse needs one more run of this size before anything is generated, and may allow the full 32 a.u. or a smaller box. The lead would run that test first.
+One recommendation: do not start Dataset v1 at ±40.9 bohr for 32 a.u. Choose first between a shorter trajectory and a smoother pulse. The shorter trajectory needs no further test and takes about {hours_supported} h in one process, once the sampling law and the generator of Dataset v1 exist. The smoother pulse needs one more run of this size before anything is generated, and may allow the full 32 a.u. or a smaller box. The lead would run that test first.
 
 ## commands
 Run from the project root with the project environment, one BLAS thread, clean tree. The first three steps made the evidence at the run's revision. The reproduction repeated the second and third in a clean clone of that revision under a new run ID. The last two read the evidence at the report's own revision.
@@ -79,8 +79,8 @@ Run from the project root with the project environment, one BLAS thread, clean t
 | Check | python experiments/E001/check.py --stage lw --run-dir runs/E001/lw-001 |
 | Reproduce, in a clean clone | python experiments/E001/run.py --stage lw --run-dir runs/E001/lw-r01, then python experiments/E001/check.py --stage lw --run-dir runs/E001/lw-r01 |
 | Compare | python experiments/E001/compare_runs.py runs/E001/lw-001 runs/E001/lw-r01 --out runs/E001/lw-r01-compare |
-| Report | python experiments/E001/lw_report.py --run runs/E001/lw-001 --reproduction runs/E001/lw-r01-compare --out runs/E001/lw-001/readout |
+| Report | python experiments/E001/lw_report.py --run runs/E001/lw-001 --reproduction runs/E001/lw-r01-compare --out runs/E001/lw-001/readout-b |
 
-Without the --reproduction argument the report has no reproduction in evidence and its verdict is BLOCKED.
+Without the --reproduction argument the report has no reproduction in evidence and its verdict is BLOCKED. A first copy of this report, in `readout`, was made one commit earlier and is superseded: one sentence of its conclusion said the shorter trajectory could be generated today, which left out that Dataset v1 has no sampling law or generator yet.
 
 Machine-readable results are beside this report: metrics.json, residuals_summary.csv, manifest_compact.json and test_log.txt. The full residual table stays with the run, and its SHA-256 is in the check outcome. Raw trajectories stay local, outside Git.
