@@ -36,3 +36,13 @@ metadata:
 - Verified: `ast.dump(ast.parse(a)) == ast.dump(ast.parse(b))` shows that two versions of a module differ in comments only.
 - Verified: a checker run from the main checkout records a dirty tree when another agent has uncommitted edits there. Diff the modules the check imports against the reviewed commit before and after.
 - The head of the working branch can move during a review. Record the revision reviewed and diff the reviewed functions against the new head before returning.
+
+## 2026-12-15, review of a report reader
+
+- Verified: `pytest` puts `tmp_path` and session fixtures under the system temporary directory by default, outside a task's scratch directory. Pass `--basetemp=<scratch>/pytest-tmp-<name>` from the first run on, with `-p no:cacheprovider`, and `PYTHONDONTWRITEBYTECODE=1` or `python -B` so that nothing is written into the checkout.
+- Verified: `git clone -q --local --no-hardlinks <main> <scratch>/clone` gives an independent tree at the current head in under a second. The project's Git helper then works inside it, the main checkout is untouched, and `git checkout -- <path>` in the clone restores a mutated file. The clone has no `runs/` and no `.venv/`: run with the main checkout's interpreter.
+- Verified: tests that take no session fixture ran in about one second for thirty of them. The two report test files together cost about a minute and a half of one-thread CPU, nearly all of it in the session fixtures and in whole-report generation. One whole report cost about the same. Count both against a compute limit before planning how many corruptions go through the command.
+- Verified: a harness that calls the reader's functions in one process handled about forty-five corrupted inputs, each with a 40 MB table rewritten and reread, in under a minute of one-thread CPU.
+- Verified: the search tool refuses long alternations combined with bounded repeats ("exceeds complexity limits"). Use a short Python `re` scan over sentences instead.
+- Verified: importing a project module by bare name from a scratch script needs `sys.path.insert(0, "<main>/experiments/<experiment>")` and `MPLBACKEND=Agg` when the module draws figures.
+- Another agent may modify a tracked file during a review. A report made meanwhile records a dirty tree. Note `git status` before and after and say which file it was.
