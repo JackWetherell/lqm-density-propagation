@@ -3,7 +3,11 @@
 Run from the project root after run.py and check.py:
 
     python experiments/E001/box_report.py --box runs/E001/box-001 --pilot runs/E001/pilot-001 \
-        --out runs/E001/box-001/readout
+        --reproduction runs/E001/box-r01-compare-2 --out runs/E001/box-001/readout-r2
+
+Each --reproduction names a directory written by compare_runs.py. Without one the verdict is
+BLOCKED, since no reproduction is then in evidence. The command a report was made with is
+printed in the report itself.
 
 Writes report.md and report.pdf from one document model, with metrics.json, the residual table
 of the accepted check, a summary of it, a compact manifest, the test log and the figures. The
@@ -31,11 +35,17 @@ import box
 import box_figures
 import box_readout
 import check
+import model_budget
 import readout
 import report
 from report import Document, fixed, limit, located, measured, mebibytes, missing, note, sci
 
 HERE = Path(__file__).resolve().parent
+READOUT_REVISION = 2  # of the report of box-001. Revision 1 is kept in report-box/.
+# The code that turns checked evidence into the report's numbers. A review of the reader names
+# the revision it read, and counts only while these files are as they were then.
+READER_FILES = ("box.py", "box_readout.py", "box_report.py", "compare_runs.py")
+READER_REVIEW_KEYS = ("reviewer", "reviewed_code_sha", "recommendation", "summary")
 NOTES = HERE / "box_notes.md"
 REVIEW = HERE / "review"
 QUESTION = ("How large must the box be, and for how long can a trajectory run, before the hard "
@@ -61,12 +71,14 @@ def time_au(value: float | None, absent: str = "not crossed") -> str:
 
 
 def certified_text(held: dict | None) -> str:
-    """Write until when the reference is certified for one candidate at one level."""
+    """Write through which sample the reference is certified for one candidate at one level."""
     if held is None:
         return "not measured"
     if held["certified_throughout"]:
         return "throughout the run"
-    return f"until {held['lapses_at_au']:.2f} a.u. ({held['limiting_system']})"
+    through = held["certified_through_au"]
+    return (("at no sample" if through is None else f"through {through:.2f} a.u.")
+            + f" (first sample not certified at {held['lapses_at_au']:.2f} a.u., {held['limiting_system']})")
 
 
 def protocol_revision() -> str:
@@ -75,30 +87,110 @@ def protocol_revision() -> str:
     return match.group(1) if match else "unknown"
 
 
-def adequate_text(entry: dict, *, brief: bool = False) -> str:
-    """Write one adequacy entry as a duration with its status.
+def through_text(entry: dict) -> str:
+    """Write the last sample a box is adequate through, as a time."""
+    through = entry["adequate_through_au"]
+    return "no sample" if through is None else f"{through:.2f} a.u."
 
-    The full form names the limiting system and the bracket of the crossing. The brief form,
-    for the one-sheet readout, gives the duration alone.
+
+def adequate_text(entry: dict, *, brief: bool = False) -> str:
+    """Write one adequacy entry: the last sample the box is adequate through, and what ends it.
+
+    The duration is always that of the last sample inside the level. The first sample above
+    it, or the first one the reference is not certified for, is named beside it and is never
+    part of the duration. The brief form, for the one-sheet readout, gives the duration alone.
     """
     if entry["status"] == "NOT CROSSED":
-        return f"the whole {entry['adequate_until_au']:g} a.u."
+        return f"the whole {entry['adequate_through_au']:g} a.u."
     if entry["status"] == "CROSSED":
         if brief:
-            return f"{entry['adequate_until_au']:.2f} a.u."
+            return through_text(entry)
         bracket = entry.get("bracket_au")
-        between = ("" if not bracket or None in bracket
-                   else f", between {bracket[0]:.2f} and {bracket[1]:.2f}")
-        return f"{entry['adequate_until_au']:.2f} a.u. ({entry['limiting_system']}{between})"
+        between = ("" if not bracket or None in bracket else
+                   f"; 0.9 and 1.1 of the level first passed at {bracket[0]:.2f} and {bracket[1]:.2f}")
+        return (f"{through_text(entry)} (first sample above at {entry['first_excluded_au']:.2f} a.u., "
+                f"{entry['limiting_system']}{between})")
     seen = ("" if entry["departure_seen_au"] is None
             else f", departure seen at {entry['departure_seen_au']:.2f} a.u.")
-    return (f"at least {entry['adequate_until_au']:.2f} a.u., reference not certified "
-            f"after that{seen}")
+    return (f"at least {through_text(entry)}, reference not certified from "
+            f"{entry['first_excluded_au']:.2f} a.u.{seen}")
+
+
+def reader_review(review_dir: Path | None) -> dict:
+    """Return the independent review of this revision's reader, or why there is none.
+
+    The scorecard of the box study reviews the run and its check. A revision of the report
+    changes only the code that reads them, and a review of that code is recorded separately,
+    in `readout-box-rN.json` beside the scorecards. It names the commit it read.
+    `reader_unchanged` says whether the reader files are the same at the report's commit.
+    """
+    path = None if review_dir is None else review_dir / f"readout-box-r{READOUT_REVISION}.json"
+    if path is None or not path.exists():
+        return readout.not_run("the reader of this revision has not been reviewed independently",
+                               "claude-numerics")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    absent = [key for key in READER_REVIEW_KEYS if key not in record]
+    if absent:
+        return readout.not_run(f"{path.name} lacks {', '.join(absent)}", "claude-numerics")
+    unchanged = check.generator.git("diff", "--quiet", str(record["reviewed_code_sha"]), "HEAD", "--",
+                                    *(f"experiments/E001/{name}" for name in READER_FILES)) is not None
+    return {"status": "RUN", **{key: record[key] for key in READER_REVIEW_KEYS},
+            "file": path.name, "reader_unchanged": unchanged}
+
+
+def reader_review_text(review: dict) -> str:
+    """Write the state of the reader's review as one or two sentences."""
+    if review.get("status") != "RUN":
+        return "Revision 2's reader has not been reviewed by it."
+    text = (f"It then reviewed the reader of this revision at {str(review['reviewed_code_sha'])[:7]} "
+            f"and recommends: {review['recommendation']}. {review['summary']}")
+    return text if review["reader_unchanged"] else (
+        text + " The reader files have changed since that review, which therefore does not cover them.")
+
+
+def command_line(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[Path],
+                 out: Path, skip_tests: bool) -> str:
+    """Return the command that makes this report, as it would be typed from the project root.
+
+    Paths inside the project are written relative to it. A path outside it is written as its
+    last component only, so a report never carries a machine's directory layout.
+    """
+    def shown(path: Path) -> str:
+        try:
+            return path.resolve().relative_to(report.PROJECT_ROOT).as_posix()
+        except ValueError:
+            return path.name
+
+    parts = ["python experiments/E001/box_report.py"]
+    if box_dir is not None:
+        parts.append(f"--box {shown(box_dir)}")
+    if pilot_dir is not None:
+        parts.append(f"--pilot {shown(pilot_dir)}")
+    parts += [f"--reproduction {shown(directory)}" for directory in reproduction_dirs]
+    parts.append(f"--out {shown(out)}")
+    if skip_tests:
+        parts.append("--skip-tests")
+    return " ".join(parts)
 
 
 # --------------------------------------------------------------------------------------------
 # Named values that the notes may quote
 # --------------------------------------------------------------------------------------------
+
+class Facts(dict):
+    """Named values for the notes. An unknown name is an error, with one exception: the names
+    of a worker's measure that was not made read "not measured", since their list comes from
+    the measure itself and is not known without it."""
+
+    def __init__(self, named: dict[str, str], unmeasured: tuple[str, ...] = ()) -> None:
+        super().__init__(named)
+        self.unmeasured = unmeasured
+
+    def __missing__(self, key: str) -> str:
+        if self.unmeasured and key.startswith(self.unmeasured):
+            return "not measured"
+        raise KeyError(key)
+
 
 def facts(metrics: dict) -> dict[str, str]:
     """Return the named, formatted measured values that box_notes.md may quote.
@@ -114,7 +206,11 @@ def facts(metrics: dict) -> dict[str, str]:
             held = (entry.get("levels") or {}).get(level)
             named[f"adequate_{name}_{candidate}"] = adequate_text(held) if held else "not measured"
             named[f"adequate_{name}_{candidate}_au"] = (
-                f"{held['adequate_until_au']:.2f}" if held else "not measured")
+                "not measured" if not held else "no sample" if held["adequate_through_au"] is None
+                else f"{held['adequate_through_au']:.2f}")
+            named[f"first_above_{name}_{candidate}_au"] = (
+                "not measured" if not held else "not crossed" if held["first_excluded_au"] is None
+                else f"{held['first_excluded_au']:.2f}")
     smallest = adequacy.get("smallest_adequate_for_whole_run")
     named["smallest_adequate_box"] = wall(smallest) if smallest else "none of the three"
 
@@ -178,11 +274,13 @@ def facts(metrics: dict) -> dict[str, str]:
         named[f"starts_{duration}"] = f"{counted['per_trajectory']['eight_targets']:,}"
         named[f"pairs_{duration}"] = f"{counted['per_trajectory']['nine_targets']:,}"
     named.update(derived_facts(metrics))
+    named.update(finite_box_facts(metrics))
     reliability = metrics["reliability"]
     named["independent_d"] = located(reliability["independent_route"])
     named["tests"] = metrics["tests"].get("summary", "not run")
     named.update(dataset_facts(metrics))
-    return named
+    return Facts(named, tuple(f"{part}_" for part in ("repeats", "diversity")
+                              if metrics["dataset"][part].get("status") == "NOT RUN"))
 
 
 def derived_facts(metrics: dict) -> dict[str, str]:
@@ -197,10 +295,10 @@ def derived_facts(metrics: dict) -> dict[str, str]:
     dt_au, full_au = check.VARIANTS["nom"][2], check.VARIANTS["nom"][2] * check.VARIANTS["nom"][3]
     held = adequacy.get("candidates") or {}
     for name, level in (("rule", RULE), ("strict", STRICT)):
-        times = [((held.get(c) or {}).get("levels") or {}).get(level, {}).get("adequate_until_au")
+        times = [((held.get(c) or {}).get("levels") or {}).get(level, {}).get("adequate_through_au")
                  for c in check.BOX_CANDIDATES]
         crossed = all(((held.get(c) or {}).get("levels") or {}).get(level, {}).get("status") == "CROSSED"
-                      for c in check.BOX_CANDIDATES)
+                      for c in check.BOX_CANDIDATES) and None not in times
         if not crossed:
             named[f"gain_{name}"] = named[f"speed_{name}"] = named[f"wall_for_whole_run_{name}"] = "not measured"
             continue
@@ -212,23 +310,34 @@ def derived_facts(metrics: dict) -> dict[str, str]:
     for candidate in check.BOX_CANDIDATES:
         entry = ((held.get(candidate) or {}).get("levels") or {}).get(RULE)
         projected = ((costs.get("projection") or {}).get(candidate) or {}).get(f"{full_au:g}")
-        if entry is None or projected is None:
-            for key in ("intervals", "starts", "hours", "gib"):
-                named[f"{key}_{candidate}_adequate"] = "not measured"
+        for key in ("intervals", "starts", "hours", "gib"):
+            named[f"{key}_{candidate}_adequate"] = "not measured"
+        if entry is None:
             continue
-        intervals = int(np.floor(entry["adequate_until_au"] / dt_au + 1e-9))
-        share = intervals / check.VARIANTS["nom"][3]
+        intervals = usable_intervals(entry)
         named[f"intervals_{candidate}_adequate"] = str(intervals)
-        named[f"starts_{candidate}_adequate"] = str(len(box_readout.windows.valid_intervals(
-            intervals, box_readout.HISTORY, box_readout.TARGETS)))
-        named[f"hours_{candidate}_adequate"] = fixed(projected["wall_hours"] * share, 1)
-        named[f"gib_{candidate}_adequate"] = fixed(projected["disk_gib"] * share, 1)
+        named[f"starts_{candidate}_adequate"] = str(usable_starts(entry))
+        if projected is not None:
+            share = intervals / check.VARIANTS["nom"][3]
+            named[f"hours_{candidate}_adequate"] = fixed(projected["wall_hours"] * share, 1)
+            named[f"gib_{candidate}_adequate"] = fixed(projected["disk_gib"] * share, 1)
     wide = costs.get("wide_simulation")
     named["hours_wide_simulation"] = fixed(wide["wall_hours"], 1) if wide else "not measured"
     named["gib_wide_simulation_whole"] = fixed(wide["disk_gib_whole"], 1) if wide else "not measured"
     named["gib_wide_simulation_central"] = fixed(wide["disk_gib_central_block"], 1) if wide else "not measured"
     reference = (costs.get("boxes") or {}).get(check.BOX_REFERENCE)
     named["wall_2e_reference"] = fixed(reference["sectors"]["2e"]["wall_s"], 1) if reference else "not measured"
+    # The same driven case for L and W on the reference and the certifier: what it would cost.
+    certifier = (costs.get("boxes") or {}).get(check.BOX_CERTIFIER)
+    named["lw_trajectories"] = str(len(check.SENTINELS) * len(check.SECTORS) * 2 * 2)
+    named["lw_minutes"] = "not measured" if not reference or not certifier else fixed(
+        len(check.SENTINELS) * 2 * sum(held["sectors"][sector]["wall_s"] for held in (reference, certifier)
+                                       for sector in check.SECTORS) / 60, 0)
+    whole = model_budget.grid_budget(check.VARIANTS[check.BOX_REFERENCE][0])
+    nominal = model_budget.grid_budget(check.VARIANTS["nom"][0])
+    named["tokens_reference"] = str(whole["tokens"])
+    named["budget_cost_reference"] = (
+        f"{whole['multiply_adds']['total'] / nominal['multiply_adds']['total']:.1f}")
     resources = (metrics["box"].get("resources") or {}) if metrics["box"].get("status") == "RUN" else {}
     named["run_minutes"] = fixed(resources["wall_s"] / 60, 0) if resources.get("wall_s") else "not measured"
     named["run_peak_gib"] = (fixed(resources["peak_rss_mib"] / 1024, 1) if resources.get("peak_rss_mib")
@@ -243,6 +352,61 @@ def derived_facts(metrics: dict) -> dict[str, str]:
                 named[f"edge_ratio_{drive}_{sector}"] = f"{drives[drive]['largest'] / drives['B+']['largest']:.1f}"
             else:
                 named[f"edge_ratio_{drive}_{sector}"] = "not measured"
+    return named
+
+
+def usable_intervals(entry: dict) -> int:
+    """Return the number of intervals a box is adequate for: the frame number of the last
+    sample inside the level, since a run of K intervals ends at frame K."""
+    return entry["last_adequate_step"] or 0
+
+
+def usable_starts(entry: dict) -> int:
+    """Return the training starts with eight targets that fit inside the adequate samples."""
+    intervals = usable_intervals(entry)
+    if intervals < 1:
+        return 0
+    return len(box_readout.windows.valid_intervals(intervals, box_readout.HISTORY, box_readout.TARGETS))
+
+
+def finite_box_facts(metrics: dict) -> dict[str, str]:
+    """Return the named values on the agreement of the two largest boxes, on the probe
+    sensitivity and on the residual table."""
+    named: dict[str, str] = {}
+    agreement = metrics["agreement"]
+    for candidate in check.BOX_CANDIDATES:
+        held = (agreement.get("windows") or {}).get(candidate)
+        worst = held["largest"] if held else None
+        named[f"agreement_{candidate}"] = sci(worst["value"]) if worst else "not measured"
+        named[f"agreement_{candidate}_where"] = (
+            f"{worst['system']} at {worst['time_au']:.2f} a.u." if worst else "not measured")
+        for name, level in (("strict", STRICT), ("rule", RULE)):
+            first = held["first_above"].get(level) if held else None
+            named[f"agreement_{candidate}_first_{name}"] = (
+                "not measured" if not held else "at no time in the run" if first is None
+                else f"at {first['time_au']:.2f} a.u. ({first['system']})")
+    named["agreement_table_difference"] = sci(agreement.get("largest_difference_from_table"))
+    sensitivity = metrics["sensitivity"]
+    measured = sensitivity.get("status") == "MEASURED"
+    named["sensitivity_radius"] = f"{sensitivity['radius_bohr']:.1f}" if measured else "not measured"
+    named["sensitivity_probe_mass"] = sci(sensitivity["probe"]["mass"]) if measured else "not measured"
+    named["sensitivity_probe_bound"] = sci(sensitivity["probe"]["bound"]) if measured else "not measured"
+    if measured:
+        moved = sensitivity["lapses_moved"]
+        shifts = [abs(c["lapse_au"]["sensitivity"] - c["lapse_au"]["protocol"]) for c in moved
+                  if None not in c["lapse_au"].values()]
+        named["sensitivity_lapses"] = (
+            "no lapse of the certificate moves" if not moved else
+            f"{len(moved)} of {len(sensitivity['changes'])} lapses of the certificate move"
+            + (f", by at most {max(shifts):.2f} a.u." if len(shifts) == len(moved) else ""))
+        named["sensitivity_adequacy"] = ("no adequate duration changes" if sensitivity["adequacy_unchanged"]
+                                         else "an adequate duration changes")
+    else:
+        named["sensitivity_lapses"] = named["sensitivity_adequacy"] = "not measured"
+    table = metrics["table"]
+    named["table_rows"] = f"{table['rows_read']:,}" if table.get("status") == "READ" else "not measured"
+    named["planned_trajectories"] = str(len(check.box_ids(None)))
+    named["readout_review"] = reader_review_text(metrics.get("reader_review") or {})
     return named
 
 
@@ -337,8 +501,10 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
     """Page 1: the decision first, then the evidence, on one sheet."""
     stage = metrics["box"]
     document.page_break(single_sheet=True)
-    document.h(1, "E001 · Box study · Experimental readout")
-    document.p(f"Protocol Revision {protocol_revision()}, SHA-256 {metrics['protocol_sha256'][:12]}. "
+    document.h(1, f"E001 · Box study · Experimental readout · Revision {READOUT_REVISION}")
+    document.p(f"Readout revision {READOUT_REVISION} of the same run and check, after Athena's review "
+               f"of revision 1, which is kept unchanged. "
+               f"Protocol Revision {protocol_revision()}, SHA-256 {metrics['protocol_sha256'][:12]}. "
                f"Brief Revision 1, "
                f"SHA-256 {metrics['brief_sha256'][:12]}. Report generated {generated_utc} UTC at "
                f"report code {str(metrics['report_code_sha'])[:7]}. Box run: "
@@ -385,8 +551,8 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
                            for entry in adequacy["candidates"].values()
                            if entry.get("status") == "MEASURED"
                            and entry["levels"][RULE]["limiting_system"]})
-        sensitivity = ("Adequate up to the first departure from the reference (±40.9 bohr), the "
-                       "earliest of six systems, inside the span the ±80.9 bohr box certifies. "
+        sensitivity = ("Adequate through the last sample inside the level of the reference (±40.9 "
+                       "bohr), over six systems. The first sample above it is not counted. "
                        + ". ".join(parts) + "."
                        + (f" Limiting system: {', '.join(limiting)}." if limiting else ""))
 
@@ -482,7 +648,7 @@ def pair_rows(metrics: dict, labels: list[str]) -> list[list[str]]:
         worst, ratio = extremes["max_d"], extremes["response_ratio"]
         cells += [f"{sci(worst['value'])} ({worst['system']}, t = {worst['time_au']:.2f} a.u.)",
                   f"{fixed(ratio['value'], 4)} ({ratio['system']})" if ratio else "not measured",
-                  "; ".join(table["missing"]) or "none"]
+                  box_readout.unmeasured(table) or "none"]
         rows.append(cells)
     return rows
 
@@ -498,6 +664,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
                          for a in check.BOX_CANDIDATES + (check.BOX_REFERENCE,)]
 
     document.page_break()
+    document.h(2, "Revision note")
+    add_note(document, note(notes, "revision"))
     document.h(2, "1. Aim and method")
     add_note(document, note(notes, "aim_and_method"))
 
@@ -523,6 +691,24 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
                        "with the stored density to the limit in the table above.")
     else:
         document.p(missing(stage.get("check") if stage.get("status") == "RUN" else stage))
+    table, binding = metrics["table"], metrics["pilot"]["binding"]
+    if table.get("status") == "READ":
+        hashed = ("which equals the hash the check recorded" if table["sha256_recorded"] else
+                  "the check was made before checks recorded a hash of their table, so the row "
+                  "counts are what holds it")
+        document.p(f"Residual table as read: {table['rows_read']:,} rows, where the check recorded "
+                   f"{table['rows_recorded']:,}, and the count of every comparison "
+                   + ("equals the check's." if not table["problems"] else
+                      "does not: " + "; ".join(table["problems"]) + ".")
+                   + f" SHA-256 {table['sha256']}, {hashed}. Per-frame series that are not whole: "
+                   + ("none." if not table["series_not_whole"] else "; ".join(
+                       f"{name} ({reason})" for name, reason in table["series_not_whole"].items()) + "."))
+    else:
+        document.p("Residual table: " + missing(table))
+    document.p("Pilot given to the report: " + (
+        f"{binding['run_id']}, manifest {binding['manifest_sha256'][:12]}, {binding['check_id']}, the "
+        "one the box check accepted, and still a current PASS." if binding["status"] == "BOUND"
+        else f"{binding['status']} ({binding['reason']}). Nothing was read from it."))
     add_note(document, note(notes, "validation"))
     reproductions = metrics["reproductions"]
     document.h(3, "Clean-clone reproduction")
@@ -544,7 +730,8 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
     document.h(2, "3. Differences between the boxes")
     add_note(document, note(notes, "differences"))
     figure(document, captions, "pairs.png")
-    document.table(["Pair", "First crossing of 10⁻⁶", "First crossing of 10⁻⁴", "Largest D",
+    document.table(["Pair", "First sample above 10⁻⁶, range over the systems",
+                    "First sample above 10⁻⁴, range over the systems", "Largest D",
                     "Response ratio", "Missing"], pair_rows(metrics, candidates),
                    [1.5, 2.2, 2.2, 2.2, 1.4, 0.8])
     rows = []
@@ -567,12 +754,30 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
     document.h(2, "4. Each candidate against the reference")
     add_note(document, note(notes, "reference"))
     figure(document, captions, "reference.png")
-    document.table(["Pair", "First crossing of 10⁻⁶", "First crossing of 10⁻⁴", "Largest D",
+    document.table(["Pair", "First sample above 10⁻⁶, range over the systems",
+                    "First sample above 10⁻⁴, range over the systems", "Largest D",
                     "Response ratio", "Missing"],
                    pair_rows(metrics, against_reference + against_certifier),
                    [1.5, 2.2, 2.2, 2.2, 1.4, 0.8])
     certified, adequacy = metrics["certificate"], metrics["adequacy"]
-    document.h(3, "How far the reference can be trusted")
+    agreement = metrics["agreement"]
+    document.h(3, "Measured: how far the two largest boxes agree")
+    if agreement.get("status") != "MEASURED":
+        document.p(missing(agreement))
+    else:
+        add_note(document, note(notes, "agreement"))
+        rows = []
+        for candidate, held in agreement["windows"].items():
+            worst = held["largest"]
+            first = [held["first_above"][level] for level in (STRICT, RULE)]
+            rows.append([f"central {held['points']} points (within {wall(candidate)})",
+                         f"{sci(worst['value'])} ({worst['system']}, t = {worst['time_au']:.2f} a.u.)",
+                         *("never" if entry is None else f"{entry['time_au']:.2f} a.u. ({entry['system']})"
+                           for entry in first)])
+        document.table(["Points compared", "Largest D between the ±40.9 and ±80.9 bohr runs",
+                        "First sample above 10⁻⁶", "First sample above 10⁻⁴"], rows,
+                       [2.2, 3.0, 1.8, 1.4])
+    document.h(3, "The protocol's certificate, and the estimate it rests on")
     if certified.get("status") == "NOT RUN":
         document.p("Reference certificate: " + missing(certified))
     else:
@@ -597,19 +802,44 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
         probe = support["probe"]
         edge = support["largest_edge_population"]
         document.p(
-            f"The certifier's own walls, at ±{support['wall_bohr']:g} bohr. At the lattice's largest "
-            "speed, 5 bohr per a.u., they cannot be felt inside a candidate before "
+            f"ESTIMATE, not a measurement: the certifier's own walls, at ±{support['wall_bohr']:g} bohr. "
+            "A wave packet on this lattice travels at 5 bohr per a.u. at most, so the bulk of "
+            "anything they reflect arrives inside a candidate no earlier than "
             + ", ".join(f"{felt[c]:.1f} a.u. ({wall(c)})" for c in check.BOX_CANDIDATES)
-            + f". From then on the certificate bound includes a bound on the certifier itself. It "
-            f"comes from the mass at or beyond ±{abs(probe['from_bohr']):g} bohr at t = "
-            f"{probe['time_au']:g} a.u., before anything has come back: at most "
-            f"{sci(probe['mass'])} electrons ({probe['system']}), which can move D inside by at most "
-            f"{sci(probe['bound'])}. For the record, and certifying nothing: the largest population "
-            f"within 1 bohr of the certifier's walls at any time is "
+            + ". The propagator is not exactly zero ahead of that front. Its tail falls off faster "
+            "than exponentially but is there: for the free three-point lattice at dx = 0.2 bohr the "
+            "amplitude 26 sites out after 1 a.u. is |J₂₆(25)|, which is not zero although the front "
+            "has covered 25 sites. From those times on the protocol adds an allowance for the "
+            f"certifier itself, from the mass at or beyond ±{abs(probe['from_bohr']):g} bohr at t = "
+            f"{probe['time_au']:g} a.u.: at most {sci(probe['mass'])} electrons ({probe['system']}), "
+            f"taken to move D inside by at most {sci(probe['bound'])}. That allowance is 2√(M/N). It is "
+            "exact for one electron and leaves out a term linear in M for two, and its radius "
+            "assumes emission when the pulse starts. For the record, and certifying nothing: the "
+            "largest population within 1 bohr of the certifier's walls at any time is "
             f"{sci(edge['value']) if edge else 'not measured'} electrons, that of the reference's walls "
             f"{sci(support['largest_reference_edge_population'])} electrons, and the time integral of "
             f"the stored flux through ±20.9 bohr reproduces the mass beyond it to "
             f"{sci(support['largest_flux_continuity_error'])} electrons.")
+    sensitivity = metrics["sensitivity"]
+    document.h(3, "Sensitivity of the certificate to the probe radius")
+    if sensitivity.get("status") != "MEASURED":
+        document.p(missing(sensitivity))
+    else:
+        add_note(document, note(notes, "sensitivity"))
+        rows = []
+        for change in sensitivity["changes"]:
+            lapse, last = change["lapse_au"], change["last_adequate_step"]
+            dt_au = check.VARIANTS["nom"][2]
+            rows.append([wall(change["candidate"]), LEVEL_NAME[change["level"]],
+                         *(time_au(lapse[key], "never") for key in ("protocol", "sensitivity")),
+                         *("no sample" if last[key] is None else f"{last[key] * dt_au:.2f} a.u."
+                           for key in ("protocol", "sensitivity"))])
+        document.table(
+            ["Candidate box", "Level of D",
+             f"First sample not certified, probe at ±{sensitivity['protocol_radius_bohr']:g} bohr (protocol)",
+             f"The same, probe at ±{sensitivity['radius_bohr']:g} bohr",
+             "Adequate through, protocol", f"Adequate through, probe at ±{sensitivity['radius_bohr']:g} bohr"],
+            rows, [1.2, 0.9, 2.2, 1.8, 1.5, 1.8])
     document.h(3, "The adequacy rule applied")
     if adequacy.get("status") == "NOT RUN":
         document.p("Adequacy: " + missing(adequacy))
@@ -620,18 +850,22 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
             if entry.get("status") != "MEASURED":
                 rows.append([wall(candidate), missing(entry), "", "", "", ""])
                 continue
-            usable = entry["levels"][RULE]["adequate_until_au"]
-            intervals = int(np.floor(usable / check.VARIANTS["nom"][2] + 1e-9))
             direct = [entry["levels"][level]["against_certifier_au"] for level in (RULE, STRICT)]
             rows.append([wall(candidate), str(entry["points"]), adequate_text(entry["levels"][RULE]),
                          adequate_text(entry["levels"][STRICT]),
                          " and ".join("not measured" if value is None else value
                                       if isinstance(value, str) else f"{value:.2f} a.u."
                                       for value in direct),
-                         f"{intervals} of {check.VARIANTS['nom'][3]}"])
-        document.table(["Candidate box", "Points", "Adequate at D = 10⁻⁴ (the rule)",
-                        "Adequate at D = 10⁻⁶", "First departure from the ±80.9 box, 10⁻⁴ and 10⁻⁶",
-                        "Intervals inside the rule"], rows, [1.1, 0.6, 2.3, 2.3, 2.0, 1.1])
+                         f"{usable_intervals(entry['levels'][RULE])} of {check.VARIANTS['nom'][3]} "
+                         f"intervals, {usable_starts(entry['levels'][RULE])} starts"])
+        document.table(["Candidate box", "Points", "Adequate through, at D = 10⁻⁴ (the rule)",
+                        "Adequate through, at D = 10⁻⁶",
+                        "First sample above, against the ±80.9 box, 10⁻⁴ and 10⁻⁶",
+                        "Inside the rule: intervals and starts with eight targets"],
+                       rows, [1.0, 0.6, 2.5, 2.5, 1.6, 1.4])
+        document.p("Adequate through: the time of the last stored sample inside the level, over the "
+                   "six systems. The first sample above the level is one step of 0.05 a.u. later and "
+                   "is not part of the duration, of the intervals or of the starts.")
 
     document.page_break()
     document.h(2, "5. Evidence of reflection")
@@ -717,6 +951,11 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
     add_note(document, note(notes, "conclusion"))
     document.h(3, "Commands, hashes and tables")
     add_note(document, note(notes, "commands"))
+    if metrics.get("command"):
+        document.p(f"This report was made with: {metrics['command']}")
+    if not isinstance(metrics["reproductions"], dict):
+        document.p("Comparisons given to it: " + "; ".join(
+            f"{c['reproduction_run']} against {c['recorded_run']}" for c in metrics["reproductions"]) + ".")
     if stage.get("status") == "RUN":
         pilot = stage.get("pilot") or {}
         document.p(f"Box run {stage['run_id']}: source revision {stage['code_sha']}, manifest "
@@ -793,8 +1032,10 @@ def make_figures(metrics: dict, box_dir: Path | None, pilot_dir: Path | None,
     """Draw every figure whose data exist. Returns file name -> caption."""
     captions: dict[str, str] = {}
     _, check_dir, _ = readout.latest_check(box_dir)
-    rows = readout.read_residuals(check_dir)
-    distances = box_readout.distance_series(rows)
+    rows, _ = box_readout.read_table(check_dir, (metrics["box"].get("check") or {})
+                                     if metrics["box"].get("status") == "RUN" else {})
+    frames = box_readout.run_times()
+    distances, _ = box_readout.whole_series(rows, "box.distance", frames)
     if not distances:
         return captions
     marks = switch_marks()
@@ -875,8 +1116,8 @@ def make_figures(metrics: dict, box_dir: Path | None, pilot_dir: Path | None,
 
     if chosen is not None:
         family, sector = chosen.split(".")
-        beyond = box_readout.distance_series(rows, "box.escape")
-        bounds = box_readout.distance_series(rows, "box.certificate")
+        beyond, _ = box_readout.whole_series(rows, "box.escape", frames)
+        bounds, _ = box_readout.whole_series(rows, "box.certificate", frames)
         certifier = check.BOX_CERTIFIER
         held = {wall(c): beyond[family, sector, f"{certifier}@{c}"]["value"]
                 for c in check.BOX_CANDIDATES if (family, sector, f"{certifier}@{c}") in beyond}
@@ -961,6 +1202,7 @@ def generate(box_dir: Path | None, pilot_dir: Path | None, out: Path, *,
              reproduction_dirs: list[Path] = (), review_path: Path | None = REVIEW,
              notes_path: Path = NOTES, skip_tests: bool = False) -> dict:
     """Build the readout, the figures and both reports into a new directory."""
+    command = command_line(box_dir, pilot_dir, list(reproduction_dirs), out, skip_tests)
     out.mkdir(parents=True, exist_ok=False)
     figure_dir = out / "figures"
     figure_dir.mkdir()
@@ -968,7 +1210,11 @@ def generate(box_dir: Path | None, pilot_dir: Path | None, out: Path, *,
     metrics = box_readout.build(box_dir, pilot_dir, list(reproduction_dirs), review_path, tests)
     generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     metrics["generated_utc"] = generated_utc
-    captions = make_figures(metrics, box_dir, pilot_dir, figure_dir)
+    metrics["readout_revision"], metrics["command"] = READOUT_REVISION, command
+    metrics["reader_review"] = reader_review(review_path if review_path and review_path.is_dir() else None)
+    # Figures read the pilot only when it is the pilot the box check accepted.
+    bound = metrics["pilot"]["binding"]["status"] == "BOUND"
+    captions = make_figures(metrics, box_dir, pilot_dir if bound else None, figure_dir)
     metrics["figures"] = captions
     notes = report.load_notes(notes_path, facts(metrics))
     metrics["notes"] = notes
@@ -979,15 +1225,16 @@ def generate(box_dir: Path | None, pilot_dir: Path | None, out: Path, *,
 
     write_tables(metrics, out)
     (out / "report.md").write_text(report.to_markdown(document), encoding="utf-8")
-    footer = (f"E001 box study · {generated_utc} UTC · report code {str(metrics['report_code_sha'])[:7]} · "
-              f"verdict {metrics['verdict']}")
+    footer = (f"E001 box study, readout revision {READOUT_REVISION} · {generated_utc} UTC · report code "
+              f"{str(metrics['report_code_sha'])[:7]} · verdict {metrics['verdict']}")
     metrics["pdf_pages"] = report.to_pdf(plain(document), out / "report.pdf", figure_dir, footer)
     (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
                                                  allow_nan=False) + "\n", encoding="utf-8")
     return metrics
 
 
-def main(argv: list[str] | None = None) -> int:
+def argument_parser() -> argparse.ArgumentParser:
+    """Return the parser of the report command."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--box", type=Path, help="Run directory of the box run")
@@ -996,7 +1243,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reproduction", type=Path, action="append", default=[],
                         help="Directory holding a comparison.json from compare_runs.py. Repeatable")
     parser.add_argument("--skip-tests", action="store_true", help="Do not run the test command")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argument_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     metrics = generate(args.box, args.pilot, args.out, reproduction_dirs=args.reproduction,
                        skip_tests=args.skip_tests)

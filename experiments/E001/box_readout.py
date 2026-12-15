@@ -5,11 +5,21 @@ box run's accepted check, the measurements that check stored in its outcome, and
 records. Extrema and first crossings are recomputed here from the residual rows, so the report
 cannot quote a headline that its own table does not hold. A value whose evidence is missing is
 recorded as NOT RUN with the reason. Hartree atomic units.
+
+Nothing is read on trust. The table must have the rows its check recorded, a per-frame series
+must hold every frame of the run once, the pilot must be the one the box check accepted, and a
+reproduction must be another run. Where one of these fails, what depends on it is withheld.
+
+A level of D is exceeded at a first stored sample. The sample before it is the last one inside
+the level, and durations, intervals and counts are taken from that last sample: the first
+failing sample is never part of a usable run.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +28,7 @@ import box
 import box_dataset
 import check
 import diversity
+import evidence
 import model_budget
 import readout
 import repeats
@@ -35,6 +46,8 @@ DURATIONS_AU = (16.0, 24.0, 32.0)
 HISTORY, TARGETS, PAIR_TARGETS = 8, 8, 9
 PATCH_POINTS = 8
 REVIEW_GLOB = "scorecard-box*.json"
+# Times in the residual table are written to six decimals.
+TIME_ATOL_AU = 1e-6
 
 
 def system_key(family: str, sector: str) -> str:
@@ -62,16 +75,105 @@ def box_stage(box_dir: Path | None) -> dict:
     outcome, _, _ = readout.latest_check(box_dir)
     if outcome is not None:
         for key in ("pairs", "certificate", "escape", "pilot", "independent_cases",
-                    "frozen_hashes", "kernels"):
+                    "frozen_hashes", "kernels", "residuals_sha256"):
             stage["check"][key] = outcome.get(key)
     return stage
 
 
+def run_times() -> np.ndarray:
+    """Return the time in a.u. of every stored frame of the box run, frames 0 to K."""
+    return np.round(check.expected_grid(check.BOX_REFERENCE)[1], 9)
+
+
+def read_table(check_dir: Path | None, checked: dict) -> tuple[list[dict], dict]:
+    """Read the residual table and hold it to what its check recorded.
+
+    The check records how many rows it wrote, in total and for each comparison, and, from the
+    revision that added it, the SHA-256 of the file. Returns the rows that can be used and a
+    record of the comparison. Rows of a comparison whose count differs are withheld. If the
+    file's hash differs from a recorded one, nothing says which rows changed and every row is
+    withheld. A check made before the hash was recorded is held to the counts alone, and the
+    record says so.
+    """
+    record = {"status": "NOT RUN", "problems": [], "withheld": [], "rows_read": 0,
+              "rows_recorded": checked.get("residual_rows"), "sha256": None,
+              "sha256_recorded": checked.get("residuals_sha256")}
+    if check_dir is None or checked.get("status") != "RUN":
+        record["reason"] = "the run has no check with a residual table"
+        return [], record
+    rows = readout.read_residuals(check_dir)
+    record.update({"status": "READ", "rows_read": len(rows), "sha256": hashlib.sha256(
+        (check_dir / "residuals.csv").read_bytes()).hexdigest()})
+    if record["sha256_recorded"] is not None and record["sha256"] != record["sha256_recorded"]:
+        record["problems"].append("the table is not the file the check hashed")
+        record["withheld"] = "all"
+        return [], record
+    found = Counter(row["comparison_id"] for row in rows)
+    expected = {entry["id"]: entry["rows"] + len(entry["missing"]) for entry in checked["checks"]}
+    for name in sorted(set(found) | set(expected)):
+        if found.get(name, 0) != expected.get(name, 0):
+            record["problems"].append(f"{name} has {found.get(name, 0):,} rows where the check "
+                                      f"recorded {expected.get(name, 0):,}")
+            record["withheld"].append(name)
+    if len(rows) != record["rows_recorded"] and not record["problems"]:
+        record["problems"].append(f"the table has {len(rows):,} rows where the check recorded "
+                                  f"{record['rows_recorded']:,}")
+        record["withheld"] = "all"
+        return [], record
+    return [row for row in rows if row["comparison_id"] not in record["withheld"]], record
+
+
+def series_problem(series: dict, t_au: np.ndarray) -> str | None:
+    """Say why a per-frame series is not the whole series of a run, or None when it is.
+
+    Whole means one finite value for each of the frames 0 to K, each frame once, at the time
+    the run's grid gives it. Anything less cannot support a statement about the whole run,
+    and a first crossing read from it would be an index into the wrong frames.
+    """
+    steps, frames = series["step"], np.arange(t_au.size)
+    if steps.size != frames.size or not np.array_equal(steps, frames):
+        parts = []
+        absent = np.setdiff1d(frames, steps)
+        repeated = np.unique(steps[1:][np.diff(steps) == 0])
+        outside = np.setdiff1d(steps, frames)
+        if absent.size:
+            parts.append(f"{absent.size} of {frames.size} frames absent, the first is frame {absent[0]}")
+        if repeated.size:
+            parts.append(f"frame {repeated[0]} is given more than once")
+        if outside.size:
+            parts.append(f"frame {outside[0]} is not a frame of the run")
+        return "; ".join(parts)
+    late = np.flatnonzero(~(np.abs(series["time_au"] - t_au) <= TIME_ATOL_AU))
+    if late.size:
+        return (f"frame {late[0]} carries the time {series['time_au'][late[0]]:g} a.u. where the "
+                f"run has {t_au[late[0]]:g}")
+    unmeasured = np.flatnonzero(~np.isfinite(series["value"]))
+    if unmeasured.size:
+        return f"frame {unmeasured[0]} holds no finite value"
+    return None
+
+
+def whole_series(rows: list[dict], comparison_id: str, t_au: np.ndarray) -> tuple[dict, dict]:
+    """Return the per-frame series of one check that are whole, and why the others are not.
+
+    Both are keyed (family, sector, grid label). A series is in exactly one of the two.
+    """
+    whole, broken = {}, {}
+    for key, series in distance_series(rows, comparison_id).items():
+        problem = series_problem(series, t_au)
+        if problem is None:
+            whole[key] = series
+        else:
+            broken[key] = problem
+    return whole, broken
+
+
 def distance_series(rows: list[dict], comparison_id: str = "box.distance") -> dict[tuple, dict]:
-    """Return every per-frame series of one check from the residual rows.
+    """Return every per-frame series of one check from the residual rows, as stored.
 
     Keys are (family, sector, grid label). Each value holds `step`, `time_au` and `value` as
-    arrays ordered by frame.
+    arrays ordered by frame. A frame given twice appears twice and an absent frame is absent:
+    `whole_series` decides what may be used.
     """
     collected: dict[tuple, list] = {}
     for row in rows:
@@ -102,28 +204,40 @@ def pair_label(small: str, large: str) -> str:
 
 
 def crossing(series: dict | None, level: float) -> dict:
-    """Return the first crossing of a level by one stored distance series."""
+    """Return the first stored sample of one distance series above a level.
+
+    `step` is the stored frame number of that sample, not its place in the array.
+    """
     if series is None:
         return not_run("this pair was not measured")
-    step, time_au = box.first_crossing(series["value"], series["time_au"], level)
-    return {"status": "MEASURED", "step": step, "time_au": time_au}
+    index, time_au = box.first_crossing(series["value"], series["time_au"], level)
+    return {"status": "MEASURED", "step": None if index is None else int(series["step"][index]),
+            "time_au": time_au}
 
 
-def pair_tables(stage: dict, distances: dict[tuple, dict], ratios: dict[tuple, float | None]) -> dict:
+def pair_tables(stage: dict, distances: dict[tuple, dict], ratios: dict[tuple, float | None],
+                broken: dict[tuple, str] | None = None) -> dict:
     """Return, for every pair of boxes, the measurements of each system and their extremes.
 
     Distances, their maxima and first crossings come from the residual rows. The pointwise
     difference, the first-moment difference and the outside mass come from the check outcome.
+    `distances` holds whole series only. A system whose series is in `broken` is listed under
+    `incomplete` with the reason, a system with no series under `missing`, and either leaves
+    the pair incomplete.
     """
     stored = (stage.get("check") or {}).get("pairs") or {}
+    broken = broken or {}
     tables = {}
     for small, large in check.BOX_PAIRS:
         label = pair_label(small, large)
-        per_system, missing = {}, []
+        per_system, missing, incomplete = {}, [], {}
         for family in check.SENTINELS:
             for sector in check.SECTORS:
                 key = system_key(family, sector)
                 series = distances.get((family, sector, label))
+                if (family, sector, label) in broken:
+                    incomplete[key] = broken[family, sector, label]
+                    continue
                 if series is None:
                     missing.append(key)
                     continue
@@ -147,8 +261,16 @@ def pair_tables(stage: dict, distances: dict[tuple, dict], ratios: dict[tuple, f
                     "max_outside_mass": extra.get("max_outside_mass"),
                 }
         tables[label] = {"small": small, "large": large, "systems": per_system, "missing": missing,
-                         "complete": not missing, "extremes": pair_extremes(per_system)}
+                         "incomplete": incomplete, "complete": not missing and not incomplete,
+                         "extremes": pair_extremes(per_system)}
     return tables
+
+
+def unmeasured(table: dict) -> str:
+    """Name the systems a pair is not measured for at every frame, with the reasons."""
+    parts = list(table.get("missing") or [])
+    parts += [f"{key} ({reason})" for key, reason in (table.get("incomplete") or {}).items()]
+    return ", ".join(parts)
 
 
 def pair_extremes(per_system: dict) -> dict:
@@ -178,14 +300,17 @@ def pair_extremes(per_system: dict) -> dict:
         "system": min(departures, key=departures.get), "time_au": min(departures.values())}
     for level in box.LEVELS:
         name = check.level_key(level)
-        times = {key: entry["crossing"][name]["time_au"] for key, entry in per_system.items()}
-        crossed = {key: time for key, time in times.items() if time is not None}
+        steps = {key: entry["crossing"][name]["step"] for key, entry in per_system.items()}
+        crossed = {key: step for key, step in steps.items() if step is not None}
+
+        def found(key: str) -> dict:
+            return {"system": key, "step": crossed[key],
+                    "time_au": per_system[key]["crossing"][name]["time_au"]}
+
         extremes[f"crossing_{name}"] = {
-            "earliest": None if not crossed else {"system": min(crossed, key=crossed.get),
-                                                  "time_au": min(crossed.values())},
-            "latest": None if not crossed else {"system": max(crossed, key=crossed.get),
-                                                "time_au": max(crossed.values())},
-            "not_crossed": sorted(key for key, time in times.items() if time is None),
+            "earliest": None if not crossed else found(min(crossed, key=crossed.get)),
+            "latest": None if not crossed else found(max(crossed, key=crossed.get)),
+            "not_crossed": sorted(key for key, step in steps.items() if step is None),
         }
     return extremes
 
@@ -194,36 +319,48 @@ def pair_extremes(per_system: dict) -> dict:
 # The reference certificate and the adequacy rule (section 5 of the protocol)
 # --------------------------------------------------------------------------------------------
 
-def certificate(bounds: dict[tuple, dict]) -> dict:
-    """Return, for each candidate, until when the reference is certified at each level.
+def certificate(bounds: dict[tuple, dict], broken: dict[tuple, str] | None = None) -> dict:
+    """Return, for each candidate, through which sample the reference is certified at each level.
 
-    `bounds` holds the certificate bound of every system at every frame, read from the
-    residual rows (`distance_series(rows, "box.certificate")`): twice the distance between the
-    reference and the certifier, restricted to the candidate's grid. The reference is
-    certified for a candidate at a level while the bound is at most a tenth of the level, and
-    the earliest lapse over the six systems counts. A system with no measurement leaves that
-    candidate's certificate NOT RUN, since an unmeasured reference certifies nothing.
+    `bounds` holds the certificate bound of every system at every frame, as whole series read
+    from the residual rows (`whole_series(rows, "box.certificate", t_au)`): twice the distance
+    between the reference and the certifier, restricted to the candidate's grid, plus the
+    protocol's allowance for the certifier. The reference is certified for a candidate at a
+    level while the bound is at most a tenth of the level. The lapse is the first sample at
+    which it is not, the earliest over the six systems, and the reference is certified through
+    the sample before it. A system with no series, or with a series that is not whole, leaves
+    that candidate's certificate NOT RUN, since an unmeasured reference certifies nothing.
     """
+    broken = broken or {}
     result = {}
     for candidate in check.BOX_CANDIDATES:
         label = f"{check.BOX_REFERENCE}|{check.BOX_CERTIFIER}@{candidate}"
         held = {key: bounds.get((*key.split("."), label)) for key in systems()}
-        absent = [key for key, series in held.items() if series is None]
+        absent = [key if (*key.split("."), label) not in broken
+                  else f"{key} ({broken[(*key.split('.'), label)]})"
+                  for key, series in held.items() if series is None]
         if absent:
-            result[candidate] = not_run("the certificate was not measured for " + ", ".join(absent))
+            result[candidate] = not_run("the certificate was not measured at every frame for "
+                                        + ", ".join(absent))
             continue
         largest = {key: float(series["value"].max()) for key, series in held.items()}
         worst = max(largest, key=largest.get)
         levels = {}
         for level in box.LEVELS:
-            lapses = {key: box.certificate_lapse(series["value"], series["time_au"], level)[1]
+            lapses = {key: crossing(series, box.CERTIFICATE_MARGIN * level)
                       for key, series in held.items()}
-            lapsed = {key: time for key, time in lapses.items() if time is not None}
+            lapsed = {key: found["step"] for key, found in lapses.items() if found["step"] is not None}
+            first = min(lapsed, key=lapsed.get) if lapsed else None
+            series = held[first] if first else next(iter(held.values()))
+            through = lapsed[first] - 1 if first else int(series["step"][-1])
             levels[check.level_key(level)] = {
                 "certified_throughout": not lapsed,
-                "lapses_at_au": min(lapsed.values()) if lapsed else None,
-                "limiting_system": min(lapsed, key=lapsed.get) if lapsed else None,
-                "by_system": lapses}
+                "lapses_at_step": lapsed[first] if first else None,
+                "lapses_at_au": lapses[first]["time_au"] if first else None,
+                "last_certified_step": through if through >= 0 else None,
+                "certified_through_au": float(series["time_au"][through]) if through >= 0 else None,
+                "limiting_system": first,
+                "by_system": {key: found["time_au"] for key, found in lapses.items()}}
         result[candidate] = {
             "status": "MEASURED", "levels": levels,
             "largest_bound": {"system": worst, "value": largest[worst], "time_au": float(
@@ -272,39 +409,51 @@ def certifier_support(stage: dict) -> dict:
     }
 
 
-def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
+def adequacy(tables: dict, certified: dict, t_au: np.ndarray) -> dict:
     """Apply the adequacy rule to each candidate box at each level.
 
-    A candidate is adequate up to the earliest first crossing, over the six systems, of its
-    distance to the reference. The statement holds only as far as the reference is certified
-    for that candidate at that level:
+    `t_au` is the time of every stored sample of the run. For each candidate and level three
+    samples are kept apart, each with its frame number and its time:
 
-    CROSSED         departs at `adequate_until_au`, inside the certified span
-    NOT CROSSED     never departs, and the reference is certified throughout
-    UNCERTIFIED     the certificate lapses first, or in the very frame of the departure. The
-                    box is adequate at least until `adequate_until_au`, the time of the lapse,
-                    and nothing is established after it. A departure seen at or after the
-                    lapse is in `departure_seen_au`.
+    first_excluded   the first sample that cannot be used. It is the earliest sample, over the
+                     six systems, at which the distance to the reference is above the level
+                     (`excluded_by` is "crossing"), or the first sample at which the reference
+                     is no longer certified, when that comes first or in the same frame
+                     ("lapse"). None when neither happens in the run.
+    last_adequate    the sample before it, or the final sample of the run. The box is adequate
+                     through this sample, and durations, intervals and counts are taken from
+                     it. None when the first sample of the run is already excluded.
+    departure_seen   the earliest sample above the level, wherever it falls.
 
-    A CROSSED entry carries a bracket. The certificate holds each system's distance to within
-    a tenth of the level, so each system's true crossing lies between the first times its
-    distance passes 0.9 and 1.1 of the level. The earliest crossing over the systems then
-    lies between the earliest lower end and the earliest upper end over the systems, which
-    need not belong to the system that crosses the level itself first.
+    The status says which case holds:
 
-    `against_certifier_au` gives the same first crossing measured against the certifier box
-    directly, as a second reading that does not pass through the reference.
+    CROSSED         the distance exceeds the level inside the certified span
+    NOT CROSSED     it never does, and the reference is certified throughout
+    UNCERTIFIED     the certificate lapses first, or in the very frame of the departure.
+                    Nothing is established from the lapse on.
+
+    A CROSSED entry carries a bracket for the first sample above the level. The certificate
+    holds each system's distance to within a tenth of the level, so each system's true
+    crossing lies between the first times its distance passes 0.9 and 1.1 of the level. The
+    earliest crossing over the systems then lies between the earliest lower end and the
+    earliest upper end over the systems, which need not belong to the system that crosses the
+    level itself first.
+
+    `against_certifier_au` gives the first sample above the level measured against the
+    certifier box directly, as a second reading that does not pass through the reference.
     """
     if certified.get("status") == "NOT RUN":
         return not_run("the reference has no certificate: " + certified.get("reason", ""))
+    t_au = np.asarray(t_au, dtype=np.float64)
+    final = t_au.size - 1
     result = {}
     for candidate in check.BOX_CANDIDATES:
         table = tables[pair_label(candidate, check.BOX_REFERENCE)]
         direct = tables[pair_label(candidate, check.BOX_CERTIFIER)]
         held = certified["candidates"][candidate]
         if not table["complete"]:
-            result[candidate] = not_run("not compared with the reference for "
-                                        + ", ".join(table["missing"]))
+            result[candidate] = not_run("not compared with the reference at every frame for "
+                                        + unmeasured(table))
             continue
         if held.get("status") != "MEASURED":
             result[candidate] = not_run(held.get("reason", "the reference has no certificate"))
@@ -313,24 +462,31 @@ def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
         for level in box.LEVELS:
             name = check.level_key(level)
             earliest = table["extremes"][f"crossing_{name}"]["earliest"]
-            lapse = held["levels"][name]["lapses_at_au"]
-            departs = None if earliest is None else earliest["time_au"]
+            lapse = held["levels"][name]["lapses_at_step"]
+            departs = None if earliest is None else earliest["step"]
             if lapse is not None and (departs is None or departs >= lapse):
-                entry = {"status": "UNCERTIFIED", "adequate_until_au": lapse,
-                         "departure_seen_au": departs,
-                         "limiting_system": held["levels"][name]["limiting_system"]}
+                status, excluded, cause = "UNCERTIFIED", lapse, "lapse"
+                system = held["levels"][name]["limiting_system"]
             elif departs is None:
-                entry = {"status": "NOT CROSSED", "adequate_until_au": run_end_au,
-                         "departure_seen_au": None, "limiting_system": None}
+                status, excluded, cause, system = "NOT CROSSED", None, None, None
             else:
-                entry = {"status": "CROSSED", "adequate_until_au": departs,
-                         "departure_seen_au": departs, "limiting_system": earliest["system"]}
+                status, excluded, cause, system = "CROSSED", departs, "crossing", earliest["system"]
+            usable = final if excluded is None else excluded - 1
+            entry = {
+                "status": status, "limiting_system": system, "excluded_by": cause,
+                "first_excluded_step": excluded,
+                "first_excluded_au": None if excluded is None else float(t_au[excluded]),
+                "last_adequate_step": usable if usable >= 0 else None,
+                "adequate_through_au": float(t_au[usable]) if usable >= 0 else None,
+                "departure_seen_step": departs,
+                "departure_seen_au": None if earliest is None else earliest["time_au"]}
+            if status == "CROSSED":
                 ends = [(held_system.get("bracket_au") or {}).get(name) or [None, None]
                         for held_system in (table.get("systems") or {}).values()]
                 lower = [end[0] for end in ends if end[0] is not None]
                 upper = [end[1] for end in ends if end[1] is not None]
                 entry["bracket_au"] = [min(lower), min(upper)] if lower and upper else None
-            entry["whole_run"] = entry["status"] == "NOT CROSSED"
+            entry["whole_run"] = status == "NOT CROSSED"
             second = (direct.get("extremes") or {}).get(f"crossing_{name}") if direct["complete"] else None
             entry["against_certifier_au"] = (
                 None if second is None else
@@ -342,8 +498,167 @@ def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
     rule = check.level_key(RULE_LEVEL)
     whole = [c for c in measured if result[c]["levels"][rule]["whole_run"]]
     return {"status": "MEASURED" if len(measured) == len(check.BOX_CANDIDATES) else "PARTIAL",
-            "rule_level": RULE_LEVEL, "run_end_au": run_end_au, "candidates": result,
-            "smallest_adequate_for_whole_run": whole[0] if whole else None}
+            "rule_level": RULE_LEVEL, "run_end_au": float(t_au[-1]), "final_step": final,
+            "candidates": result, "smallest_adequate_for_whole_run": whole[0] if whole else None}
+
+
+def finite_box_agreement(box_dir: Path | None, measured: dict[tuple, dict]) -> dict:
+    """Return how far the reference and the certifier agree inside each candidate's grid.
+
+    Read here from the stored densities of the two runs under B+: the restricted distance
+    dx sum_a |n_R - n_C| / (2 N) over the grid of candidate a at every frame, its largest
+    value and when, its value at the end, and the first sample above each level. This is the
+    measured agreement of two finite boxes on those points. It is not a bound on the error of
+    either against an unbounded domain.
+
+    The archives and the table are also held to each other: twice that distance plus the
+    number slack is the stored `box.certificate.measured` series (`measured`, whole series
+    only), and the largest difference between the two is returned.
+    """
+    if box_dir is None or not box_dir.exists():
+        return not_run("no box run directory was given")
+    run = check.load_run(box_dir)
+    grids = {variant: check.expected_grid(variant)[0] for variant in check.BOX_ORDER}
+    dx_bohr = grids[check.BOX_REFERENCE][1] - grids[check.BOX_REFERENCE][0]
+    windows_, differences, absent = {c: {} for c in check.BOX_CANDIDATES}, [], []
+    for family in check.SENTINELS:
+        for sector in check.SECTORS:
+            key = system_key(family, sector)
+            reference = run.trajectory(check.tid(family, sector, check.BOX_REFERENCE, "B+"))
+            certifier = run.trajectory(check.tid(family, sector, check.BOX_CERTIFIER, "B+"))
+            if reference is None or certifier is None:
+                absent.append(key)
+                continue
+            n_electrons = schema.N_ELECTRONS[sector]
+            slack = np.abs(dx_bohr * (reference["n"].sum(axis=1) - certifier["n"].sum(axis=1))) / (
+                2 * n_electrons)
+            for candidate in check.BOX_CANDIDATES:
+                d = box.restricted_distance(
+                    reference["n"], certifier["n"],
+                    box.padding(grids[candidate], grids[check.BOX_REFERENCE]),
+                    box.padding(grids[candidate], grids[check.BOX_CERTIFIER]), dx_bohr, n_electrons)
+                worst = int(d.argmax())
+                windows_[candidate][key] = {
+                    "max": float(d[worst]), "time_of_max_au": float(reference["t"][worst]),
+                    "final": float(d[-1]),
+                    "first_above_au": {check.level_key(level): box.first_crossing(
+                        d, reference["t"], level)[1] for level in box.LEVELS}}
+                stored = measured.get((family, sector, f"{check.BOX_REFERENCE}|"
+                                       f"{check.BOX_CERTIFIER}@{candidate}"))
+                if stored is not None and stored["value"].shape == d.shape:
+                    differences.append(float(np.abs(stored["value"] - (2 * d + slack)).max()))
+    if absent:
+        return not_run("the reference or the certifier run is not stored for " + ", ".join(absent))
+    result = {}
+    for candidate, held in windows_.items():
+        worst = max(held, key=lambda key: held[key]["max"])
+        above = {}
+        for level in box.LEVELS:
+            name = check.level_key(level)
+            times = {key: entry["first_above_au"][name] for key, entry in held.items()
+                     if entry["first_above_au"][name] is not None}
+            above[name] = None if not times else {"system": min(times, key=times.get),
+                                                  "time_au": min(times.values())}
+        result[candidate] = {
+            "points": check.VARIANTS[candidate][0], "wall_bohr": check.VARIANTS[candidate][1],
+            "largest": {"system": worst, "value": held[worst]["max"],
+                        "time_au": held[worst]["time_of_max_au"]},
+            "first_above": above, "by_system": held}
+    return {"status": "MEASURED", "windows": result, "source": "stored densities of the box run",
+            "largest_difference_from_table": max(differences) if differences else None,
+            "series_compared_with_table": len(differences)}
+
+
+def speed_limit_radius(probe_time_au: float) -> float:
+    """Return the radius beyond which the certifier's mass at the probe time can still return.
+
+    From the lattice's largest speed alone, 1 / dx: to be back inside the largest candidate by
+    the end of the run, a wave moving outward at the probe time must already be at least this
+    far out, since it has to reach the certifier's wall and come back. No assumption is made
+    about when it was emitted. In bohr.
+    """
+    n_points, wall_bohr, dt_au, n_intervals = check.VARIANTS[check.BOX_CERTIFIER]
+    dx_bohr = 2 * wall_bohr / (n_points + 1)
+    reach_bohr = (n_intervals * dt_au - probe_time_au) / dx_bohr
+    return 2 * wall_bohr - check.VARIANTS[check.BOX_CANDIDATES[-1]][1] - reach_bohr
+
+
+def probe_sensitivity(box_dir: Path | None, stage: dict, measured: dict[tuple, dict],
+                      broken: dict[tuple, str], tables: dict, certified_by_protocol: dict,
+                      protocol: dict, t_au: np.ndarray) -> dict:
+    """Return what the certificate and the adequacy become with a more cautious probe.
+
+    The protocol bounds what the certifier's own walls can send back by the mass it holds
+    beyond a radius at the probe time, and its radius assumes emission when the pulse starts.
+    Here the radius is the one the speed limit alone gives (`speed_limit_radius`), the mass
+    beyond it is read from the stored certifier densities, and the certificate and the
+    adequacy rule are applied again with that allowance in place of the protocol's.
+    `certified_by_protocol` and `protocol` are the certificate and the adequacy as the
+    protocol gives them, for comparison. A sensitivity test: it replaces nothing in the
+    protocol's result.
+    """
+    if box_dir is None or not box_dir.exists():
+        return not_run("no box run directory was given")
+    stored = (stage.get("check") or {}).get("certificate") or {}
+    if any(not (stored.get(key) or {}).get("probe") for key in systems()):
+        return not_run("the check measured no probe for every system")
+    run = check.load_run(box_dir)
+    x_bohr = check.expected_grid(check.BOX_CERTIFIER)[0]
+    first = stored[systems()[0]]
+    radius_bohr = speed_limit_radius(first["probe"]["time_au"])
+    bounds, probes = {}, {}
+    for family in check.SENTINELS:
+        for sector in check.SECTORS:
+            key = system_key(family, sector)
+            certifier = run.trajectory(check.tid(family, sector, check.BOX_CERTIFIER, "B+"))
+            if certifier is None:
+                return not_run(f"the certifier run is not stored for {key}")
+            frame = stored[key]["probe"]["step"]
+            mass = float(box.mass_beyond(certifier["n"][frame: frame + 1], x_bohr, radius_bohr)[0])
+            probes[key] = {"mass": mass, "bound": box.return_bound(mass, schema.N_ELECTRONS[sector])}
+            for candidate in check.BOX_CANDIDATES:
+                label = f"{check.BOX_REFERENCE}|{check.BOX_CERTIFIER}@{candidate}"
+                series = measured.get((family, sector, label))
+                if series is None:
+                    continue
+                felt_from = stored[key]["candidates"][candidate]["certifier_walls_felt_from_au"]
+                bounds[family, sector, label] = {
+                    **series, "value": series["value"] + np.where(
+                        series["time_au"] >= felt_from, probes[key]["bound"], 0.0)}
+    certified = certificate(bounds, broken)
+    again = adequacy(tables, certified, t_au)
+    if again.get("status") == "NOT RUN" or protocol.get("status") == "NOT RUN":
+        return not_run("the certificate could not be applied again: "
+                       + (again.get("reason") or protocol.get("reason") or ""))
+    changes = []
+    for candidate in check.BOX_CANDIDATES:
+        for level in box.LEVELS:
+            name = check.level_key(level)
+            held = [(result["candidates"][candidate].get("levels") or {}).get(name)
+                    for result in (protocol, again)]
+            if None in held:
+                continue
+            lapses = [(source["candidates"][candidate].get("levels") or {}).get(name, {}).get("lapses_at_au")
+                      for source in (certified_by_protocol, certified)]
+            changes.append({
+                "candidate": candidate, "level": name,
+                "lapse_au": {"protocol": lapses[0], "sensitivity": lapses[1]},
+                "last_adequate_step": {"protocol": held[0]["last_adequate_step"],
+                                       "sensitivity": held[1]["last_adequate_step"]},
+                "status": {"protocol": held[0]["status"], "sensitivity": held[1]["status"]}})
+    worst = max(probes, key=lambda key: probes[key]["bound"])
+    recorded = max(systems(), key=lambda key: stored[key]["probe"]["bound"])
+    return {
+        "status": "MEASURED", "radius_bohr": radius_bohr, "probe_time_au": first["probe"]["time_au"],
+        "protocol_radius_bohr": abs(first["probe"]["from_bohr"]),
+        "probe": {"system": worst, **probes[worst]},
+        "protocol_probe": {"system": recorded, "mass": stored[recorded]["probe"]["mass"],
+                           "bound": stored[recorded]["probe"]["bound"]},
+        "changes": changes,
+        "lapses_moved": [c for c in changes if c["lapse_au"]["protocol"] != c["lapse_au"]["sensitivity"]],
+        "adequacy_unchanged": all(
+            c["last_adequate_step"]["protocol"] == c["last_adequate_step"]["sensitivity"]
+            and c["status"]["protocol"] == c["status"]["sensitivity"] for c in changes)}
 
 
 # --------------------------------------------------------------------------------------------
@@ -599,18 +914,57 @@ def reproduction_counts(comparison: dict, stage: dict) -> tuple[bool, str]:
     if len(revisions) != 1:
         return False, (f"the repeat ran at {str(comparison.get('reproduction_code_sha'))[:7]}, the "
                        f"recorded run at {str(stage['code_sha'])[:7]}")
-    if comparison.get("partial") or comparison.get("trajectories_compared") != comparison.get(
-            "trajectories_planned"):
-        return False, "does not cover every trajectory of the stage"
+    repeat, repeat_manifest = comparison.get("reproduction_run"), comparison.get("reproduction_manifest_sha256")
+    if not repeat or not repeat_manifest:
+        return False, "does not say which run and manifest the reproduction is"
+    if repeat == comparison.get("recorded_run"):
+        return False, f"compares {stage['run_id']} with itself, not with another run"
+    if repeat_manifest == comparison.get("recorded_manifest_sha256"):
+        return False, "compares the run with a copy of itself: both sides have one manifest"
+    planned = len(check.box_ids(None))
+    if (comparison.get("partial") or comparison.get("family_filter")
+            or comparison.get("trajectories_planned") != planned
+            or comparison.get("trajectories_compared") != planned):
+        return False, f"does not cover every one of the {planned} trajectories of the stage"
     return bool(comparison.get("ok")), "counts" if comparison.get("ok") else "the comparison failed"
 
 
+def bound_pilot(pilot_dir: Path | None, stage: dict) -> dict:
+    """Say whether the pilot given to the report is the pilot the box check accepted.
+
+    The box check records the pilot it accepted: its run ID, its manifest hash and the check
+    that passed it. The directory given here must hold that run with that manifest, and its
+    latest check must be that same check, finished, passed and still describing the archives
+    (see evidence.py). Otherwise nothing is read from the directory: BOUND is the only status
+    under which the report uses the pilot's arrays. NOT RUN means no pilot could be matched,
+    REFUSED that the one given is another pilot or no longer stands.
+    """
+    accepted = (stage.get("check") or {}).get("pilot") if stage.get("status") == "RUN" else None
+    if pilot_dir is None or not pilot_dir.exists():
+        return not_run("no pilot run directory was given to the report")
+    if not accepted:
+        return not_run("the box check accepted no pilot, so the one given cannot be matched to it")
+    try:
+        outcome = evidence.accepted_check(pilot_dir, "b")
+    except evidence.EvidenceError as error:
+        return {"status": "REFUSED", "owner": "Claude Code",
+                "reason": f"the pilot given no longer stands: {error}"}
+    found = {key: outcome.get(key) for key in ("run_id", "manifest_sha256", "check_id")}
+    differing = [f"{key} is {str(found[key])[:12]} where the box check accepted {str(accepted.get(key))[:12]}"
+                 for key in found if found[key] != accepted.get(key)]
+    if differing:
+        return {"status": "REFUSED", "owner": "Claude Code",
+                "reason": "the pilot given is not the one the box check accepted: " + "; ".join(differing)}
+    return {"status": "BOUND", **found}
+
+
 def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[dict], review: dict,
-               tests: dict) -> dict:
+               tests: dict, table: dict, binding: dict) -> dict:
     """Evaluate what must hold before the measurements can be relied on, one condition a row.
 
     These are conditions on the evidence. Which box and duration to use is a separate matter
-    that the adequacy rule and Jack decide.
+    that the adequacy rule and Jack decide. `table` is the record of `read_table` and
+    `binding` that of `bound_pilot`.
     """
     checked = (stage.get("check") or {}).get("status") == "RUN"
     records = {record["id"]: record for record in (stage.get("check") or {}).get("checks", [])}
@@ -636,7 +990,14 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
     else:
         reviewed = review.get("recommendation") == "pass"
         reviewed_note = f"the reviewer recommends: {review.get('recommendation')}"
-    complete = all(table["complete"] for table in tables.values()) if tables else None
+    complete = all(pair["complete"] for pair in tables.values()) if tables else None
+    reused = passed("prerequisite.pilot", "reuse.sha256")
+    if reused and binding.get("status") != "BOUND":
+        reused = None if binding.get("status") == "NOT RUN" else False
+    intact = None if table.get("status") != "READ" else not table["problems"]
+    intact_note = "; ".join(table.get("problems") or []) or table.get("reason", "")
+    if intact and table.get("sha256_recorded") is None:
+        intact_note = "row counts match; this check predates the recorded hash of the table"
     certificate_note = "; ".join(
         f"{candidate}: {entry['reason']}" for candidate, entry in (certified.get("candidates") or {}).items()
         if entry.get("status") == "NOT RUN") or certified.get("reason", "")
@@ -646,12 +1007,14 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
         ("numerical", "Every mandatory check of the box run passes",
          None if not checked else stage["check"]["verdict"] == "PASS",
          ", ".join(stage["check"]["failed_checks"]) if checked else ""),
-        ("reused_evidence", "The pilot stands and every reused archive matches its manifest",
-         passed("prerequisite.pilot", "reuse.sha256"), ""),
-        ("coverage", "Every pair of boxes is measured for all six systems", complete,
-         "" if complete else "missing: " + "; ".join(
-             f"{label} for {', '.join(table['missing'])}" for label, table in tables.items()
-             if table["missing"])),
+        ("reused_evidence", "The pilot stands, it is the one the box check accepted, and every "
+         "reused archive matches its manifest", reused,
+         "" if binding.get("status") == "BOUND" else binding.get("reason", "")),
+        ("table", "The residual table has the rows its check recorded", intact, intact_note),
+        ("coverage", "Every pair of boxes is measured for all six systems at every frame", complete,
+         "" if complete else "not measured: " + "; ".join(
+             f"{label} for {unmeasured(pair)}" for label, pair in tables.items()
+             if not pair["complete"])),
         ("reference", "The reference's error is measured for every candidate and system",
          None if certified.get("status") != "MEASURED" else True, certificate_note),
         ("reproducibility", "A clean-clone reproduction of the box run agrees", reproduced,
@@ -661,10 +1024,10 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
         ("tests", "The test suite passes",
          None if tests.get("status") != "RUN" else tests["exit_status"] == 0, tests.get("summary", "")),
     ]
-    table = [{"id": key, "condition": text, "note": note,
-              "status": "NOT RUN" if met is None else ("MET" if met else "NOT MET")}
-             for key, text, met, note in rows]
-    return {"conditions": table, "all_met": all(row["status"] == "MET" for row in table)}
+    listed = [{"id": key, "condition": text, "note": note,
+               "status": "NOT RUN" if met is None else ("MET" if met else "NOT MET")}
+              for key, text, met, note in rows]
+    return {"conditions": listed, "all_met": all(row["status"] == "MET" for row in listed)}
 
 
 def verdict(stage: dict, rule: dict) -> tuple[str, list[str]]:
@@ -692,11 +1055,25 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
     """Compute everything the report shows. `tests` is the record of the test command."""
     stage = box_stage(box_dir)
     _, check_dir, _ = readout.latest_check(box_dir)
-    rows = readout.read_residuals(check_dir)
-    distances = distance_series(rows)
-    tables = pair_tables(stage, distances, scalar_rows(rows, "box.response_ratio"))
-    certified = certificate(distance_series(rows, "box.certificate"))
-    run_end_au = check.VARIANTS["nom"][2] * check.VARIANTS["nom"][3]
+    rows, table = read_table(check_dir, stage.get("check") or {})
+    t_au = run_times()
+    distances, broken = whole_series(rows, "box.distance", t_au)
+    tables = pair_tables(stage, distances, scalar_rows(rows, "box.response_ratio"), broken)
+    bounds, broken_bounds = whole_series(rows, "box.certificate", t_au)
+    certified = certificate(bounds, broken_bounds)
+    measured, broken_measured = whole_series(rows, "box.certificate.measured", t_au)
+    table["series_not_whole"] = {
+        f"{name} {'.'.join(key)}": reason for name, held in (
+            ("box.distance", broken), ("box.certificate", broken_bounds),
+            ("box.certificate.measured", broken_measured)) for key, reason in held.items()}
+    rule_applied = adequacy(tables, certified, t_au)
+
+    # The pilot is matched to the box check before anything is read from it or decided.
+    binding = bound_pilot(pilot_dir, stage)
+    pilot = readout.stage_summary(pilot_dir, "pilot")
+    usable_pilot = pilot_dir if binding["status"] == "BOUND" else None
+    unusable = None if usable_pilot is not None else not_run(
+        "the pilot cannot be used: " + binding["reason"])
 
     reproductions = []
     for directory in reproduction_dirs:
@@ -714,9 +1091,8 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
     else:
         review = readout.load_review(review_path, stage)
 
-    rule = conditions(stage, tables, certified, reproductions, review, tests)
+    rule = conditions(stage, tables, certified, reproductions, review, tests, table, binding)
     decided, reasons = verdict(stage, rule)
-    pilot = readout.stage_summary(pilot_dir, "pilot")
     return {
         "experiment": "E001", "title": "Box study",
         "brief_sha256": check.generator.sha256_file(check.BRIEF),
@@ -725,14 +1101,18 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
         "report_code_dirty": bool(check.generator.git("status", "--porcelain")),
         "author": readout.LEAD, "independent_reviewer": readout.REVIEWER,
         "verdict": decided, "verdict_reasons": reasons, "conditions": rule,
-        "box": stage,
+        "box": stage, "table": table,
         "pilot": {key: pilot.get(key) for key in ("status", "run_id", "code_sha", "manifest_sha256",
                                                   "reason")} | {
+            "binding": binding,
             "check": {key: (pilot.get("check") or {}).get(key) for key in
                       ("status", "check_id", "verdict", "checker_code_sha", "reason")}},
         "pairs": tables, "certificate": certified, "certifier": certifier_support(stage),
-        "adequacy": adequacy(tables, certified, run_end_au),
-        "escape": escape_summary(stage), "pilot_edges": pilot_edges(pilot_dir),
+        "adequacy": rule_applied,
+        "agreement": finite_box_agreement(box_dir, measured),
+        "sensitivity": probe_sensitivity(box_dir, stage, measured, broken_measured, tables,
+                                         certified, rule_applied, t_au),
+        "escape": escape_summary(stage), "pilot_edges": unusable or pilot_edges(usable_pilot),
         "reliability": {
             "independent_route": readout.worst_row(rows, ("box.independent",)) or not_run(
                 "no trajectory was compared with the independent route", "claude-numerics"),
@@ -744,9 +1124,10 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
             "triangle": readout.worst_row(rows, ("box.triangle",)),
             "mass_bound": readout.worst_row(rows, ("box.mass_bound",)),
         },
-        "costs": costs(stage, pilot_dir), "tokens": tokens(), "windows": window_counts(),
+        "costs": costs(stage, usable_pilot), "tokens": tokens(), "windows": window_counts(),
         "model_budget": box_dataset.budget_view(model_budget.summarise()),
-        "dataset": dataset_assessment(pilot_dir),
+        "dataset": ({"trajectories": 0, "design": unusable, "repeats": unusable, "diversity": unusable}
+                    if unusable else dataset_assessment(usable_pilot)),
         "reproductions": reproductions or not_run("no clean-clone reproduction was given",
                                                   "claude-repro"),
         "review": review, "tests": tests,
