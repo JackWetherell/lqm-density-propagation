@@ -259,5 +259,5 @@ def test_a_family_filter_limits_the_box_stage_to_those_sentinels(tiny_tables):
     assert [case.family_id for case in run.plan("box", ("D3",))] == ["D3"] * 12
     with pytest.raises(ValueError):
         run.plan("box", ("S1",))
-    with pytest.raises(ValueError, match="stages b and box only"):
+    with pytest.raises(ValueError, match="stages b, box and lw only"):
         run.plan("a", ("S3",))
