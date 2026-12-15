@@ -55,7 +55,7 @@ REQUIRED_HEADER_KEYS = ("manifest_version", "experiment", "run_id", "schema_vers
                         "brief_sha256", "source_revision", "solver", "packages", "seeds", "units",
                         "interaction")
 
-ROLES = ("calibration", "pilot", "resolution")
+ROLES = ("calibration", "pilot", "resolution", "dataset")
 ROW_KEYS = ("trajectory_id", "system_id", "family_id", "sector", "variant", "drive_id", "role",
             "group", "paired_z_id", "recipe", "file", "sha256", "n_bytes")
 FILE_KEYS = ("file", "sha256", "n_bytes")

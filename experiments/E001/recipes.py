@@ -3,7 +3,8 @@
 Everything a trajectory is made from is stated here once, as plain NumPy, so that the solver
 adapter, the manifest and the tests read the same numbers. Nothing here solves anything, and
 this module must not import iDEA. The three larger boxes and the case list of the box study
-come from section 1 of box_protocol.md.
+come from section 1 of box_protocol.md. The families of Dataset v1 are read from the frozen
+table `v1_families.csv`, which `v1_sampling.py` wrote (v1_protocol.md).
 
 Hartree atomic units and float64 throughout: positions in bohr, times in a.u., potentials and
 energies in hartree, tilts in hartree per bohr.
@@ -20,6 +21,7 @@ Conventions
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import NamedTuple, Sequence
 
 import numpy as np
@@ -43,7 +45,7 @@ UNIFORM_SHIFT_HA = 0.1
 UNIFORM_INTERVALS = 20
 DIAGNOSTIC_START_INTERVAL = 5
 
-ROLES = ("calibration", "pilot", "resolution")
+ROLES = ("calibration", "pilot", "resolution", "dataset")
 PILOT_DRIVES = ("Z", "T+", "T-", "B+", "B-", "L", "W")
 CALIBRATION_DRIVES = {"nom": ("Z", "T+", "T-", "T+U"), "red": ("Z", "T+", "T-"), "k40": ("D+",)}
 SENTINELS = ("S3", "D3", "A3")
@@ -55,6 +57,11 @@ BOX_DRIVES = ("Z", "B+")
 # L and W on the production box, lw_protocol.md: the production box and the box twice its size.
 LW_VARIANTS = ("g408", "g808")
 LW_DRIVES = ("Z", "L", "W")
+# Dataset v1, v1_protocol.md: the frozen family table, the production box and the drives.
+V1_TABLE = Path(__file__).with_name("v1_families.csv")
+V1_VARIANT = "g408"
+V1_DRIVES = PILOT_DRIVES
+V1_CLASSES = ("single", "symmetric", "asymmetric")
 
 
 class Variant(NamedTuple):
@@ -116,6 +123,38 @@ FAMILIES: dict[str, Family] = {family.family_id: family for family in (
 PILOT_FAMILIES = tuple(family_id for family_id in FAMILIES if family_id != "CAL")
 
 
+def read_family_table(path: Path) -> dict[str, Family]:
+    """Read a family table in the column order of the brief's pilot table, in file order.
+
+    The columns are id, class, A1, c1, w1, A2, c2, w2, F, m, q and then any others, which are
+    ignored here (the Dataset v1 table adds the split). An empty second well means a single
+    well. Raises ValueError for a repeated ID, an ID a pilot or calibration family holds, or
+    a class Dataset v1 does not have.
+    """
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    expected = "id,class,A1,c1,w1,A2,c2,w2,F,m,q"
+    if not lines or not (lines[0] + ",").startswith(expected + ","):
+        raise ValueError(f"{path}: the first line must start with {expected}")
+    table: dict[str, Family] = {}
+    for number, line in enumerate(lines[1:], start=2):
+        cells = line.split(",")
+        family_id, cls = cells[0], cells[1]
+        wells = [tuple(float(value) for value in cells[2:5])]
+        if cells[5]:
+            wells.append(tuple(float(value) for value in cells[5:8]))
+        if family_id in table or family_id in FAMILIES:
+            raise ValueError(f"{path}, line {number}: family {family_id!r} is already defined")
+        if cls not in V1_CLASSES:
+            raise ValueError(f"{path}, line {number}: class {cls!r} is not one of {V1_CLASSES}")
+        table[family_id] = Family(family_id, cls, tuple(wells), float(cells[8]), int(cells[9]),
+                                  int(cells[10]))
+    return table
+
+
+# The 240 families of Dataset v1. Empty only while the table is first being written.
+V1_FAMILIES: dict[str, Family] = read_family_table(V1_TABLE) if V1_TABLE.exists() else {}
+
+
 class Case(NamedTuple):
     """One trajectory to generate: a family, a sector, a variant, a drive and why it is run."""
 
@@ -155,7 +194,7 @@ def static_potential(family_id: str, x_bohr: np.ndarray) -> np.ndarray:
     """Return v0(x) = -sum_r A_r g(x, c_r, w_r) in hartree on the given points."""
     x = np.asarray(x_bohr, dtype=np.float64)
     v0 = np.zeros_like(x)
-    for depth_ha, centre_bohr, width_bohr in _family(family_id).wells:
+    for depth_ha, centre_bohr, width_bohr in family_of(family_id).wells:
         v0 -= depth_ha * gaussian(x, centre_bohr, width_bohr)
     return v0
 
@@ -242,6 +281,26 @@ def lw_cases(families: Sequence[str] | None = None) -> list[Case]:
             for drive_id in LW_DRIVES]
 
 
+def v1_cases(families: Sequence[str] | None = None) -> list[Case]:
+    """Return the cases of Dataset v1 (v1_protocol.md, section 4).
+
+    Every family of the frozen table runs the seven drives in both sectors on the production
+    box: 3,360 cases for the 240 families. With `families` given, only those families' cases
+    are returned. The order is that of the table whatever the order of `families`, and cases
+    sharing a ground state are adjacent.
+    """
+    if not V1_FAMILIES:
+        raise ValueError(f"{V1_TABLE.name} is missing or empty, so Dataset v1 has no family")
+    chosen = set(V1_FAMILIES) if families is None else set(families)
+    unknown = sorted(chosen - set(V1_FAMILIES))
+    if unknown:
+        raise ValueError(f"Not Dataset v1 families: {unknown}")
+    return [Case(family_id, sector, V1_VARIANT, drive_id, "dataset")
+            for family_id in V1_FAMILIES if family_id in chosen
+            for sector in SECTORS
+            for drive_id in V1_DRIVES]
+
+
 def box_cases(families: Sequence[str] | None = None) -> list[Case]:
     """Return the cases of the box study of box_protocol.md that are not in the pilot.
 
@@ -276,7 +335,7 @@ def recipe(case: Case) -> dict:
     `active_rows` gives the first and last row of `u` (inclusive) that each term occupies on
     this variant.
     """
-    family = _family(case.family_id)
+    family = family_of(case.family_id)
     v = _variant(case.variant)
     if case.sector not in SECTORS:
         raise ValueError(f"Unknown sector {case.sector!r}. Expected one of {SECTORS}")
@@ -332,10 +391,15 @@ def _variant(variant: str) -> Variant:
     return VARIANTS[variant]
 
 
-def _family(family_id: str) -> Family:
-    if family_id not in FAMILIES:
-        raise ValueError(f"Unknown family {family_id!r}. Expected one of {sorted(FAMILIES)}")
-    return FAMILIES[family_id]
+def family_of(family_id: str) -> Family:
+    """Return a family by ID: the anchor, a pilot family or a family of Dataset v1."""
+    if family_id in FAMILIES:
+        return FAMILIES[family_id]
+    if family_id in V1_FAMILIES:
+        return V1_FAMILIES[family_id]
+    raise ValueError(f"Unknown family {family_id!r}. Expected one of {sorted(FAMILIES)} or a "
+                     f"family of {V1_TABLE.name}")
+
 
 
 def _row_repeats(variant: str) -> int:
@@ -354,7 +418,7 @@ def _drive_terms(family_id: str, drive_id: str, variant: str,
 
     The drive is the sum of the profiles, each on the nominal intervals start <= k < stop.
     """
-    family = _family(family_id)
+    family = family_of(family_id)
     tilt = family.tilt_ha_per_bohr * x_bohr
     m = family.pulse_intervals
     if family.cls == "calibration":
