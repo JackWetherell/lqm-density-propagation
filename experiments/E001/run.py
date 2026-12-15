@@ -57,8 +57,11 @@ log = logging.getLogger("e001.run")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BRIEF = Path(__file__).with_name("brief.md")
 PROTOCOL = Path(__file__).with_name("box_protocol.md")
+LW_PROTOCOL = Path(__file__).with_name("lw_protocol.md")
+# The stages that follow a protocol of their own, and the file that states it.
+STAGE_PROTOCOL = {"box": PROTOCOL, "lw": LW_PROTOCOL}
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
-STAGES = ("a", "b", "box")
+STAGES = ("a", "b", "box", "lw")
 NOMINAL_VARIANT = "nom"
 PREREQUISITE_KEYS = ("run_id", "manifest_sha256", "source_revision")
 
@@ -150,10 +153,12 @@ def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case
         return recipes.stage_b_cases(family_filter)
     if stage == "box":
         return recipes.box_cases(family_filter)
+    if stage == "lw":
+        return recipes.lw_cases(family_filter)
     if stage != "a":
         raise ValueError(f"Unknown stage {stage!r}. Expected one of {STAGES}")
     if family_filter:
-        raise ValueError("--families applies to stages b and box only")
+        raise ValueError("--families applies to stages b, box and lw only")
     return recipes.stage_a_cases()
 
 
@@ -383,7 +388,9 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
                    "partial": bool(family_filter), "planned_trajectories": len(cases),
                    "status": "running"})
     if stage == "box":
-        record.update({"pilot": pilot, "protocol_sha256": sha256_file(PROTOCOL)})
+        record["pilot"] = pilot
+    if stage in STAGE_PROTOCOL:
+        record["protocol_sha256"] = sha256_file(STAGE_PROTOCOL[stage])
     # On disk before the first trajectory, and again after each one, so that a session that
     # dies leaves a record of what it was and what it had stored.
     write_record(record_path, record)
@@ -419,7 +426,9 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             "quarantined": record["quarantined"], "not_admitted": record["not_admitted"],
         }
         if stage == "box":
-            header.update({"pilot": pilot, "protocol_sha256": record["protocol_sha256"]})
+            header["pilot"] = pilot
+        if stage in STAGE_PROTOCOL:
+            header["protocol_sha256"] = record["protocol_sha256"]
         document = build_manifest(cases, record, header)
         record["manifest_sha256"] = manifest.write(run_dir / "manifest.json", document)
         record["status"] = "complete"
@@ -476,8 +485,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--calibration", type=Path, help="Stage b: run directory of a passed "
                                                          "stage a")
     parser.add_argument("--pilot", type=Path, help="Stage box: run directory of a passed stage b")
-    parser.add_argument("--families", help="Stages b and box: comma-separated family IDs, for a "
-                                           "partial reproduction")
+    parser.add_argument("--families", help="Stages b, box and lw: comma-separated family IDs, for "
+                                           "a partial reproduction")
     parser.add_argument("--resume", action="store_true", help="Continue an interrupted run")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)

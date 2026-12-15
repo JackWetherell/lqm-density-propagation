@@ -144,6 +144,24 @@ def tiny_box(tiny_runs: dict) -> dict:
     return {**tiny_runs, "box_dir": box_dir, "box_record": record, "box_outcome": outcome}
 
 
+@pytest.fixture(scope="session")
+def tiny_lw(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    """Run and check the L and W stage once on the tiny tables (lw_protocol.md).
+
+    Returns the root of the tiny tables, the run directory, the run record and the outcome.
+    """
+    import check
+    import run
+
+    root = tmp_path_factory.mktemp("e001-tiny-lw")
+    run_dir = root / "runs" / "lw-t01"
+    with pytest.MonkeyPatch.context() as patch:
+        apply_tiny(patch, root)
+        record = run.execute("lw", run_dir, allow_dirty=True, command="test")
+        outcome = check.check("lw", run_dir)
+    return {"root": root, "run_dir": run_dir, "record": record, "outcome": outcome}
+
+
 @pytest.fixture
 def copy_run(tmp_path: Path):
     """Return a function that copies a run directory, without its checks, for a test to damage."""

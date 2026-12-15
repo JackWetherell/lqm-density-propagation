@@ -52,6 +52,9 @@ RESOLUTION_DRIVES = ("Z", "B+")
 # Box study of box_protocol.md: the new boxes, and the drives the sentinels run on them.
 BOX_VARIANTS = ("g208", "g408", "g808")
 BOX_DRIVES = ("Z", "B+")
+# L and W on the production box, lw_protocol.md: the production box and the box twice its size.
+LW_VARIANTS = ("g408", "g808")
+LW_DRIVES = ("Z", "L", "W")
 
 
 class Variant(NamedTuple):
@@ -214,6 +217,29 @@ def stage_b_cases(families: Sequence[str] | None = None) -> list[Case]:
                   for variant in RESOLUTION_VARIANTS
                   for drive_id in RESOLUTION_DRIVES]
     return pilot + resolution
+
+
+def lw_cases(families: Sequence[str] | None = None) -> list[Case]:
+    """Return the cases of the L and W validation of lw_protocol.md.
+
+    Each sentinel runs Z, L and W in both sectors on `g408` and `g808`: 36 cases, none shared
+    with another run. With `families` given, only those sentinels' cases are returned, and a
+    family that is not a sentinel is refused. The order is sentinel, sector, variant, drive,
+    so cases sharing a ground state are adjacent. The role is "resolution", so the manifest
+    gains no new role.
+    """
+    if families is None:
+        chosen = set(SENTINELS)
+    else:
+        chosen = set(families)
+        unknown = sorted(chosen - set(SENTINELS))
+        if unknown:
+            raise ValueError(f"Not sentinel families: {unknown}")
+    return [Case(family_id, sector, variant, drive_id, "resolution")
+            for family_id in SENTINELS if family_id in chosen
+            for sector in SECTORS
+            for variant in LW_VARIANTS
+            for drive_id in LW_DRIVES]
 
 
 def box_cases(families: Sequence[str] | None = None) -> list[Case]:

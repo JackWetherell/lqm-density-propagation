@@ -50,13 +50,15 @@ def current_outcome(run_dir: Path) -> tuple[dict | None, list[str]]:
 
 def planned_ids(record: dict | None) -> list[str] | None:
     """Return the trajectory IDs a run declares it should hold, from its stage and filter."""
-    if not record or record.get("stage") not in ("a", "b", "box"):
+    if not record or record.get("stage") not in ("a", "b", "box", "lw"):
         return None
     if record["stage"] == "a":
         return check.calibration_ids()
     family_filter = tuple(record["family_filter"]) if record.get("family_filter") else None
     if record["stage"] == "box":
         return check.box_ids(family_filter)
+    if record["stage"] == "lw":
+        return check.lw_ids(family_filter)
     return check.pilot_ids(family_filter)
 
 

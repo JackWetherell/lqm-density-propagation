@@ -52,6 +52,10 @@ try:  # the reviewer's route for the box study, absent from a checkout made befo
     import box_independent
 except ImportError:
     box_independent = None
+try:  # the reviewer's route for the L and W validation, likewise
+    import lw_independent
+except ImportError:
+    lw_independent = None
 
 log = logging.getLogger("e001.check")
 
@@ -59,6 +63,7 @@ BRIEF = Path(__file__).with_name("brief.md")
 PROTOCOL = Path(__file__).with_name("box_protocol.md")
 FROZEN_HASHES = Path(__file__).with_name("review") / "independent_outputs.sha256"
 BOX_FROZEN_HASHES = Path(__file__).with_name("review") / "box_independent_outputs.sha256"
+LW_FROZEN_HASHES = Path(__file__).with_name("review") / "lw_independent_outputs.sha256"
 
 # Grids and time steps of sections 2 to 4, restated from the brief: interior points, wall
 # position in bohr, time step in a.u. and number of intervals. dx = 2 * wall / (points + 1).
@@ -878,6 +883,25 @@ def box_ids(family_filter: tuple[str, ...] | None) -> list[str]:
             for sector in SECTORS for variant in BOX_NEW for drive in BOX_DRIVES]
 
 
+# L and W on the production box, lw_protocol.md. The production box, the box twice its size,
+# the drives, and the sets of central points on which the restricted distance is reported,
+# each named by the box whose grid they are.
+LW_PROTOCOL = generator.LW_PROTOCOL
+LW_SMALL, LW_LARGE = "g408", "g808"
+LW_VARIANTS = (LW_SMALL, LW_LARGE)
+LW_DRIVES = ("Z", "L", "W")
+LW_DRIVEN = ("L", "W")
+LW_WINDOWS = ("g408", "g208", "wide", "nom")
+LW_PROBED = ("g408", "nom")
+
+
+def lw_ids(family_filter: tuple[str, ...] | None) -> list[str]:
+    """Return the trajectory IDs the L and W stage plans: the sentinels on its two grids."""
+    return [tid(family, sector, variant, drive)
+            for family in SENTINELS if family_filter is None or family in family_filter
+            for sector in SECTORS for variant in LW_VARIANTS for drive in LW_DRIVES]
+
+
 def level_key(level: float) -> str:
     """Return a level of D or of mass as the key used in outcome.json, for example "1e-06"."""
     return f"{level:.0e}"
@@ -1284,6 +1308,192 @@ def stage_box(run: Run, pilot_dir: Path | None, check_dir: Path,
     return result, extra
 
 
+# --------------------------------------------------------------------------------------------
+# L and W on the production box (lw_protocol.md)
+# --------------------------------------------------------------------------------------------
+
+def lw_independent_blocks(family: str, sector: str, loaded: dict, why: dict,
+                          independent_dir: Path) -> tuple[list[Block], list[str]]:
+    """Compare stored densities with the reviewer's independent route, for the cases it froze.
+
+    Returns the blocks and the IDs of the cases that were compared.
+    """
+    result, compared = [], []
+    for case_family, case_sector, variant, drive in tuple(lw_independent.CASES):
+        if (case_family, case_sector) != (family, sector) or variant not in LW_VARIANTS:
+            continue
+        trajectory_id = tid(family, sector, variant, drive)
+        reference = lw_independent.reference(family, sector, variant, drive)
+        np.savez(independent_dir / box_reference_name(family, sector, variant, drive),
+                 **{key: reference[key] for key in ("x", "t", "v0", "u", "n")})
+        stored = loaded.get((variant, drive))
+        if stored is None:
+            result.append(blocks.missing_block(trajectory_id, "lw.independent", "D", "1", DISTANCE_TOL,
+                                               why.get((variant, drive), "trajectory not available")))
+            continue
+        if stored["n"].shape != reference["n"].shape:
+            result.append(blocks.scope_block(
+                "lw.independent", "D", "1", float("nan"), DISTANCE_TOL, "max",
+                reason=f"shape {stored['n'].shape}, the independent route gives "
+                       f"{reference['n'].shape}", **blocks.ids_of(trajectory_id)))
+            continue
+        result.append(blocks.distance_block(trajectory_id, "lw.independent", stored["n"],
+                                            reference["n"], stored))
+        compared.append(trajectory_id)
+    return result, compared
+
+
+def lw_pair_blocks(family: str, sector: str, loaded: dict, why: dict) -> tuple[list[Block], dict]:
+    """Compare the production box with the box twice its size for one system (lw_protocol.md).
+
+    Mandatory: agreement at sample 0 for every drive, and agreement of the undriven runs at
+    every sample. Measured and deciding nothing here: for L and W, the distance at every
+    sample with its first samples above each level, the restricted distance on each set of
+    central points, the mass the larger box holds beyond ±40.9 and ±12.9 bohr, the population
+    at each box's walls, and the allowance of section 6 with the mass it is read from. One
+    exact relation is shown beside them, as a test of the arithmetic: the distance is the
+    restricted distance on the production grid plus the outside mass over 2N.
+    """
+    result, summary = [], {}
+    n_electrons = schema.N_ELECTRONS[sector]
+    grids = {variant: expected_grid(variant)[0] for variant in (*LW_VARIANTS, *LW_WINDOWS)}
+    x_small, x_large = grids[LW_SMALL], grids[LW_LARGE]
+    t = expected_grid(LW_SMALL)[1]
+    dx_bohr = x_small[1] - x_small[0]
+    pad = box.padding(x_small, x_large)
+    label = f"{LW_SMALL}|{LW_LARGE}"
+    for drive in LW_DRIVES:
+        small, large = loaded.get((LW_SMALL, drive)), loaded.get((LW_LARGE, drive))
+        if small is None or large is None:
+            reason = "; ".join(f"{name}.{drive}: {why.get((name, drive), 'not available')}"
+                               for name, held in ((LW_SMALL, small), (LW_LARGE, large)) if held is None)
+            result += [pair_missing("lw.initial", family, sector, drive, label, "D at sample 0", "1",
+                                    DISTANCE_TOL, reason),
+                       pair_missing("lw.undriven", family, sector, drive, label, "D", "1",
+                                    DISTANCE_TOL, reason) if drive == "Z" else
+                       pair_missing("lw.distance", family, sector, drive, label, "D", "1", None,
+                                    reason, mandatory=False)]
+            continue
+        d = box.pair_distance(small["n"], large["n"], pad, dx_bohr, n_electrons)
+        result.append(pair_block("lw.initial", family, sector, drive, label, "D at sample 0", "1",
+                                 d[:1], t, DISTANCE_TOL, "max"))
+        if drive == "Z":
+            result.append(pair_block("lw.undriven", family, sector, drive, label, "D", "1", d, t,
+                                     DISTANCE_TOL, "max"))
+            summary[drive] = {"max_d": float(d.max())}
+            continue
+        result.append(pair_block("lw.distance", family, sector, drive, label, "D", "1", d, t, None,
+                                 "info", mandatory=False))
+        entry: dict = {"max_d": float(d.max()), "time_of_max_au": float(t[int(d.argmax())]),
+                       "final_d": float(d[-1]), "crossing": {}, "restricted": {}, "outside_mass": {},
+                       "allowance": {}}
+        for level in box.LEVELS:
+            step, time_au = box.first_crossing(d, t, level)
+            entry["crossing"][level_key(level)] = {"step": step, "time_au": time_au}
+        for window in LW_WINDOWS:
+            restricted = box.restricted_distance(
+                small["n"], large["n"], box.padding(grids[window], x_small),
+                box.padding(grids[window], x_large), dx_bohr, n_electrons)
+            result.append(pair_block("lw.restricted", family, sector, drive, f"{label}@{window}",
+                                     "D on the central points", "1", restricted, t, None, "info",
+                                     mandatory=False))
+            entry["restricted"][window] = {
+                "points": int(grids[window].size), "max": float(restricted.max()),
+                "time_of_max_au": float(t[int(restricted.argmax())])}
+            if window == LW_SMALL:
+                outside = box.outside_mass(large["n"], pad, dx_bohr)
+                result.append(pair_block(
+                    "lw.mass_relation", family, sector, drive, label,
+                    "abs(D - D on the production grid - (mass outside) / 2N)", "1",
+                    np.abs(d - restricted - outside / (2 * n_electrons)), t, box.EXACT_SLACK, "max",
+                    mandatory=False))
+        for inner in LW_PROBED:
+            beyond = box.outside_mass(large["n"], box.padding(grids[inner], x_large), dx_bohr)
+            result.append(pair_block("lw.escape", family, sector, drive, f"{LW_LARGE}@{inner}",
+                                     "mass beyond the wall", "electrons", beyond, t, None, "info",
+                                     mandatory=False))
+            entry["outside_mass"][inner] = {"wall_bohr": VARIANTS[inner][1], "max": float(beyond.max()),
+                                            "final": float(beyond[-1])}
+            probe = box.return_probe(VARIANTS[LW_LARGE][1], VARIANTS[inner][1], VARIANTS["nom"][1],
+                                     dx_bohr, float(t[-1]))
+            if probe is None:
+                entry["allowance"][inner] = {"needed": False, "time_au": None, "step": None,
+                                             "from_bohr": None, "mass": 0.0, "bound": 0.0}
+                continue
+            frame = min(int(round(probe[0] / (t[1] - t[0]))), t.size - 1)
+            mass = float(box.mass_beyond(large["n"][frame: frame + 1], x_large, probe[1])[0])
+            entry["allowance"][inner] = {
+                "needed": True, "time_au": float(t[frame]), "step": frame, "from_bohr": probe[1],
+                "mass": mass, "bound": box.return_bound(mass, n_electrons)}
+        entry["edge_population"] = {
+            LW_SMALL: max(edge_population(small["n"], x_small, VARIANTS[LW_SMALL][1])),
+            LW_LARGE: max(edge_population(large["n"], x_large, VARIANTS[LW_LARGE][1]))}
+        summary[drive] = entry
+    return result, summary
+
+
+def stage_lw(run: Run, check_dir: Path,
+             family_filter: tuple[str, ...] | None) -> tuple[list[Block], dict]:
+    """Run every check of lw_protocol.md, section 4, and take the measurements of section 5."""
+    table = pilot_table()
+    family_ids = [family for family in SENTINELS
+                  if family_filter is None or family in family_filter]
+    result, extra = [], {"pairs": {}, "independent_cases": []}
+    storage, tree = storage_blocks(run)
+    result += storage
+    extra["storage"] = tree
+    independent_dir = check_dir / "independent"
+    independent_dir.mkdir()
+
+    for family in family_ids:
+        row = table[family]
+        for sector in SECTORS:
+            loaded, why = {}, {}
+            for variant in LW_VARIANTS:
+                result += admission_blocks(run, schema.make_system_id(family, sector, variant))
+                x, t = expected_grid(variant)
+                for drive in LW_DRIVES:
+                    trajectory_id = tid(family, sector, variant, drive)
+                    stored = run.trajectory(trajectory_id)
+                    loaded[variant, drive] = stored
+                    if stored is None:
+                        missing = absent(trajectory_id, run, "output.number",
+                                         "abs(particle number - N)", "1", blocks.NUMBER_TOL)
+                        why[variant, drive] = missing.reason
+                        result.append(missing)
+                        continue
+                    result += blocks.output_blocks(trajectory_id, stored)
+                    result += input_blocks(trajectory_id, stored, x, t,
+                                           expected_v0(row["wells"], x),
+                                           expected_pilot_drive(row, drive, variant))
+                zero_id = tid(family, sector, variant, "Z")
+                zero = loaded[variant, "Z"]
+                if zero is None:
+                    result.append(absent(zero_id, run, "stationarity"))
+                else:
+                    result.append(blocks.distance_block(zero_id, "stationarity", zero["n"],
+                                                        zero["n"][0], zero))
+            if lw_independent is not None:
+                independent_result, compared = lw_independent_blocks(family, sector, loaded, why,
+                                                                     independent_dir)
+                result += independent_result
+                extra["independent_cases"] += compared
+            pairs, summary = lw_pair_blocks(family, sector, loaded, why)
+            result += pairs
+            extra["pairs"][f"{family}.{sector}"] = summary
+
+    result.append(blocks.scope_block(
+        "lw.independent_cases", "cases compared with the independent route", "cases",
+        len(extra["independent_cases"]), 1, "min",
+        reason="" if lw_independent is not None else "lw_independent.py is not in this checkout"))
+    if lw_independent is not None:
+        extra["kernels"] = dict(getattr(lw_independent, "KERNELS", {}))
+        extra["independent_planned"] = [tid(*case) for case in lw_independent.CASES
+                                        if case[0] in family_ids]
+    extra["frozen_hashes"] = compare_frozen_hashes(independent_dir, LW_FROZEN_HASHES)
+    return result, extra
+
+
 def next_check_dir(run_dir: Path) -> Path:
     """Create and return a new checks/check-NNN directory. A check never replaces another."""
     parent = run_dir / "checks"
@@ -1355,6 +1565,10 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             expected = box_ids(family_filter)
             outcome["protocol_sha256"] = generator.sha256_file(PROTOCOL)
             result, extra = stage_box(run, pilot_dir, check_dir, family_filter)
+        elif stage == "lw":
+            expected = lw_ids(family_filter)
+            outcome["protocol_sha256"] = generator.sha256_file(LW_PROTOCOL)
+            result, extra = stage_lw(run, check_dir, family_filter)
         else:
             expected = pilot_ids(family_filter)
             result, extra = stage_b(run, family_filter)
