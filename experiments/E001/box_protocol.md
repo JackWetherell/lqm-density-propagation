@@ -1,7 +1,7 @@
 # E001 box study · protocol
 
-**LQM · Revision 1 · 14 December 2026 UTC**
-Jack Wetherell asked for this study and set its parameters. Claude Code wrote this protocol from his instruction and fixes it here before any new measurement. Athena reviews it. It adds to [brief.md](brief.md), Revision 1, and changes nothing in it. Hartree atomic units throughout.
+**LQM · Revision 2 · 15 December 2026 UTC**
+Jack Wetherell asked for this study and set its parameters. Claude Code wrote this protocol from his instruction and fixes it here before any new measurement. Revision 2 was also made before any official run existed. Its changes are listed at the end. Athena reviews it. It adds to [brief.md](brief.md), Revision 1, and changes nothing in it. Hartree atomic units throughout.
 
 **Question.** How large must the box be, and for how long can a trajectory run, before the hard walls change the density that Dataset v1 would store?
 
@@ -24,10 +24,11 @@ Jack Wetherell asked for this study and set its parameters. Claude Code wrote th
 | `wide` | 168 | ±16.9 | candidate | reused from `pilot-001` |
 | `g208` | 208 | ±20.9 | candidate | new, run `box-001` |
 | `g408` | 408 | ±40.9 | reference only | new, run `box-001` |
+| `g808` | 808 | ±80.9 | certifies the reference only | new, run `box-001` |
 
-The grids are nested: each smaller grid is the central block of every larger one. The tilt `F x` and the static potential are evaluated on each grid from the same formulas, so a larger box differs from a smaller one only beyond the smaller walls. The reference box is never a candidate for Dataset v1. Jack added it on 14 December 2026 so that the largest candidate has something to be compared with.
+The grids are nested: each smaller grid is the central block of every larger one. The tilt `F x` and the static potential are evaluated on each grid from the same formulas, so a larger box differs from a smaller one only beyond the smaller walls. The reference box is never a candidate for Dataset v1. Jack added it on 14 December 2026 so that the largest candidate has something to be compared with. The certifier box is never a candidate and never the reference. Its one use is to measure how far the reference itself can be trusted (section 5).
 
-The new run holds 24 trajectories (3 sentinels × 2 sectors × 2 new variants × 2 drives). The 24 reused trajectories are read from `pilot-001` and never rewritten. They count only while the pilot's latest check is a finished, current PASS and each archive has the SHA-256 in the pilot's manifest.
+The new run holds 36 trajectories (3 sentinels × 2 sectors × 3 new variants × 2 drives). The 24 reused trajectories are read from `pilot-001` and never rewritten. They count only while the pilot's latest check is a finished, current PASS and each archive has the SHA-256 in the pilot's manifest.
 
 ## 2. Definitions
 
@@ -36,15 +37,15 @@ For boxes a inside b, with N electrons, at every stored frame:
 - **Distance.** `D_ab(t) = dx Σᵢ |ext(n_a)ᵢ − n_b,ᵢ| / (2N)`, summed over the grid of b, where `ext` extends `n_a` with zeros beyond its walls. Nothing is renormalised or interpolated. This is the comparison of brief §4.
 - **First crossing.** The first stored time at which `D_ab` exceeds a level, for the levels 10⁻⁶ and 10⁻⁴. "Not crossed" if it never does within 32 a.u. The resolution is one frame, 0.05 a.u.
 - **Induced-response ratio.** With `δn(t) = n(t) − n(0)` from each run's own initial density, `Σ |δn_b − ext(δn_a)| / Σ |δn_a|` over space and time. As in brief §4, with the smaller box in the denominator.
-- **Mass beyond a radius.** `M_b(r, t) = dx Σ n_b,ᵢ(t)` over the points with `|xᵢ| > r`.
-- **Inward mass through a surface.** From the stored link flux `j_link` of run b, at the two links that join the last interior point of box a to its wall position: the time integral of the inward part of the flux, summed over both sides. Trapezoid rule over the stored frames.
-- **Pairs.** The three among the candidates (`nom`|`wide`, `nom`|`g208`, `wide`|`g208`) and each candidate against the reference.
+- **Mass beyond a wall.** The mass of b on every point that the grid of a does not have, which includes the point at the wall position of a. It is defined by index. A wall position is a grid point of every larger box, so a comparison of floating-point positions would count that point for some walls and not for others.
+- **Restricted distance.** For boxes b and c that both contain box a: `dx Σ |n_b,ᵢ − n_c,ᵢ| / (2N)` over the points of the grid of a only.
+- **Pairs.** The three among the candidates (`nom`|`wide`, `nom`|`g208`, `wide`|`g208`) and each candidate against the reference. The pairs with the certifier are measured too.
 
 ## 3. What is measured
 
 For every pair, sentinel and sector, on B+: D at every frame, both first crossings, the maximum D and its time, the largest pointwise density difference with its position and time, the induced-response ratio, the largest difference in first moment X, and the largest mass beyond the smaller wall. On Z: D at every frame.
 
-As evidence of reflection: the signed density difference in space and time, the mass beyond each candidate wall radius against time in the reference run, the front speed that the arrival times imply, and D against the square root of the escaped mass. The edge populations of all 168 nominal pilot trajectories are compared by drive, to show whether B+ is the most demanding drive in the pilot.
+As evidence of reflection: the signed density difference in space and time, the mass beyond each candidate wall and beyond the reference wall against time in the certifier run, the front speed that the arrival times imply, and D against the square root of the escaped mass. For every pair, the first time D exceeds 10⁻¹⁰ is recorded as the earliest sign of a departure. The edge populations of all 168 nominal pilot trajectories are compared by drive, to show whether B+ is the most demanding drive in the pilot.
 
 For cost: wall time, CPU time, peak resident memory and bytes on disk per trajectory, for each box and sector, and the projection to the 3,360 trajectories of Dataset v1.
 
@@ -60,19 +61,23 @@ The limits are those of the brief. The check fails if any of these fails.
 | Admission | Every new system passes the admission checks of brief §2, including the energy and imaginary-part checks added after Athena's review. |
 | Outputs and inputs | Every new trajectory: number error ≤ 10⁻⁸, norm error ≤ 10⁻⁸, minimum density ≥ −10⁻¹² bohr⁻¹, and grid, static potential and drive equal to the checker's own restatement. |
 | Undriven control | Z on every new grid against its own initial density, D ≤ 10⁻⁶ at every frame. |
-| Provenance and coverage | One source revision. All 24 planned trajectories stored, none unplanned, none unreadable. |
+| Provenance and coverage | One source revision. All 36 planned trajectories stored, none unplanned, none unreadable. |
 | Reused evidence | The pilot's latest check is a finished, current PASS that covers S3, D3 and A3. Each reused archive matches the pilot manifest. |
 | Agreement at rest | Every pair at frame 0, and every pair of Z runs at every frame, D ≤ 10⁻⁶. |
-| Exact relations | For nested boxes a, b, c at every frame, `D_ac ≤ D_ab + D_bc`. For every pair, `D_ab ≥ M_b(wall of a) / N`. Both hold to round-off for densities that conserve number. |
-| Independent route | For the cases the reviewer froze, D between the stored density and the reviewer's independent density ≤ 10⁻⁶ at every frame, on the new grids. |
+| Exact relations | For nested boxes a, b, c at every frame, `D_ac ≤ D_ab + D_bc`. For every pair, `D_ab ≥ (mass of b beyond the wall of a) / N − |N_a − N_b| / (2N)`. Both hold for any arrays, so they test the comparison code and not the trajectories. |
+| Independent route | For every case the reviewer froze, on all five grids, D between the stored density and the reviewer's independent density ≤ 10⁻⁶ at every frame. This includes the reused pilot trajectories. |
 
 The first crossings, maxima, ratios and reflection measures are measurements. They decide nothing in the check.
 
 ## 5. The reference and the adequacy rule
 
-**Reference certificate.** The reference stands in for an unbounded domain only while nothing has come back from its own walls. It is trusted at a level of D only while the inward mass through ±20.9 bohr in the reference run is too small to move D by that level. The bound that turns inward mass into a limit on D is fixed in `box.py` before the official run and stated in the report. The independent reviewer derives its own bound before seeing it. Times after the certificate lapses are reported as "reference not certified" for that level.
+**Reference certificate.** The reference stands in for an unbounded domain only while nothing that came back from its own walls has changed the density inside a candidate box. That is measured, not assumed. For a candidate a, the reference R and the certifier C, both of which conserve number,
 
-**Adequacy rule,** chosen by Jack on 14 December 2026 before any new measurement. A candidate box is adequate up to the first time its density departs from the certified reference by D = 10⁻⁴, taking the earliest such time over the six sentinel systems. The 10⁻⁶ crossing is reported beside it. The recommendation is the smallest adequate box with the longest adequate duration up to 32 a.u. If no candidate is adequate for the whole 32 a.u., the report gives the adequate duration of each box, and any weighing of duration against token count is labelled as the lead's judgement. Jack decides.
+`|D_aR(t) − D_aC(t)| ≤ 2 × (restricted distance of R and C on the grid of a)`.
+
+The right-hand side is the certificate bound of candidate a. The reference is certified for candidate a at a level of D while that bound is at most one tenth of the level. Times after the bound passes a tenth of a level are reported as "reference not certified" for that candidate and level. The certifier itself is taken as free of its walls inside the candidates. This is supported by two measurements that the report states: the largest population within 1 bohr of the certifier's own walls, and the largest mass ever found beyond ±60.9 bohr, half way from the reference wall to the certifier wall.
+
+**Adequacy rule,** chosen by Jack on 14 December 2026 before any new measurement. A candidate box is adequate up to the first time its density departs from the certified reference by D = 10⁻⁴, taking the earliest such time over the six sentinel systems. If the certificate lapses before a departure is seen, the box is reported as adequate at least until the lapse and nothing is claimed after it. The 10⁻⁶ crossing is reported beside it. The recommendation is the smallest adequate box with the longest adequate duration up to 32 a.u. If no candidate is adequate for the whole 32 a.u., the report gives the adequate duration of each box, and any weighing of duration against token count is labelled as the lead's judgement. Jack decides.
 
 ## 6. Commands and evidence
 
@@ -93,3 +98,15 @@ The reviewer freezes its predictions and independent outputs before the official
 ## 7. Out of scope
 
 Dataset v1 generation, PyTorch, the GPU and any transformer code. Drives other than Z and B+, other families, other spacings and time steps. Any change to the brief, its tolerances or the archive schema.
+
+## 8. Changes from Revision 1
+
+Revision 1 (SHA-256 `17d53c7bbb2ff44804d7ad51ff6ed56408b3ee6c3fdf8d6829d23ea861dec784`, commit `ff96fcf`) was fixed on 14 December 2026. The independent reviewer derived its predictions from Revision 1 and the brief alone, before any implementation or result existed, and found the following. No official run existed when Revision 2 was written, and none was made under Revision 1.
+
+1. **The reference certificate of Revision 1 was unsound.** It integrated the inward part of the stored link flux through ±20.9 bohr. The stored flux is a net current. A returning wave under a stronger outgoing one never shows as inward, and two outgoing waves of different speed can show as inward with no reflection at all. Revision 2 replaces it with a measured bound against a certifier box at ±80.9 bohr. This adds 12 trajectories and no candidate. The adequacy rule is unchanged.
+2. **The independent route** was required on the new grids only. It is now required for every frozen case, which brings in the reused pilot trajectories.
+3. **The exact relations** were described as holding for densities that conserve number. They hold for any arrays. The wording now says what they test.
+4. **The mass beyond a wall** was defined by a comparison of positions that lands on a grid point. It is now defined by index.
+5. **The first time D exceeds 10⁻¹⁰** is added as a measurement, since a wrong drive on a new grid would show as a departure before anything can have reached a wall.
+
+Claude Code made these changes and reports them to Jack and Athena. Jack's decisions of 14 December 2026 (the reference box at ±40.9 bohr and the adequacy rule) are unchanged.
