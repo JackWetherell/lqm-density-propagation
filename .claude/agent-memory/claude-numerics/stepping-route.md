@@ -55,3 +55,10 @@ One thread. Product grid of about 16 thousand unknowns with five nonzeros per ro
 Cost, measured 2026-12-15, one thread: 166 thousand unknowns, 640 intervals with per-frame reduction, about 12 CPU-seconds, ground state by sparse LU about 1 s, 0.4 GiB. 653 thousand unknowns: 52 to 54 CPU-seconds, ground state 13 s, 1.4 GiB.
 
 A sample of a few intervals over-projects when factorisation, tables and first-touch allocation dominate (mine by 60 %). Time two lengths and use the slope.
+
+## Entry of 2026-12-15, second measurement
+
+- The block propagator takes any drive array, so a new drive needs only a new input builder. Test the builder against the brief with the standard library (`math.exp`, point by point), and the propagation against a dense `scipy.linalg.expm` per interval with the row index written out. Neither shares the builder or a propagator with the route.
+- A drive with two runs of identical rows cost the same as an undriven trajectory to within a few percent.
+- Cost, one thread: 166 thousand unknowns, 640 intervals, 11.5 to 12.3 CPU-seconds, 0.36 GiB. 653 thousand unknowns: 49 to 51 CPU-seconds, 1.36 GiB. The tridiagonal spectral route for one electron: about 0.15 s at four hundred points, about 1 s at eight hundred and about 9 s at sixteen hundred, for a drive with two runs of identical rows. Every archive recomputed in a second process had the same SHA-256.
+- A mutation harness in a scratch copy (one changed line, `pytest -x`, about one CPU-second per mutant for a two-second test file) is cheap enough to run on every new module. Check afterwards that the pristine copy still passes: a mutant "killed" by a test that fails anyway proves nothing.

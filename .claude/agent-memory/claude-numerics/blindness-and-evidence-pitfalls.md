@@ -109,3 +109,12 @@ Stored diagnostics that no check reads (currents, energy components, pair probab
 - A placeholder for missing evidence may be built as mandatory under the ID of a measurement, which then shows among the failures.
 - Tests in RAM cost seconds: build the per-system dictionary of loaded trajectories from the run loaders and call the block builders on changed copies.
 - Size a corruption in RAM on the real arrays before hashing the expectation, and say so.
+
+## Entry of 2026-12-15: freezing before the implementation exists
+
+- **Order that worked.** Predictions with the compute rule, commit. Module and tests, commit. Outputs, hash list, commit. The rule's timing sample is taken after the first commit and through the public entry point.
+- **Seal my own measures.** Once my densities exist I can compute the study's own quantities. Write them to scratch as one JSON of scalars and one uncompressed archive of series, print only round-off floors and residuals of exact relations, put the two hashes in the commit message of the output freeze, and do not read the files until the candidate's run exists. The return then carries derived concerns only, and the rule of the protocol stays fixed before anything was measured by anyone who can change it.
+- Time full trajectories for a compute rule, one per class. The driven cases cost no more than the undriven ones in the stepping route, so a multiplier above one was only margin.
+- Even the head of a fixture file, opened to see how tables are shrunk, has to be disclosed. It carried sizes and no values.
+- A test of positivity of a Gaussian drive fails on its own underflow far from the centre. Test non-negativity everywhere and strict positivity near the centre.
+- When a foreground wait is moved to the background, a second wait started in the same breath is a duplicate. Wait for the notification.

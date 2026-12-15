@@ -35,3 +35,19 @@ Entries of 2026-12-13 and 2026-12-14. Methods only. Symbols: N electrons, grid s
 - Tail densities from WKB: an order of magnitude at best, and only for the static state. A driven tail is not bounded by its static value. I wrote that here once, then still quoted a small bound for the edge density under a sudden switch, and my own route exceeded it by more than an order. A sudden switch launches fast components that reach the wall within the run. Predict only "above the static tail" and measure.
 - Give every prediction a range and say what sets the range.
 - A phrase such as "within one frame" can mean a tolerance or a resolution. Under the tolerance reading a check may be unable to reject the very fault it is listed against. State the reading in the predictions and return both.
+
+## Entry of 2026-12-15: a local drive u(x) that is not a tilt
+
+Two guards that need no reference, for any potential switched on at interval 0 from a real ground state. Both verified on my own route the same day.
+
+- **First driven sample.** From −⟨[[n_i, T], u]⟩ on the three-point lattice: n_i(Δt) − n_i(0) = Δt²/(2Δx²) · [(u_{i+1} − u_i) b_i − (u_i − u_{i−1}) b_{i−1}], with b_i the neighbour element of the one-body density matrix. For one electron b_i = √(n_i n_{i+1}) exactly, so the stored first sample and the stored drive row are enough. For a correlated pair the same square root is a proxy; at a fine spacing it held about as well as for one electron. It tests sign, amplitude, shape and position of the drive, the stencil, Δt and the first active interval at once. Compare in summed absolute value, and add the guard that the reversed prediction misses by nearly twice the size.
+- **Sign of the work.** While a rectangular pulse is on, ⟨H₀ + U⟩ is conserved and ⟨H₀⟩ cannot fall below the ground energy, so Δx ∑ u_i (n_i(t_k) − n_i(0)) < 0 on every sample of the pulse. Density leaves a bump and enters a deepened well. The field-free energy after the pulse equals minus that sum at the last driven sample, which is also a timing check.
+- A symmetric potential with an even drive keeps the density mirror symmetric at every sample. A one-sided drive must break it: test both, or the symmetry test is vacuous.
+
+**Recipe for emission by a rectangular pulse** (used for predictions; score it before trusting it again).
+
+- Population per unit asymptotic wavenumber and direction: |FT of u times the bound orbital|² at the local momentum q, times k/q, times 4 sin²(ωτ/2)/ω², with ω the kinetic energy plus the ionisation energy and q² = k² + 2|v| at the source.
+- A sudden switch has no exponential cut-off in energy, only 1/ω² and zeros at ωτ = 2πj. A source narrow in space reaches high k. A change of depth is as narrow as the well it acts on.
+- A drive proportional to the static potential is mostly proportional to the orbital itself. Project the orbital out before reading low wavenumbers from the Gaussian formula.
+- Ballistic density at distance: population divided by (time · dv/dk). Interference with a bound orbital of amplitude ψ_b: summed absolute change (4/π)(∫ψ_b) √ρ. For a singlet pair the same with a factor √2, before dividing by 2N.
+- Evaluating such closed forms with a calculator is still a hand estimate. Say so in the file, and solve no eigenproblem before the freeze.
