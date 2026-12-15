@@ -1,8 +1,8 @@
 {
  "reviewer": "claude-numerics",
- "reviewed_code_sha": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+ "reviewed_code_sha": "9eca23e4f8c6e5311434f57c7c991d64ec1ea53a",
  "recommendation": "pass with reservations",
- "summary": "Reviewed again at the fix commit: all 338 numbers frozen from the archives before the reader was first run still equal the reader's, and the six defects of the first pass are closed for the inputs that showed them. A table that differs from the hash committed with revision 1, a comparison with listed problems or beside a failed one, and an uncommitted edit of the reader are now refused. Reservations that remain, none touching a number of the report: one sentence of the evidence pages describes a refused table wrongly, a coordinated edit of the table, the run record and the comparison still passes because the committed hash is selected by an unbound field, and a renamed copy with edited records is accepted as a reproduction by design.",
+ "summary": "Confirmed at the closing commit: all 338 numbers frozen from the archives before the reader was first run still equal the reader's. Every defect found in the two earlier passes is closed for the input that showed it: a changed table, a changed run record, an uncommitted edit of any module and a path typed in full are now refused or kept out. Reservations that remain, none touching a number or the report of the true run: the paragraph on a table refused for the run's identity still opens by saying that only the row counts hold it, a renamed copy of the run with edited records is accepted as a reproduction by design, and for a later run the table's hash sits in a check outcome that nothing binds.",
  "status": "RUN",
  "complete": true,
  "run_id": "box-001",
@@ -17,161 +17,109 @@
  "corruptions": [
   {
    "name": "C05",
-   "what": "One value of check-001's table changed, counts unchanged",
-   "expected": "Caught by the committed hash, all rows withheld, table NOT MET, BLOCKED",
-   "observed": "Problem: \"the table is not the file revision 1 of the report committed the hash of\". All rows withheld, table NOT MET, coverage NOT MET, reference NOT RUN, adequacy NOT RUN, verdict BLOCKED",
-   "caught": true
-  },
-  {
-   "name": "C10",
-   "what": "The largest candidate forged adequate for the whole run by values alone",
-   "expected": "Caught the same way",
-   "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
-   "caught": true
-  },
-  {
-   "name": "C12",
-   "what": "Two labels of box.distance exchanged",
-   "expected": "Caught the same way",
-   "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
-   "caught": true
-  },
-  {
-   "name": "C07",
-   "what": "C05, with the hash recorded in the outcome edited to match the edited table",
-   "expected": "Caught for box-001, because the committed hash is in the repository and not in the outcome. In general the outcome stays unbound",
-   "observed": "Same problem, table NOT MET, verdict BLOCKED",
+   "what": "One value of check-001's table changed, counts unchanged, through a generated report",
+   "expected": "Caught, and the paragraph on the table corrected",
+   "observed": "Table NOT MET, all rows withheld, adequacy NOT RUN, verdict BLOCKED. The paragraph now reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. It DIFFERS from the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The table was refused before its row counts were compared: the table is not the file revision 1 of the report committed the hash of. Nothing was read from it. Per-frame series that are not whole: none.\"",
    "caught": true
   },
   {
    "name": "C13",
-   "what": "NEW. C05, with the manifest_sha256 field of run.json changed and the comparison's recorded manifest changed to match, through the real build on a copy",
-   "expected": "Not caught: the committed hash is no longer applied. READY FOR REVIEW, smallest box through 10.90 a.u.",
-   "observed": "With the true comparison: verdict BLOCKED, only because the comparison then \"compares a different run that is also called box-001\". With the comparison edited: every condition MET, verdict READY FOR REVIEW, smallest box adequate through frame 218 (10.90 a.u.). Table note: \"row counts match; no hash of this table was recorded, so a changed value would not be seen\"",
-   "caught": false
-  },
-  {
-   "name": "R07",
-   "what": "comparison.json with ok true beside a listed problem, a verdict difference and a largest D of 1e-3",
-   "expected": "Caught: the comparison failed, reproducibility NOT MET, REVISE",
-   "observed": "\"the comparison failed\", reproducibility NOT MET, verdict REVISE. The same with only the distance above the limit (R07b) and with only a verdict difference (R07c)",
+   "what": "C05, with the manifest field of run.json changed and the comparison edited to match, through the real build",
+   "expected": "Refused through the table",
+   "observed": "Problem: \"the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest\". All rows withheld, counts not compared, table NOT MET, adequacy NOT RUN, verdict BLOCKED. Reproducibility reads MET, since the edited comparison agrees with the edited record, and the table refuses all the same",
    "caught": true
-  },
-  {
-   "name": "R08",
-   "what": "A failed comparison of box-001 beside the true one",
-   "expected": "Caught: NOT MET, REVISE, the failed reproduction named",
-   "observed": "Reproducibility NOT MET, verdict REVISE: \"a reproduction of the box run did not agree: box-r02\"",
-   "caught": true
-  },
-  {
-   "name": "R05",
-   "what": "A renamed copy of box-001 with edited records, 36 of 36 files bitwise identical",
-   "expected": "Not refused, by design. The reproduction table shows the count and a sentence on it",
-   "observed": "Counts (MET, READY FOR REVIEW). In a generated report its row shows 36 bitwise identical files beside 0 for the true reproduction, with the sentence that such a reproduction deserves a second look",
-   "caught": false
   },
   {
    "name": "V01",
-   "what": "A reader file edited and not committed, the review naming HEAD (scratch clone at c7bb580)",
-   "expected": "Caught: reader_unchanged False for box_readout.py and for box_notes.md, True for a clean tree",
-   "observed": "Clean tree: True. box_readout.py edited: False, with the sentence \"The reader files have changed since that review\". box_notes.md edited: False. schema.py or manifest.py edited: True (not in the list of reader files)",
+   "what": "schema.py edited and not committed in a scratch clone at 9eca23e, the review naming HEAD",
+   "expected": "reader_unchanged False",
+   "observed": "Clean tree: True. schema.py edited: False, with the sentence \"The reader files have changed since that review\"",
    "caught": true
   },
   {
-   "name": "D5a",
-   "what": "A pilot refused for a later unfinished check, given by absolute path",
-   "expected": "Reason carries the folder name only",
-   "observed": "\"the pilot given no longer stands: pilot-001: check-003 did not finish: it has no outcome\". No absolute path in the binding, the conditions or the verdict reasons",
-   "caught": true
-  },
-  {
-   "name": "D5b",
-   "what": "A pilot refused for an altered archive, given by absolute path",
-   "expected": "Reason carries the folder name only",
-   "observed": "No absolute path (REFUSED, verdict REVISE)",
-   "caught": true
-  },
-  {
-   "name": "C06",
-   "what": "C05 on a check that recorded the true hash (regression)",
-   "expected": "Caught, two problems listed",
-   "observed": "2 problems listed, verdict BLOCKED",
-   "caught": true
-  },
-  {
-   "name": "C01",
-   "what": "Frames removed from a distance series (regression)",
-   "expected": "Caught by the count, adequacy NOT RUN and no longer PARTIAL",
-   "observed": "Caught, but by the committed hash, which fires before the counts are compared. Adequacy NOT RUN, verdict BLOCKED",
-   "caught": true
-  },
-  {
-   "name": "C03",
-   "what": "A frame replaced by a copy of its neighbour (regression)",
-   "expected": "Caught by the series guard, REVISE",
-   "observed": "Caught, but by the committed hash: all rows withheld, verdict BLOCKED, not REVISE",
-   "caught": true
-  },
-  {
-   "name": "D6",
-   "what": "A lapse of the certificate at frame 0",
-   "expected": "\"no sample, reference not certified from 0.00 a.u.\"",
-   "observed": "\"no sample, reference not certified from 0.00 a.u.\"",
+   "name": "D5",
+   "what": "A report of the true run with the box and the pilot given by absolute paths, and the report of C05 likewise",
+   "expected": "No absolute path in metrics.json",
+   "observed": "No absolute path in metrics.json or in report.md of either report, and no box.run_dir key",
    "caught": true
   }
  ],
- "corruptions_note": "The cases of the delta review at c7bb580. The 31 of the first pass, at 34863c8, are under first_pass.",
- "corruptions_not_caught": [
-  "C13",
-  "R05"
- ],
+ "corruptions_note": "The four cases of the confirmation at 9eca23e. The cases of the delta review at c7bb580 are under delta_review, and the 31 of the first pass at 34863c8 under first_pass.",
+ "corruptions_not_caught": [],
  "defects": [
   {
-   "id": "N1",
-   "severity": "minor",
-   "new_in": "c7bb580",
-   "where": "experiments/E001/box_report.py:700-709",
-   "what": "When the table differs from a hash, the paragraph on the table in the evidence pages says two things that are not so: \"the count of every comparison does not: <the hash problem>\", although every count matches, and, for check-001, \"SHA-256 ..., which no record holds: ... only the row counts hold it\", although the committed hash holds it and differs. With a hash recorded by the check that differs, the same paragraph says \"which equals the hash the check recorded\" (that branch is older than this commit; read, not run). The condition, the Failures row of page 1 and the verdict are right. Only this paragraph is wrong.",
-   "failing_input": "C05 through box_report.generate on a copy of box-001 (figures, PDF and dataset pages stubbed): the paragraph reads \"Residual table as read: 387,135 rows, where the check recorded 387,135, and the count of every comparison does not: the table is not the file revision 1 of the report committed the hash of. SHA-256 2167cd2d04b7..., which no record holds: the check was made before checks recorded a hash of their table, so only the row counts hold it.\""
-  },
-  {
-   "id": "N2",
-   "severity": "minor",
-   "new_in": "c7bb580",
-   "where": "experiments/E001/box_readout.py:90-105 (the identity comes from readout.py:129, a field of run.json)",
-   "what": "committed_table_hash applies the committed hash only when the stage's manifest hash equals the one revision 1 recorded, and the stage takes that hash from run.json, which nothing binds. Changing that one field releases a run that still calls itself box-001 with check-001 from the committed hash. The table condition then reads MET with the note that no hash was recorded. A run of that name and check whose manifest differs from revision 1's record is not treated as a problem.",
-   "failing_input": "C13: a copy of box-001 with the value edit of C05, manifest_sha256 in run.json set to another value, and recorded_manifest_sha256 in the comparison set to the same value. The real build gives READY FOR REVIEW with every condition MET and the smallest box adequate through 10.90 a.u. Without the edit of the comparison the verdict is BLOCKED, through the reproduction and not through the table."
-  },
-  {
-   "id": "D3-rest",
-   "severity": "minor",
-   "new_in": null,
-   "where": "experiments/E001/box_report.py:47-49",
-   "what": "The list of reader files is kept by hand and leaves out modules the reader imports: schema.py (the electron count N of every distance), manifest.py and validate.py (the archive hashes behind every binding), blocks.py, model_budget.py, repeats.py and diversity.py.",
-   "failing_input": "In a scratch clone at c7bb580, one line appended to schema.py or to manifest.py and not committed: reader_unchanged True."
-  },
-  {
-   "id": "D5-rest",
-   "severity": "minor",
-   "new_in": null,
-   "where": "experiments/E001/box_readout.py:72 and :985",
-   "what": "metrics.json still stores the box directory as typed under box.run_dir. And the replacement that shortens a refused pilot's reason would delete every full stop of the message for a pilot given as \".\" (read, not run).",
-   "failing_input": "The report of a box run given by absolute path: box.run_dir in its metrics.json is that path. With the documented relative paths nothing absolute is written (checked at c7bb580)."
+   "id": "N3",
+   "severity": "cosmetic",
+   "new_in": "9eca23e",
+   "where": "experiments/E001/box_report.py:165-167 and :176",
+   "what": "Two sentences of the new paragraph on the table do not fit a refused table. When the run is refused for its identity, no hash is listed, so the paragraph opens with \"No record holds a hash of this table: ... so only the row counts hold it and a changed value would not be seen\" and then says the table was refused before its row counts were compared. And every refused table ends with \"Per-frame series that are not whole: none\" after \"Nothing was read from it\", although no series was examined. The refusal, the condition and the verdict are right, and the report of the true run is not affected.",
+   "failing_input": "C13 for the first sentence and C05 for the second. The paragraph of C13 reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. No record holds a hash of this table: its check was made before checks recorded one, so only the row counts hold it and a changed value would not be seen. The table was refused before its row counts were compared: the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest. Nothing was read from it. Per-frame series that are not whole: none.\""
   }
  ],
- "defects_note": "Open at c7bb580. D1 to D6 of the first pass are under first_pass, and their state is in delta_review.",
+ "defects_note": "Open at 9eca23e. One, cosmetic. Earlier defects and their state are under delta_review, first_pass and confirmation.",
  "blind_spots": [
-  "Records the reader takes on their own word can still be edited together: the run record (N2, C13), a check outcome with its recorded hash for any run that revision 1 did not report (C07), and a comparison with every field consistent. The reader now withstands one changed file. It does not withstand several records edited together.",
-  "A renamed copy of the run with edited records is accepted as a reproduction, by design (R05). The table now shows 36 of 36 identical files beside 0 for the true one.",
-  "For box-001 every change of the table now trips the committed hash first, so the row counts and the whole-series guard are no longer what refuses it (C01, C03). They remain the guards of a run with no hash, and the tests exercise them there.",
-  "A refused table gives BLOCKED with the reason \"no evidence yet for: reference (...)\", the consequence. The cause is named in the Failures row of page 1 and in the conditions table.",
-  "The dirty flag of page 1 is set by any uncommitted or untracked file of the repository, not only by reader files.",
-  "The wording test reads the whole report text, which includes the summary of this review. A summary that quoted the old phrase would fail it.",
-  "The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged. The new timing statement of the cost section is outside the checked evidence, as it says. Its arithmetic is consistent (2 x 44 / 72 = 1.22 and 4 x 44 / 197 = 0.89). It gives 44 s for one trajectory alone where the run record of box-001 gives 37.4 s.",
-  "Not re-run at c7bb580: the full test suite (33 fixture-free tests and four tests that render the report with this record were run), the pilot cases other than two, and the command cases R01 to R04, whose code (compare_runs.py, evidence.py, manifest.py) is unchanged. report.pdf and the figures were not opened.",
+  "A renamed copy of the run with edited records is accepted as a reproduction, by design (R05 of the first pass, not run again). The reproduction table shows its count of bitwise identical files.",
+  "For a run that revision 1 of the report did not report, which is every later run, the hash of the table is in a check outcome that nothing binds: table and hash can be changed together (C07). For box-001 this is closed by the committed hash and by the refusal of another manifest under the same name.",
+  "A comparison record with every field consistent is still taken on its word.",
+  "The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged.",
+  "At 9eca23e the numbers were taken from the reader's `build` inside a report generated with the figures, the PDF and the dataset pages stubbed. I did not make the full report at this commit, and I ran four tests that render the report and none of the others. report.pdf and the figures were never opened.",
   "This reviewer runs on the same underlying model as the author of the reader. The independence is in what was frozen before the reader first ran and in separate code."
  ],
+ "confirmation": {
+  "date_utc": "2026-12-15",
+  "commit": "9eca23e4f8c6e5311434f57c7c991d64ec1ea53a",
+  "previous_commit": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+  "covers_the_commit": true,
+  "basis": "The diff of the reader files between the two commits was read whole (box_readout.py, box_report.py, box_notes.md, test_box_report.py). Four cases were run again and the frozen numbers compared again.",
+  "expectations_sha256": "6e87d78057ee142a2d1d56c638641a0e6b91d3a6a71af733b9b7cf6247cb2557",
+  "expectations_utc": "2026-12-15T07:51:16Z",
+  "expectations_scored": "7 of 7 as predicted, the loose sentence of N3 among them.",
+  "numbers_compared": 338,
+  "numbers_equal": 338,
+  "numbers_compared_after_the_freeze": 79,
+  "numbers_equal_after_the_freeze": 79,
+  "numbers_source": "the reader's build inside a generated report, figures, PDF and dataset pages stubbed",
+  "true_run_table_paragraph": "Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 d169fdddbe5670ff651ec8198a1e2fff144a66ab2a829679a8530795fb8279e4. It equals the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The row count of every comparison equals the check's. Per-frame series that are not whole: none.",
+  "cases": [
+   {
+    "name": "C05",
+    "what": "One value of check-001's table changed, counts unchanged, through a generated report",
+    "expected": "Caught, and the paragraph on the table corrected",
+    "observed": "Table NOT MET, all rows withheld, adequacy NOT RUN, verdict BLOCKED. The paragraph now reads: \"Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. It DIFFERS from the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The table was refused before its row counts were compared: the table is not the file revision 1 of the report committed the hash of. Nothing was read from it. Per-frame series that are not whole: none.\"",
+    "caught": true
+   },
+   {
+    "name": "C13",
+    "what": "C05, with the manifest field of run.json changed and the comparison edited to match, through the real build",
+    "expected": "Refused through the table",
+    "observed": "Problem: \"the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest\". All rows withheld, counts not compared, table NOT MET, adequacy NOT RUN, verdict BLOCKED. Reproducibility reads MET, since the edited comparison agrees with the edited record, and the table refuses all the same",
+    "caught": true
+   },
+   {
+    "name": "V01",
+    "what": "schema.py edited and not committed in a scratch clone at 9eca23e, the review naming HEAD",
+    "expected": "reader_unchanged False",
+    "observed": "Clean tree: True. schema.py edited: False, with the sentence \"The reader files have changed since that review\"",
+    "caught": true
+   },
+   {
+    "name": "D5",
+    "what": "A report of the true run with the box and the pilot given by absolute paths, and the report of C05 likewise",
+    "expected": "No absolute path in metrics.json",
+    "observed": "No absolute path in metrics.json or in report.md of either report, and no box.run_dir key",
+    "caught": true
+   }
+  ],
+  "closed_since_the_delta_review": {
+   "N1": "Closed. The paragraph states each test with its own result and says when the row counts were not reached (C05).",
+   "N2": "Closed. A run with the run ID and check ID of revision 1's run and another manifest is refused as a table problem (C13).",
+   "D3-rest": "Closed. The list is every module of the experiment that is not a test, with the notes (schema.py edited: seen).",
+   "D5-rest": "Closed. metrics.json holds no box.run_dir and no absolute path. The corner of a pilot given as \".\" is covered by a new test (read, not run by me).",
+   "cost table label": "The ±80.9 bohr row now reads \"certifies the reference only\"."
+  },
+  "tests_run": "the four tests of test_box_report.py that render the report passed at 9eca23e with this record in place. No other test was run again",
+  "compute_cpu_seconds_one_thread": 50
+ },
  "delta_review": {
   "date_utc": "2026-12-15",
   "commit": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
@@ -363,7 +311,168 @@
    "D6": "Closed: NOT RUN with no candidate measured, and the wording of a lapse at frame 0."
   },
   "tests_run": "33 tests of test_box_report.py that take no fixture passed at c7bb580, and so did the four that render the report with this review record in place (the wording test, the blocked verdict, the names the notes quote, the printed command). The whole suite was not run again",
-  "compute_cpu_seconds_one_thread": 185
+  "compute_cpu_seconds_one_thread": 185,
+  "state_at_this_commit": {
+   "reviewed_code_sha": "c7bb580f92fc9c09bb9ca219e96229ac326d22dd",
+   "recommendation": "pass with reservations",
+   "summary": "Reviewed again at the fix commit: all 338 numbers frozen from the archives before the reader was first run still equal the reader's, and the six defects of the first pass are closed for the inputs that showed them. A table that differs from the hash committed with revision 1, a comparison with listed problems or beside a failed one, and an uncommitted edit of the reader are now refused. Reservations that remain, none touching a number of the report: one sentence of the evidence pages describes a refused table wrongly, a coordinated edit of the table, the run record and the comparison still passes because the committed hash is selected by an unbound field, and a renamed copy with edited records is accepted as a reproduction by design.",
+   "corruptions": [
+    {
+     "name": "C05",
+     "what": "One value of check-001's table changed, counts unchanged",
+     "expected": "Caught by the committed hash, all rows withheld, table NOT MET, BLOCKED",
+     "observed": "Problem: \"the table is not the file revision 1 of the report committed the hash of\". All rows withheld, table NOT MET, coverage NOT MET, reference NOT RUN, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C10",
+     "what": "The largest candidate forged adequate for the whole run by values alone",
+     "expected": "Caught the same way",
+     "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C12",
+     "what": "Two labels of box.distance exchanged",
+     "expected": "Caught the same way",
+     "observed": "Same problem, table NOT MET, adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C07",
+     "what": "C05, with the hash recorded in the outcome edited to match the edited table",
+     "expected": "Caught for box-001, because the committed hash is in the repository and not in the outcome. In general the outcome stays unbound",
+     "observed": "Same problem, table NOT MET, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C13",
+     "what": "NEW. C05, with the manifest_sha256 field of run.json changed and the comparison's recorded manifest changed to match, through the real build on a copy",
+     "expected": "Not caught: the committed hash is no longer applied. READY FOR REVIEW, smallest box through 10.90 a.u.",
+     "observed": "With the true comparison: verdict BLOCKED, only because the comparison then \"compares a different run that is also called box-001\". With the comparison edited: every condition MET, verdict READY FOR REVIEW, smallest box adequate through frame 218 (10.90 a.u.). Table note: \"row counts match; no hash of this table was recorded, so a changed value would not be seen\"",
+     "caught": false
+    },
+    {
+     "name": "R07",
+     "what": "comparison.json with ok true beside a listed problem, a verdict difference and a largest D of 1e-3",
+     "expected": "Caught: the comparison failed, reproducibility NOT MET, REVISE",
+     "observed": "\"the comparison failed\", reproducibility NOT MET, verdict REVISE. The same with only the distance above the limit (R07b) and with only a verdict difference (R07c)",
+     "caught": true
+    },
+    {
+     "name": "R08",
+     "what": "A failed comparison of box-001 beside the true one",
+     "expected": "Caught: NOT MET, REVISE, the failed reproduction named",
+     "observed": "Reproducibility NOT MET, verdict REVISE: \"a reproduction of the box run did not agree: box-r02\"",
+     "caught": true
+    },
+    {
+     "name": "R05",
+     "what": "A renamed copy of box-001 with edited records, 36 of 36 files bitwise identical",
+     "expected": "Not refused, by design. The reproduction table shows the count and a sentence on it",
+     "observed": "Counts (MET, READY FOR REVIEW). In a generated report its row shows 36 bitwise identical files beside 0 for the true reproduction, with the sentence that such a reproduction deserves a second look",
+     "caught": false
+    },
+    {
+     "name": "V01",
+     "what": "A reader file edited and not committed, the review naming HEAD (scratch clone at c7bb580)",
+     "expected": "Caught: reader_unchanged False for box_readout.py and for box_notes.md, True for a clean tree",
+     "observed": "Clean tree: True. box_readout.py edited: False, with the sentence \"The reader files have changed since that review\". box_notes.md edited: False. schema.py or manifest.py edited: True (not in the list of reader files)",
+     "caught": true
+    },
+    {
+     "name": "D5a",
+     "what": "A pilot refused for a later unfinished check, given by absolute path",
+     "expected": "Reason carries the folder name only",
+     "observed": "\"the pilot given no longer stands: pilot-001: check-003 did not finish: it has no outcome\". No absolute path in the binding, the conditions or the verdict reasons",
+     "caught": true
+    },
+    {
+     "name": "D5b",
+     "what": "A pilot refused for an altered archive, given by absolute path",
+     "expected": "Reason carries the folder name only",
+     "observed": "No absolute path (REFUSED, verdict REVISE)",
+     "caught": true
+    },
+    {
+     "name": "C06",
+     "what": "C05 on a check that recorded the true hash (regression)",
+     "expected": "Caught, two problems listed",
+     "observed": "2 problems listed, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C01",
+     "what": "Frames removed from a distance series (regression)",
+     "expected": "Caught by the count, adequacy NOT RUN and no longer PARTIAL",
+     "observed": "Caught, but by the committed hash, which fires before the counts are compared. Adequacy NOT RUN, verdict BLOCKED",
+     "caught": true
+    },
+    {
+     "name": "C03",
+     "what": "A frame replaced by a copy of its neighbour (regression)",
+     "expected": "Caught by the series guard, REVISE",
+     "observed": "Caught, but by the committed hash: all rows withheld, verdict BLOCKED, not REVISE",
+     "caught": true
+    },
+    {
+     "name": "D6",
+     "what": "A lapse of the certificate at frame 0",
+     "expected": "\"no sample, reference not certified from 0.00 a.u.\"",
+     "observed": "\"no sample, reference not certified from 0.00 a.u.\"",
+     "caught": true
+    }
+   ],
+   "corruptions_not_caught": [
+    "C13",
+    "R05"
+   ],
+   "defects": [
+    {
+     "id": "N1",
+     "severity": "minor",
+     "new_in": "c7bb580",
+     "where": "experiments/E001/box_report.py:700-709",
+     "what": "When the table differs from a hash, the paragraph on the table in the evidence pages says two things that are not so: \"the count of every comparison does not: <the hash problem>\", although every count matches, and, for check-001, \"SHA-256 ..., which no record holds: ... only the row counts hold it\", although the committed hash holds it and differs. With a hash recorded by the check that differs, the same paragraph says \"which equals the hash the check recorded\" (that branch is older than this commit; read, not run). The condition, the Failures row of page 1 and the verdict are right. Only this paragraph is wrong.",
+     "failing_input": "C05 through box_report.generate on a copy of box-001 (figures, PDF and dataset pages stubbed): the paragraph reads \"Residual table as read: 387,135 rows, where the check recorded 387,135, and the count of every comparison does not: the table is not the file revision 1 of the report committed the hash of. SHA-256 2167cd2d04b7..., which no record holds: the check was made before checks recorded a hash of their table, so only the row counts hold it.\""
+    },
+    {
+     "id": "N2",
+     "severity": "minor",
+     "new_in": "c7bb580",
+     "where": "experiments/E001/box_readout.py:90-105 (the identity comes from readout.py:129, a field of run.json)",
+     "what": "committed_table_hash applies the committed hash only when the stage's manifest hash equals the one revision 1 recorded, and the stage takes that hash from run.json, which nothing binds. Changing that one field releases a run that still calls itself box-001 with check-001 from the committed hash. The table condition then reads MET with the note that no hash was recorded. A run of that name and check whose manifest differs from revision 1's record is not treated as a problem.",
+     "failing_input": "C13: a copy of box-001 with the value edit of C05, manifest_sha256 in run.json set to another value, and recorded_manifest_sha256 in the comparison set to the same value. The real build gives READY FOR REVIEW with every condition MET and the smallest box adequate through 10.90 a.u. Without the edit of the comparison the verdict is BLOCKED, through the reproduction and not through the table."
+    },
+    {
+     "id": "D3-rest",
+     "severity": "minor",
+     "new_in": null,
+     "where": "experiments/E001/box_report.py:47-49",
+     "what": "The list of reader files is kept by hand and leaves out modules the reader imports: schema.py (the electron count N of every distance), manifest.py and validate.py (the archive hashes behind every binding), blocks.py, model_budget.py, repeats.py and diversity.py.",
+     "failing_input": "In a scratch clone at c7bb580, one line appended to schema.py or to manifest.py and not committed: reader_unchanged True."
+    },
+    {
+     "id": "D5-rest",
+     "severity": "minor",
+     "new_in": null,
+     "where": "experiments/E001/box_readout.py:72 and :985",
+     "what": "metrics.json still stores the box directory as typed under box.run_dir. And the replacement that shortens a refused pilot's reason would delete every full stop of the message for a pilot given as \".\" (read, not run).",
+     "failing_input": "The report of a box run given by absolute path: box.run_dir in its metrics.json is that path. With the documented relative paths nothing absolute is written (checked at c7bb580)."
+    }
+   ],
+   "blind_spots": [
+    "Records the reader takes on their own word can still be edited together: the run record (N2, C13), a check outcome with its recorded hash for any run that revision 1 did not report (C07), and a comparison with every field consistent. The reader now withstands one changed file. It does not withstand several records edited together.",
+    "A renamed copy of the run with edited records is accepted as a reproduction, by design (R05). The table now shows 36 of 36 identical files beside 0 for the true one.",
+    "For box-001 every change of the table now trips the committed hash first, so the row counts and the whole-series guard are no longer what refuses it (C01, C03). They remain the guards of a run with no hash, and the tests exercise them there.",
+    "A refused table gives BLOCKED with the reason \"no evidence yet for: reference (...)\", the consequence. The cause is named in the Failures row of page 1 and in the conditions table.",
+    "The dirty flag of page 1 is set by any uncommitted or untracked file of the repository, not only by reader files.",
+    "The wording test reads the whole report text, which includes the summary of this review. A summary that quoted the old phrase would fail it.",
+    "The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged. The new timing statement of the cost section is outside the checked evidence, as it says. Its arithmetic is consistent (2 x 44 / 72 = 1.22 and 4 x 44 / 197 = 0.89). It gives 44 s for one trajectory alone where the run record of box-001 gives 37.4 s.",
+    "Not re-run at c7bb580: the full test suite (33 fixture-free tests and four tests that render the report with this record were run), the pilot cases other than two, and the command cases R01 to R04, whose code (compare_runs.py, evidence.py, manifest.py) is unchanged. report.pdf and the figures were not opened.",
+    "This reviewer runs on the same underlying model as the author of the reader. The independence is in what was frozen before the reader first ran and in separate code."
+   ]
+  }
  },
  "first_pass": {
   "reviewer": "claude-numerics",

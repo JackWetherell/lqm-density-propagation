@@ -1,14 +1,14 @@
 # Review of the revised reader of the E001 box study · readout revision 2
 
 **Reviewer:** claude-numerics, independent numerical reviewer · **Written:** 15 December 2026 UTC
-**Reviewed:** commit `c7bb580` on `claude/e001-box` after a delta review, first pass at `34863c8` (full SHA in the JSON beside this file), reading `box-001` at `45ba4d9` and its `check-001`
+**Reviewed:** commit `9eca23e` on `claude/e001-box` after a delta review at `c7bb580` and a confirmation, first pass at `34863c8` (full SHA in the JSON beside this file), reading `box-001` at `45ba4d9` and its `check-001`
 **Files reviewed:** `box_readout.py`, `box_report.py`, `compare_runs.py`, `box.py`, the digest line of `check.py`, `test_box_report.py`, `test_compare_runs.py`
 
-## Recommendation at `c7bb580`: pass with reservations
+## Recommendation at `9eca23e`: pass with reservations
 
-Updated on 15 December 2026 UTC by the delta review of section 11, which covers commit `c7bb580`. All 338 frozen numbers still equal the reader's. The six defects of the first pass are closed for the inputs that showed them: a table that differs from the hash committed with revision 1 is withheld, a comparison is no longer taken on its word or outvoted, and an uncommitted edit of the reader is seen. What remains is small and touches no number of the report: one wrong sentence in the evidence pages of a refused table (N1), the committed hash selected by a field of the run record that nothing binds (N2), what is left of D3 and D5, and a renamed copy with edited records accepted as a reproduction by design. The verdict is a recommendation. Acceptance is Jack's.
+Updated on 15 December 2026 UTC by the confirmation of section 12, which covers commit `9eca23e`. All 338 frozen numbers still equal the reader's. Every defect of the first pass (section 6) and of the delta review (section 11) is closed for the input that showed it. I know of nothing that should hold up acceptance. What remains is one cosmetic finding in the paragraph of a refused table (N3), a renamed copy with edited records accepted as a reproduction by design, and, for runs later than box-001, a table hash kept in a check outcome that nothing binds. None touches a number or the report of the true run. The verdict is a recommendation. Acceptance is Jack's.
 
-Everything from here to the end of section 10 is the first pass at `34863c8`, left as it was written. Only the heading below was relabelled.
+Sections 1 to 10 are the first pass at `34863c8` and section 11 the delta review at `c7bb580`, both left as they were written.
 
 ## Recommendation of the first pass, at `34863c8`: pass with reservations
 
@@ -339,3 +339,55 @@ N1 and N2 are in code that this commit added. Neither changes anything in the re
 **Ran:** the full report at `c7bb580` as the task gives it; both comparison scripts against it; 15 table, reproduction and pilot cases through the reader's functions; two calls of the real `build` on an edited copy (C13); one generated report of a refused table, a refused pilot and three comparisons, with figures, PDF and dataset pages stubbed; the review tie in a scratch clone at `c7bb580` with five states of the tree. Tests: 33 tests of test_box_report.py that take no fixture passed at c7bb580, and so did the four that render the report with this review record in place (the wording test, the blocked verdict, the names the notes quote, the printed command). The whole suite was not run again. Compute: 185 CPU-seconds on one thread, against the five minutes allowed.
 
 **Read only:** the diff of the tests, the new sentences of the notes, the corner of a pilot given as ".".
+
+## 12. Confirmation at 9eca23e · 15 December 2026 UTC
+
+**Commit:** `9eca23e` (full SHA in the JSON). **The review covers it.** Between `c7bb580` and this commit the reader files changed in one commit. I read that diff whole (`box_readout.py`, `box_report.py`, `box_notes.md`, `test_box_report.py`), ran the four cases asked for and compared the frozen numbers again. Expectations were hashed before the runs (SHA-256 `6e87d78057ee142a2d1d56c638641a0e6b91d3a6a71af733b9b7cf6247cb2557`, 07:51:16 UTC) and all seven held.
+
+**Recommendation: pass with reservations.** The reservations are no longer about correctness. They are one cosmetic sentence and two limits that are accepted or outside what a reader of files can see.
+
+### 12.1 The four cases
+
+| Id | Case | Expected | Observed at 9eca23e |  |
+| --- | --- | --- | --- | --- |
+| C05 | One value of check-001's table changed, counts unchanged, through a generated report | Caught, and the paragraph on the table corrected | Table NOT MET, all rows withheld, adequacy NOT RUN, verdict BLOCKED. The paragraph now reads: "Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. It DIFFERS from the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The table was refused before its row counts were compared: the table is not the file revision 1 of the report committed the hash of. Nothing was read from it. Per-frame series that are not whole: none." | caught |
+| C13 | C05, with the manifest field of run.json changed and the comparison edited to match, through the real build | Refused through the table | Problem: "the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest". All rows withheld, counts not compared, table NOT MET, adequacy NOT RUN, verdict BLOCKED. Reproducibility reads MET, since the edited comparison agrees with the edited record, and the table refuses all the same | caught |
+| V01 | schema.py edited and not committed in a scratch clone at 9eca23e, the review naming HEAD | reader_unchanged False | Clean tree: True. schema.py edited: False, with the sentence "The reader files have changed since that review" | caught |
+| D5 | A report of the true run with the box and the pilot given by absolute paths, and the report of C05 likewise | No absolute path in metrics.json | No absolute path in metrics.json or in report.md of either report, and no box.run_dir key | caught |
+
+### 12.2 Numbers
+
+All 338 frozen numbers equal the reader's at `9eca23e`, and the 79 later ones too. They were taken from the reader's `build` inside a report generated with the figures, the PDF and the dataset pages stubbed, to stay inside the three minutes. I did not make the full report at this commit. For the true run the paragraph on the table reads: "Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 d169fdddbe5670ff651ec8198a1e2fff144a66ab2a829679a8530795fb8279e4. It equals the hash that revision 1 of the report recorded. The check itself was made before checks recorded a hash of their table. The row count of every comparison equals the check's. Per-frame series that are not whole: none." The ±80.9 bohr row of the cost table reads "certifies the reference only".
+
+### 12.3 Closed since the delta review
+
+| Id | State at 9eca23e |
+| --- | --- |
+| N1 | Closed. The paragraph states each test with its own result and says when the row counts were not reached (C05). |
+| N2 | Closed. A run with the run ID and check ID of revision 1's run and another manifest is refused as a table problem (C13). |
+| D3-rest | Closed. The list is every module of the experiment that is not a test, with the notes (schema.py edited: seen). |
+| D5-rest | Closed. metrics.json holds no box.run_dir and no absolute path. The corner of a pilot given as "." is covered by a new test (read, not run by me). |
+| cost table label | The ±80.9 bohr row now reads "certifies the reference only". |
+
+### 12.4 Open at 9eca23e
+
+One finding, cosmetic, shown by two inputs.
+
+| Id | Severity | File and line | What | Concrete input |
+| --- | --- | --- | --- | --- |
+| N3 | cosmetic | box_report.py:165-167 and :176 | Two sentences of the new paragraph on the table do not fit a refused table. When the run is refused for its identity, no hash is listed, so the paragraph opens with "No record holds a hash of this table: ... so only the row counts hold it and a changed value would not be seen" and then says the table was refused before its row counts were compared. And every refused table ends with "Per-frame series that are not whole: none" after "Nothing was read from it", although no series was examined. The refusal, the condition and the verdict are right, and the report of the true run is not affected. | C13 for the first sentence and C05 for the second. The paragraph of C13 reads: "Residual table as read: 387,135 rows, where the check recorded 387,135. SHA-256 2167cd2d04b79f3fabbd20bb304010e069d6cf3b9bb9d220427fc3d41d3490e6. No record holds a hash of this table: its check was made before checks recorded one, so only the row counts hold it and a changed value would not be seen. The table was refused before its row counts were compared: the run is called box-001 and was checked as check-001, like the run revision 1 of the report read, but its record gives another manifest. Nothing was read from it. Per-frame series that are not whole: none." |
+
+### 12.5 Blind spots that remain
+
+- A renamed copy of the run with edited records is accepted as a reproduction, by design (R05 of the first pass, not run again). The reproduction table shows its count of bitwise identical files.
+- For a run that revision 1 of the report did not report, which is every later run, the hash of the table is in a check outcome that nothing binds: table and hash can be changed together (C07). For box-001 this is closed by the committed hash and by the refusal of another manifest under the same name.
+- A comparison record with every field consistent is still taken on its word.
+- The tie on tau in the check and the sentences of the notes that are not built from named values are unchanged.
+- At 9eca23e the numbers were taken from the reader's `build` inside a report generated with the figures, the PDF and the dataset pages stubbed. I did not make the full report at this commit, and I ran four tests that render the report and none of the others. report.pdf and the figures were never opened.
+- This reviewer runs on the same underlying model as the author of the reader. The independence is in what was frozen before the reader first ran and in separate code.
+
+### 12.6 Ran and read
+
+**Ran:** one generated report of the true run by absolute paths and one of the C05 copy, both with figures, PDF and dataset pages stubbed; one call of the real `build` on the C13 copy; both comparison scripts; the review tie in a scratch clone at `9eca23e` in two states of the tree. Tests: the four tests of test_box_report.py that render the report passed at 9eca23e with this record in place. No other test was run again. Compute: 50 CPU-seconds on one thread, against the three minutes allowed.
+
+**Read only:** the diff of the tests, the new test of a pilot given as ".", the changed command in the notes.
