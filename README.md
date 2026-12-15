@@ -7,11 +7,13 @@ Start with a nondegenerate ground state, a fixed interaction and a specified spi
 | Read in order | What to take from it |
 | --- | --- |
 | 1. This README | Current scope, setup and how to resume work |
-| 2. [Project proposal](Project-Proposal.pdf) | Physics, model, competing explanations and experiments E000–E004 |
+| 2. [Project proposal](Project-Proposal.pdf) | DFT and TDDFT, a static baseline, density forecasts and proposed experiments through E005 |
 | 3. [Project workflow](Project-Workflow.pdf) | Roles, GitHub handoffs, evidence requirements and the complete E000 specification on the last page |
 | 4. [Visual guide to the model](vizualisation/LQM-Architecture.pdf) | Follow one patch through the four encoder blocks, read out a density and test what each layer encodes. |
 
-**E000 calibration.** [The iDEA run](experiments/E000/report.md) passed the [frozen checks](experiments/E000/brief.md) on 79 interior points. Its largest density distance from the independent reference was 6.00 × 10⁻¹⁴. The 128-point transformer is a proposed design. See [STATE.md](STATE.md) for the next decision.
+**E000 calibration.** [The iDEA run](experiments/E000/report.md) passed the [frozen checks](experiments/E000/brief.md) on 79 interior points. Its largest density distance from the independent reference was 6.00 × 10⁻¹⁴.
+
+**E001 pilot.** The [pilot](experiments/E001/report-r2/report.md) passed its revised checks on 204 development trajectories. The [box study](https://github.com/JackWetherell/lqm-density-propagation/blob/5341daccf4309b9b96ca364c8ad700891ffce095/experiments/E001/report-box/report.md) awaits review. The production grid, duration, sampling law and drives remain open. No transformer has been trained. See [STATE.md](STATE.md) for the recorded decisions.
 
 ## Set up a checkout
 
@@ -24,10 +26,11 @@ python3 -m venv .venv
 
 Read [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md), then check the [shared mailbox](agent_connection/README.md) and the active brief. Messages on the separate `agent-connection` branch are public. Keep unpublished results and private data out of them.
 
-## Current scientific choices
+## Proposed model comparisons
 
-- **Predict a field.** Split each of eight frames into 16 patches of eight points. Use full bidirectional self-attention across the 128 available tokens. Only the newest 16 tokens predict the next frame. The target density is always outside the input window.
-- **Read out a change.** A shared linear map returns eight signed density increments per patch. Add the joined increments to the current density. The potential is supplied. The loss is mean squared error against the next density.
+- **Start with a static task.** Predict the ground-state density from the potential. Use one example per family and electron sector, with the same held-out families as the dynamics experiments.
+- **Establish a one-step baseline.** On the worked 128-point grid, split each of eight frames into 16 patches of eight points. Mix the 128 history tokens with bidirectional self-attention. A shared linear map reads the newest 16 tokens and predicts eight signed changes per patch. Add them to the current density and compare with the next solver density.
+- **Forecast eight densities.** Train on all eight future densities. Let each forecast see the prescribed drive only up to its target time. Advance by one prediction and compare the seven shared times across successive calls. Test whether penalising disagreement improves accuracy. Evaluate advancing by a full eight-frame block separately.
 - **Start from rest.** The proposed initial window contains seven stationary pre-drive frames and the initial frame. Only the last carries the first drive interval. Train on this convention. Slide in predicted densities and prescribed intervals thereafter. Keep any solver-seeded warm start separate.
 - **Compare what the model knows.** The 18-value reference token contains density, total potential and two coordinates. Two 26-value alternatives keep the ground-state density available alongside the drive and either density or induced density. Only the latter two meet the deployment goal without a supplied static potential. Their relative performance is open.
 - **Test the mechanism.** Measure free rollouts on held-out systems. Compare simple baselines, vary history, control for the Hartree field, and test physical interpretations with probes and interventions.
@@ -38,13 +41,17 @@ The model grid above is a worked design. **E000 uses 79 interior points** and te
 
 | ID | Question | Decision |
 | --- | --- | --- |
-| **E000** | Does iDEA reproduce the independent two-electron calculation? | Decide whether to generate a small pilot. |
-| E001 | Is the driven response predictable beyond simple baselines? | Decide whether more complex models are justified. |
-| E002 | How do input representation and memory affect stability? | Choose a history length and input contract. |
-| E003 | Does global access help after supplying the Hartree field? | Identify the regimes that need distant information. |
-| E004 | Which learned features matter for prediction? | Retain only interpretations supported by interventions. |
+| E000 | Does iDEA reproduce the independent two-electron calculation? | Accepted on the calibration grid. |
+| **E001** | Which simulation settings give reliable reference trajectories? | Review the box study and agree the dataset design before production. |
+| E002a | Can we predict the ground-state density for unfamiliar wells? | Compare the transformer with simple regression and a convolutional model. |
+| E002b | Can we predict a full response from rest? | Compare one-step and eight-frame training, rollout stride and input fields. |
+| E003 | How much history and spatial context help? | Separate the effects of current, the drive and the Hartree field. |
+| E004 | Which learned features affect predictions? | Test candidate explanations by intervening on the model. |
+| E005 | Do forecasts recover time-dependent exchange-correlation effects? | Compare Kohn–Sham inversions with an adiabatic reference and quantify numerical uncertainty. |
 
-E001–E004 are proposals. Use a fresh brief before starting each experiment. Jack Wetherell leads the science and decides what to accept. Athena designs experiments, writes independent checks and reviews results. Claude Code leads implementation, integration and local execution on Holly.
+E002a through E005 are proposals. Each requires an approved brief before implementation.
+
+Jack Wetherell leads the science and decides what to accept. Athena designs experiments, writes independent checks and reviews results. Claude Code leads implementation, integration and local execution on Holly.
 
 ### Resume a session
 
