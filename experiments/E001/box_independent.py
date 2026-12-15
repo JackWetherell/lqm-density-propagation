@@ -13,8 +13,8 @@ Problem
 -------
 * Systems: the sentinels S3, D3 and A3 of the brief's pilot table, restated in `FAMILIES`.
 * Grid: ``x[i] = (i - (G - 1) / 2) * dx`` with Dirichlet walls one spacing beyond each end sample.
-  The four boxes of the study are in `VARIANTS`; each smaller grid is the central block of every
-  larger one, bitwise.
+  The boxes of the study are in `VARIANTS` (three candidates, the reference and, from protocol
+  Revision 2, the certifier); each smaller grid is the central block of every larger one, bitwise.
 * Static potential: ``v0(x) = -sum_r A_r exp(-(x - c_r)**2 / (2 w_r**2))``, evaluated on each grid.
 * Drives: ``Z`` is zero. ``B+`` is ``+F x (P[k] - Q[k])`` with ``P[k] = 1`` for ``0 <= k < m`` and
   ``Q[k] = 1`` for ``q <= k < q + m``. Row ``u[k]`` acts on the interval ``[t[k], t[k+1])``.
@@ -83,20 +83,24 @@ FAMILIES: dict[str, Family] = {
                  tilt_ha_per_bohr=0.050, pulse_intervals=20, second_pulse_start=120),
 }
 
-# The four boxes of box_protocol.md, section 1. Walls at +-12.9, 16.9, 20.9 and 40.9 bohr.
+# The four boxes of box_protocol.md, section 1 (walls at +-12.9, 16.9, 20.9 and 40.9 bohr), and the
+# certifier box of Revision 2 (walls at +-80.9 bohr), which is never a candidate or the reference.
 VARIANTS: dict[str, ind.Variant] = {
     "nom": ind.Variant(n_points=128, dx_bohr=0.2, n_intervals=640),
     "wide": ind.Variant(n_points=168, dx_bohr=0.2, n_intervals=640),
     "g208": ind.Variant(n_points=208, dx_bohr=0.2, n_intervals=640),
     "g408": ind.Variant(n_points=408, dx_bohr=0.2, n_intervals=640),
+    "g808": ind.Variant(n_points=808, dx_bohr=0.2, n_intervals=640),
 }
 
 # Reviewer's own box, outside the protocol and outside CASES: walls at +-100.9 bohr. The shortest
 # path from the wells to a wall and back to +-20.9 bohr is 180.9 bohr, and the lattice's largest
-# group velocity is 1 / dx = 5 bohr per a.u., so nothing can return within 32 a.u. One electron only.
+# group velocity is 1 / dx = 5 bohr per a.u., so nothing can return within 32 a.u. One electron
+# only.
 UNBOUNDED_VARIANT = ind.Variant(n_points=1008, dx_bohr=0.2, n_intervals=640)
 
-# The frozen cases as (family_id, sector, variant, drive_id): every sentinel, sector, box and drive.
+# The first 48 frozen cases as (family_id, sector, variant, drive_id): every sentinel, sector and
+# drive on the four boxes of Revision 1. Their order never changes.
 #
 # Coverage rule for two electrons, fixed in review/box_predictions.md (section 0) before any
 # computation: priority groups (B+ on g208, B+ on g408, B+ on nom and wide, then Z on g208, on g408,
@@ -104,13 +108,44 @@ UNBOUNDED_VARIANT = ind.Variant(n_points=1008, dx_bohr=0.2, n_intervals=640)
 # of CASES stays at or below 240 s. The timing sample (S3, ground state plus 40 intervals, one
 # thread) projected 1.2, 2.1, 3.1 and 13.1 CPU-seconds per trajectory on nom, wide, g208 and g408,
 # about 120 s for all 48 cases, so the rule admitted every group and nothing was dropped.
-CASES: tuple[tuple[str, str, str, str], ...] = tuple(
+_BOX_CASES: tuple[tuple[str, str, str, str], ...] = tuple(
     (family_id, sector, variant, drive_id)
     for family_id in ("S3", "D3", "A3")
     for sector in SECTORS
     for variant in ("nom", "wide", "g208", "g408")
     for drive_id in DRIVE_IDS
 )
+
+# Certifier box, one electron: all six cases.
+_CERTIFIER_1E: tuple[tuple[str, str, str, str], ...] = tuple(
+    (family_id, "1e", "g808", drive_id)
+    for family_id in ("S3", "D3", "A3")
+    for drive_id in DRIVE_IDS
+)
+
+# Certifier box, two electrons, B+ only, in the order fixed in review/box_predictions_addendum.md
+# (section A0) before any computation on this box: A3 (no mirror symmetry), D3, S3. Cases are added
+# in that order while the projected single-thread time to recompute all of CASES stays at or below
+# 270 s. The timing sample (A3, one thread) gave 1.8 CPU-seconds for a one-electron trajectory and
+# 13.0 s for the ground state plus 4.5 s per 40 intervals, that is 85 s, for a two-electron one,
+# with a peak of 1.4 GiB. With the 106 s of the first 48 cases that projects 202 s for one case and
+# 288 s for two, so the rule admitted A3 alone.
+_CERTIFIER_2E_ORDER: tuple[tuple[str, str, str, str], ...] = (
+    ("A3", "2e", "g808", "B+"),
+    ("D3", "2e", "g808", "B+"),
+    ("S3", "2e", "g808", "B+"),
+)
+_CERTIFIER_2E_ADMITTED = 1
+
+# The frozen cases: the 48 of Revision 1 first, unchanged, then the certifier cases.
+CASES: tuple[tuple[str, str, str, str], ...] = (
+    _BOX_CASES + _CERTIFIER_1E + _CERTIFIER_2E_ORDER[:_CERTIFIER_2E_ADMITTED]
+)
+
+# Two-electron certifier cases that the five-minute budget of CASES left out. `reference` computes
+# them by the same frozen route, about 85 CPU-seconds each, for whoever wants them outside that
+# budget.
+EXTRA_CASES: tuple[tuple[str, str, str, str], ...] = _CERTIFIER_2E_ORDER[_CERTIFIER_2E_ADMITTED:]
 
 # Numerical kernels of each route, and which of them the candidate also uses. The candidate is
 # iDEA 1.1.0 behind the project's adapter, described to the reviewer as: ground states by
@@ -225,7 +260,8 @@ def case_inputs(family_id: str, variant: str, drive_id: str) -> dict[str, np.nda
 # Two electrons: Chebyshev expansion serving a block of frames
 # --------------------------------------------------------------------------------------------
 
-# (-i) (a + i b) = b - i a, applied to an array of (real, imaginary) pairs after reversing each pair.
+# (-i) (a + i b) = b - i a, applied to an array of (real, imaginary) pairs after reversing each
+# pair.
 _TIMES_MINUS_I = np.array([1.0, -1.0])
 
 
@@ -422,8 +458,9 @@ _REFERENCE_KEYS = ("x", "t", "v0", "u", "n")
 
 
 def _check_case(family_id: str, sector: str, variant: str, drive_id: str) -> None:
-    if (family_id, sector, variant, drive_id) not in CASES:
-        raise ValueError(f"Not a frozen case: {(family_id, sector, variant, drive_id)!r}")
+    case = (family_id, sector, variant, drive_id)
+    if case not in CASES and case not in EXTRA_CASES:
+        raise ValueError(f"Not a frozen case: {case!r}")
 
 
 def _propagate(sector: str, inputs: dict[str, np.ndarray], *, with_flux: bool) -> dict:
@@ -445,7 +482,7 @@ def _propagate(sector: str, inputs: dict[str, np.ndarray], *, with_flux: bool) -
 
 
 def reference(family_id: str, sector: str, variant: str, drive_id: str) -> dict[str, np.ndarray]:
-    """Return the independent trajectory of one frozen case.
+    """Return the independent trajectory of one case of `CASES` or `EXTRA_CASES`.
 
     Keys: ``x`` (G,) in bohr, ``t`` (K+1,) in a.u., ``v0`` (G,) and ``u`` (K, G) in hartree per
     electron, and ``n`` (K+1, G), the raw spin-summed density in bohr^-1 at every frame. All

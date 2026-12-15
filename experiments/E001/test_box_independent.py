@@ -25,7 +25,7 @@ BRIEF = Path(__file__).resolve().parent / "brief.md"
 
 TINY_DX = 25.8 / 33.0  # the reduced spacing of the calibration, bohr
 TINY_INTERVALS = 28
-TINY_POINTS = {"nom": 12, "wide": 16, "g208": 20, "g408": 24}
+TINY_POINTS = {"nom": 12, "wide": 16, "g208": 20, "g408": 24, "g808": 28}
 
 
 def distance(a: np.ndarray, b: np.ndarray, dx: float, n_electrons: int) -> np.ndarray:
@@ -80,6 +80,7 @@ def test_only_the_three_sentinels():
 
 @pytest.mark.parametrize("variant, points, wall", [
     ("nom", 128, 12.9), ("wide", 168, 16.9), ("g208", 208, 20.9), ("g408", 408, 40.9),
+    ("g808", 808, 80.9),
 ])
 def test_variants_match_the_protocol(variant, points, wall):
     layout = box.VARIANTS[variant]
@@ -104,7 +105,8 @@ def test_unbounded_box_cannot_return_anything():
 
 @pytest.mark.parametrize("family_id", ["S3", "D3", "A3"])
 def test_grids_are_nested_bitwise(family_id):
-    names = ["nom", "wide", "g208", "g408"]
+    names = ["nom", "wide", "g208", "g408", "g808"]
+    assert list(box.VARIANTS) == names
     cases = {name: box.case_inputs(family_id, name, "B+") for name in names}
     for i, small in enumerate(names):
         for large in names[i + 1 :]:
@@ -154,16 +156,23 @@ def test_drive_rows_reject_what_does_not_fit():
 
 def test_cases_are_the_frozen_set():
     cases = box.CASES
-    assert len(cases) == len(set(cases)) == 48
-    for family_id, sector, variant, drive_id in cases:
+    assert len(cases) == len(set(cases)) == 55
+    for family_id, sector, variant, drive_id in cases + box.EXTRA_CASES:
         assert family_id in box.FAMILIES and variant in box.VARIANTS
         assert sector in box.SECTORS and drive_id in box.DRIVE_IDS
-    one_electron = {case for case in cases if case[1] == "1e"}
-    assert len(one_electron) == 24
-    for family_id in ("S3", "D3", "A3"):
-        for variant in ("nom", "wide", "g208", "g408"):
-            for drive_id in ("Z", "B+"):
-                assert (family_id, "2e", variant, drive_id) in cases
+    # The 48 cases of Revision 1 stay at the front, in their first order.
+    first = [(family_id, sector, variant, drive_id)
+             for family_id in ("S3", "D3", "A3")
+             for sector in ("1e", "2e")
+             for variant in ("nom", "wide", "g208", "g408")
+             for drive_id in ("Z", "B+")]
+    assert list(cases[:48]) == first
+    # Then the certifier box: every one-electron case, and the admitted two-electron B+ cases.
+    assert list(cases[48:54]) == [(family_id, "1e", "g808", drive_id)
+                                  for family_id in ("S3", "D3", "A3") for drive_id in ("Z", "B+")]
+    assert list(cases[54:]) == [("A3", "2e", "g808", "B+")]
+    assert list(box.EXTRA_CASES) == [("D3", "2e", "g808", "B+"), ("S3", "2e", "g808", "B+")]
+    assert not set(cases) & set(box.EXTRA_CASES)
     assert set(box.KERNELS) >= {"1e.reference", "2e.reference"}
 
 
@@ -174,6 +183,8 @@ def test_reference_rejects_a_case_outside_the_frozen_set():
         box.reference("S3", "1e", "nom", "T+")
     with pytest.raises(ValueError):
         box.reference("S3", "3e", "nom", "Z")
+    with pytest.raises(ValueError):
+        box.reference("S3", "2e", "g808", "Z")
 
 
 # --------------------------------------------------------------------------------------------
@@ -384,3 +395,71 @@ def test_reference_reads_the_tables_at_call_time(tiny, monkeypatch, sector):
 
     again = box.reference("D3", sector, "wide", "B+")
     assert all(np.array_equal(first[key], again[key]) for key in first)
+
+
+# --------------------------------------------------------------------------------------------
+# The certifier box of protocol Revision 2, on small grids
+# --------------------------------------------------------------------------------------------
+
+
+def test_certifier_cases_run_through_the_patched_tables(tiny):
+    for case in box.CASES[48:] + box.EXTRA_CASES:
+        ref = box.reference(*case)
+        n_electrons = ind.N_ELECTRONS[case[1]]
+        assert ref["n"].shape == (TINY_INTERVALS + 1, TINY_POINTS["g808"])
+        assert np.abs(TINY_DX * ref["n"].sum(axis=1) - n_electrons).max() < 1e-12
+    extra = box.diagnostics(*box.EXTRA_CASES[0])
+    assert np.array_equal(extra["n"], box.reference(*box.EXTRA_CASES[0])["n"])
+
+
+@pytest.mark.parametrize("sector", ["1e", "2e"])
+def test_certificate_inequality_on_squeezed_grids(monkeypatch, sector):
+    """|D_aR - D_aC| <= rho_a + |mass difference inside a| / (2 N) <= 2 rho_a, up to round-off.
+
+    Derived in review/box_predictions_addendum.md, section A1. The boxes here are so small (walls
+    between 2.7 and 6.7 bohr) that all five differ strongly from the first frame, so the inequality
+    is not satisfied trivially: for the smallest candidate the factor 2 is attained within a few
+    percent, which also shows that no smaller constant would do.
+    """
+    points = {"nom": 6, "wide": 8, "g208": 10, "g408": 12, "g808": 16}
+    monkeypatch.setattr(box, "VARIANTS", {
+        name: ind.Variant(n_points=count, dx_bohr=TINY_DX, n_intervals=120)
+        for name, count in points.items()
+    })
+    monkeypatch.setattr(box, "FAMILIES", {
+        name: dataclasses.replace(family, pulse_intervals=4, second_pulse_start=24)
+        for name, family in box.FAMILIES.items()
+    })
+    n_electrons = ind.N_ELECTRONS[sector]
+
+    def extended(density: np.ndarray, count: int) -> np.ndarray:
+        offset = (count - density.shape[1]) // 2
+        full = np.zeros((density.shape[0], count))
+        full[:, offset : offset + density.shape[1]] = density
+        return full
+
+    reference = box.reference("A3", sector, "g408", "B+")["n"]
+    certifier = box.reference("A3", sector, "g808", "B+")["n"]
+    previous = np.zeros(reference.shape[0])
+    sharpness = {}
+    for name in ("nom", "wide", "g208"):
+        candidate = box.reference("A3", sector, name, "B+")["n"]
+        count = candidate.shape[1]
+        d_reference = distance(extended(candidate, reference.shape[1]), reference, TINY_DX,
+                               n_electrons)
+        d_certifier = distance(extended(candidate, certifier.shape[1]), certifier, TINY_DX,
+                               n_electrons)
+        inner_r = (reference.shape[1] - count) // 2
+        inner_c = (certifier.shape[1] - count) // 2
+        difference = (reference[:, inner_r : inner_r + count]
+                      - certifier[:, inner_c : inner_c + count])
+        restricted = TINY_DX * np.abs(difference).sum(axis=1) / (2 * n_electrons)
+        net = np.abs(TINY_DX * difference.sum(axis=1)) / (2 * n_electrons)
+        gap = np.abs(d_reference - d_certifier)
+        assert (gap <= restricted + net + 1e-13).all()
+        assert (restricted + net <= 2.0 * restricted + 1e-15).all()
+        assert restricted.max() > 1e-5 and gap.max() > 1e-5
+        assert (restricted >= previous).all()  # nested sums: nom <= wide <= g208 at every frame
+        previous = restricted
+        sharpness[name] = float((gap / (2.0 * restricted)).max())
+    assert 0.9 < sharpness["nom"] <= 1.0 + 1e-9
