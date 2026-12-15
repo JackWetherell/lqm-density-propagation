@@ -6,6 +6,7 @@ own table, never taken from recipes.py.
 
 import ast
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -428,3 +429,242 @@ def test_recipes_does_not_import_idea():
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert imported == {"__future__", "typing", "numpy", "schema"}
+
+
+# Box study. Expected values are written out from section 1 of box_protocol.md, or parsed from
+# its own table.
+
+# name: (G, first point, last point, wall, sites beyond each end of the nominal grid), by hand
+# from x[i] = (i - (G - 1) / 2) * 0.2 with the walls one spacing beyond each end sample.
+EXPECTED_BOX_VARIANTS = {
+    "g208": (208, -20.7, 20.7, 20.9, 40),
+    "g408": (408, -40.7, 40.7, 40.9, 140),
+}
+
+
+def protocol_table() -> dict[str, tuple[int, float]]:
+    """Parse the variant table of box_protocol.md: name -> (interior points, wall in bohr)."""
+    text = (HERE / "box_protocol.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `([a-z0-9]+)` \| (\d+) \| ±([0-9.]+) \|", text, flags=re.MULTILINE)
+    return {name: (int(n_points), float(wall)) for name, n_points, wall in rows}
+
+
+def assert_walled_symmetric_grid(x, n_points, wall_bohr, dx_bohr=0.2):
+    """Assert that x is n_points uniform points, symmetric about zero, one spacing off the walls."""
+    assert x.shape == (n_points,) and x.dtype == np.float64
+    np.testing.assert_allclose(np.diff(x), dx_bohr, rtol=0, atol=1e-13)
+    np.testing.assert_allclose(x, -x[::-1], rtol=0, atol=1e-13)
+    assert x[0] - dx_bohr == pytest.approx(-wall_bohr, abs=1e-13)
+    assert x[-1] + dx_bohr == pytest.approx(wall_bohr, abs=1e-13)
+
+
+def system_changes(cases) -> int:
+    """Count how often the (family, sector, variant) changes along a list of cases."""
+    systems = [(case.family_id, case.sector, case.variant) for case in cases]
+    return sum(a != b for a, b in zip(systems, systems[1:]))
+
+
+def test_box_variants_are_the_rows_of_the_protocol_table(monkeypatch):
+    table = protocol_table()
+    assert table == {"nom": (128, 12.9), "wide": (168, 16.9), "g208": (208, 20.9),
+                     "g408": (408, 40.9)}
+    for name, (n_points, wall) in table.items():
+        # Every box of the study has 0.2 bohr, 0.05 a.u. and 640 intervals.
+        assert recipes.VARIANTS[name] == (n_points, 0.2, wall, 0.05, 640)
+    assert {name: values[:1] + values[3:4] for name, values in EXPECTED_BOX_VARIANTS.items()} == {
+        name: table[name] for name in ("g208", "g408")}
+    # The new boxes are the two rows the pilot does not hold, and they run the drives of the study.
+    assert recipes.BOX_VARIANTS == ("g208", "g408")
+    assert recipes.BOX_DRIVES == ("Z", "B+")
+    # 206 points at 0.2 bohr put the walls at 20.7 bohr, not 20.9: such a box is refused.
+    monkeypatch.setitem(recipes.VARIANTS, "g208", recipes.Variant(206, 0.2, 20.9, 0.05, 640))
+    with pytest.raises(ValueError, match="walls"):
+        recipes.grid("g208")
+
+
+@pytest.mark.parametrize("variant", sorted(EXPECTED_BOX_VARIANTS))
+def test_box_grids_are_symmetric_with_walls_one_spacing_beyond_each_end(variant):
+    n_points, first, last, wall, _ = EXPECTED_BOX_VARIANTS[variant]
+    x = recipes.grid(variant)
+    assert_walled_symmetric_grid(x, n_points, wall)
+    np.testing.assert_allclose(x[[0, -1]], [first, last], rtol=0, atol=1e-13)
+    for i in (0, 1, n_points // 2 - 1, n_points // 2, n_points - 1):
+        assert x[i] == pytest.approx((i - (n_points - 1) / 2) * 0.2, abs=1e-13)
+    # No point sits at zero: the two central points are -0.1 and +0.1 bohr.
+    assert x[n_points // 2 - 1:n_points // 2 + 1] == pytest.approx([-0.1, 0.1], abs=1e-13)
+    t = recipes.times(variant)
+    assert t.shape == (641,) and t.dtype == np.float64 and t[0] == 0.0
+    assert t[[1, 20, 640]] == pytest.approx([0.05, 1.0, 32.0], abs=1e-13)
+    # The check can tell: a grid one site off centre, another box, and walls at the end samples.
+    for wrong in (x + 0.2, recipes.grid("wide")):
+        with pytest.raises(AssertionError):
+            assert_walled_symmetric_grid(wrong, n_points, wall)
+    with pytest.raises(AssertionError):
+        assert_walled_symmetric_grid(x, n_points, last)
+
+
+def test_box_grids_hold_the_smaller_grids_as_their_central_blocks():
+    nom, wide = recipes.grid("nom"), recipes.grid("wide")
+    for variant, (n_points, _, _, _, pad) in EXPECTED_BOX_VARIANTS.items():
+        big = recipes.grid(variant)
+        assert pad == (n_points - 128) // 2
+        np.testing.assert_allclose(big[pad:pad + 128], nom, rtol=0, atol=1e-13)
+        np.testing.assert_allclose(big[pad - 20:pad + 148], wide, rtol=0, atol=1e-13)
+        # Outside the block the grid goes on at the same spacing.
+        np.testing.assert_allclose(big[:pad], nom[0] - 0.2 * np.arange(pad, 0, -1),
+                                   rtol=0, atol=1e-13)
+        np.testing.assert_allclose(big[pad + 128:], nom[-1] + 0.2 * np.arange(1, pad + 1),
+                                   rtol=0, atol=1e-13)
+        # The offsets matter: one site to either side does not coincide.
+        assert np.abs(big[pad - 1:pad + 127] - nom).max() > 0.19
+        assert np.abs(big[pad + 1:pad + 129] - nom).max() > 0.19
+    # The 208-point grid is in turn the central block of the 408-point one.
+    np.testing.assert_allclose(recipes.grid("g408")[100:308], recipes.grid("g208"),
+                               rtol=0, atol=1e-13)
+    assert np.abs(recipes.grid("g408")[101:309] - recipes.grid("g208")).max() > 0.19
+
+
+@pytest.mark.parametrize("variant", sorted(EXPECTED_BOX_VARIANTS))
+@pytest.mark.parametrize("family_id", ["S3", "D3", "A3"])
+def test_potential_and_drives_on_a_box_grid_restrict_to_the_nominal_ones(family_id, variant):
+    n_points, _, last, _, pad = EXPECTED_BOX_VARIANTS[variant]
+    block = slice(pad, pad + 128)
+    x, nom = recipes.grid(variant), recipes.grid("nom")
+    v0, v0_nom = recipes.static_potential(family_id, x), recipes.static_potential(family_id, nom)
+    assert v0.shape == (n_points,)
+    np.testing.assert_allclose(v0[block], v0_nom, rtol=0, atol=1e-14)
+    # Beyond the nominal walls the wells have died away, so the larger box adds no potential.
+    # The largest is S3 at +12.9 bohr: 2.2 exp(-12.4^2 / (2 * 1.35^2)), about 1e-18 Ha.
+    assert np.abs(np.delete(v0, np.arange(pad, pad + 128))).max() < 1e-15
+
+    b_plus, b_nom = recipes.drive(family_id, "B+", variant), recipes.drive(family_id, "B+", "nom")
+    assert b_plus.shape == (640, n_points) and b_plus.dtype == np.float64
+    # Every row, restricted to the central block, is the nominal row.
+    np.testing.assert_allclose(b_plus[:, block], b_nom, rtol=0, atol=1e-14)
+    # By hand: the sentinels have F = 0.05 Ha/bohr, m = 20 and q = 120, so B+ is +F x on
+    # intervals 0 to 19, -F x on 120 to 139 and zero elsewhere, over the whole box.
+    k = np.arange(640)
+    sign = (k < 20).astype(float) - ((k >= 120) & (k < 140))
+    x_by_hand = (np.arange(n_points) - (n_points - 1) / 2) * 0.2
+    np.testing.assert_allclose(b_plus, np.outer(sign, 0.05 * x_by_hand), rtol=0, atol=1e-14)
+    assert list(np.flatnonzero(b_plus.any(axis=1))) == list(range(20)) + list(range(120, 140))
+    # The tilt keeps growing into the larger box.
+    assert b_plus[0, -1] == pytest.approx(0.05 * last, rel=1e-12)
+    assert b_plus[120, 0] == pytest.approx(0.05 * last, rel=1e-12)
+    undriven = recipes.drive(family_id, "Z", variant)
+    assert undriven.shape == (640, n_points) and not undriven.any()
+    # The block matters: one site off, the tilt differs by F dx = 0.01 Ha on every driven
+    # row and the wells no longer line up.
+    shifted = slice(pad + 1, pad + 129)
+    assert np.abs(b_plus[:, shifted] - b_nom).max() == pytest.approx(0.05 * 0.2, rel=1e-9)
+    assert np.abs(v0[shifted] - v0_nom).max() > 1e-2
+
+
+def test_box_cases_are_24_in_the_order_sentinel_sector_variant_drive():
+    cases = recipes.box_cases()
+    expected = [(family_id, sector, variant, drive_id, "resolution")
+                for family_id in ("S3", "D3", "A3")
+                for sector in ("1e", "2e")
+                for variant in ("g208", "g408")
+                for drive_id in ("Z", "B+")]
+    assert len(cases) == 24 and cases == expected
+    assert all(isinstance(case, recipes.Case) for case in cases)
+    assert cases[:5] == [("S3", "1e", "g208", "Z", "resolution"),
+                         ("S3", "1e", "g208", "B+", "resolution"),
+                         ("S3", "1e", "g408", "Z", "resolution"),
+                         ("S3", "1e", "g408", "B+", "resolution"),
+                         ("S3", "2e", "g208", "Z", "resolution")]
+    assert cases[-1] == ("A3", "2e", "g408", "B+", "resolution")
+    # 3 sentinels x 2 sectors x 2 new boxes x 2 drives.
+    for name, values in (("family_id", ("S3", "D3", "A3")), ("sector", ("1e", "2e")),
+                         ("variant", ("g208", "g408")), ("drive_id", ("Z", "B+"))):
+        for value in values:
+            assert sum(getattr(case, name) == value for case in cases) == 24 // len(values)
+
+    # Cases that share a ground state are adjacent: 12 systems, so the system changes 11 times.
+    assert len({(case.family_id, case.sector, case.variant) for case in cases}) == 12
+    assert system_changes(cases) == 11
+    # The count can tell: grouped by drive instead, every system comes round twice.
+    assert system_changes(sorted(cases, key=lambda case: case.drive_id)) == 23
+
+    # The pilot and the calibration are as they were, and no trajectory ID is used twice.
+    earlier = recipes.stage_a_cases() + recipes.stage_b_cases()
+    assert len(earlier) == 220
+    assert not any(case.variant in ("g208", "g408") for case in earlier)
+    ids = [schema.make_trajectory_id(schema.make_system_id(c.family_id, c.sector, c.variant),
+                                     c.drive_id) for c in earlier + cases]
+    assert len(set(ids)) == len(ids) == 244
+
+
+def test_box_cases_take_sentinel_families_only():
+    everything = recipes.box_cases()
+    assert recipes.box_cases(("S3", "D3", "A3")) == everything
+    assert recipes.box_cases(recipes.SENTINELS) == everything
+    one = recipes.box_cases(("D3",))
+    assert len(one) == 8 and one == [case for case in everything if case.family_id == "D3"]
+    # The order is that of the sentinels, whatever the order asked for.
+    two = recipes.box_cases(("A3", "S3"))
+    assert [case.family_id for case in two] == ["S3"] * 8 + ["A3"] * 8
+    assert system_changes(two) == 7
+    # A pilot family that is no sentinel, an unknown family, the anchor and a misspelling.
+    for bad in (("S1",), ("S9",), ("CAL",), ("S3", "D1"), ("s3",)):
+        with pytest.raises(ValueError, match="Not sentinel families"):
+            recipes.box_cases(bad)
+
+
+def test_recipe_of_a_box_case_and_its_ids():
+    record = recipes.recipe(recipes.Case("A3", "2e", "g408", "B+", "resolution"))
+    assert record["trajectory_id"] == "A3.2e.g408.B+" and record["system_id"] == "A3.2e.g408"
+    assert record["variant"] == "g408" and record["role"] == "resolution"
+    assert record["class"] == "asymmetric" and record["electrons"] == "ud"
+    assert record["interaction"] == "1 / (1 + |x - x'|)" and record["stencil"] == 3
+    assert record["grid"]["n_points"] == 408 and record["grid"]["wall_bohr"] == 40.9
+    assert record["grid"]["dx_bohr"] == 0.2
+    assert record["grid"]["x_first_bohr"] == pytest.approx(-40.7, abs=1e-13)
+    assert record["grid"]["x_last_bohr"] == pytest.approx(40.7, abs=1e-13)
+    assert record["time"] == {"dt_au": 0.05, "n_intervals": 640, "row_repeats": 1}
+    assert record["drive"]["tilt_ha_per_bohr"] == 0.05
+    assert record["drive"]["pulse_intervals_m"] == 20
+    assert record["drive"]["second_pulse_start_q"] == 120
+    assert [term["active_rows"] for term in record["drive"]["terms"]] == [[0, 19], [120, 139]]
+    assert [term["profile"] for term in record["drive"]["terms"]] == ["+F x", "-F x"]
+    assert record["paired_z_trajectory_id"] == "A3.2e.g408.Z"
+
+    cases = recipes.box_cases()
+    ids = {recipes.recipe(case)["trajectory_id"] for case in cases}
+    assert len(ids) == 24
+    for case in cases:
+        record = recipes.recipe(case)
+        assert json.loads(json.dumps(record, allow_nan=False)) == record
+        assert record == recipes.recipe(case)
+        # The IDs parse back to the case, and the archive name leads back to the ID.
+        assert schema.parse_trajectory_id(record["trajectory_id"]) == (
+            case.family_id, case.sector, case.variant, case.drive_id)
+        assert record["system_id"] == schema.make_system_id(case.family_id, case.sector,
+                                                            case.variant)
+        name = schema.archive_name(record["trajectory_id"])
+        assert schema.trajectory_id_from_archive_name(name) == record["trajectory_id"]
+        # Each box case has its undriven partner on the same box in the same list.
+        assert record["paired_z_trajectory_id"] in ids
+        assert record["paired_z_trajectory_id"] == f"{record['system_id']}.Z"
+        assert record["role"] == "resolution"
+        assert record["grid"]["n_points"] == EXPECTED_BOX_VARIANTS[case.variant][0]
+        assert record["grid"]["wall_bohr"] == EXPECTED_BOX_VARIANTS[case.variant][3]
+        u = recipes.drive(case.family_id, case.drive_id, case.variant)
+        active = set()
+        for term in record["drive"]["terms"]:
+            first, last = term["active_rows"]
+            active |= set(range(first, last + 1))
+        assert active == set(np.flatnonzero(u.any(axis=1)))
+
+    # A box that is not in the table, a drive the family lacks, a new role and a third sector.
+    for bad in (recipes.Case("A3", "2e", "g308", "B+", "resolution"),
+                recipes.Case("A3", "2e", "g208", "D+", "resolution"),
+                recipes.Case("A3", "2e", "g208", "B+", "box"),
+                recipes.Case("A3", "3e", "g208", "B+", "resolution")):
+        with pytest.raises(ValueError):
+            recipes.recipe(bad)
+    # An upper-case variant, a missing drive, a fifth part and a sign inside the variant.
+    for bad_id in ("A3.2e.G208.B+", "A3.2e.g208", "A3.2e.g208.B+.Z", "A3.2e.g-208.B+"):
+        with pytest.raises(ValueError):
+            schema.parse_trajectory_id(bad_id)
