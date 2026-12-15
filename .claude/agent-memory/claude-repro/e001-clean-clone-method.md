@@ -31,3 +31,9 @@ metadata:
 - Quick storage audit: `validate.audit_run_tree(d)['state_files']` per run, a dtype scan of every npz for kind `c`, and `find runs -type f ! -name '*.npz'` (expect run.json, manifest.json, log.txt, outcome.json, residuals.csv, comparison.json).
 - `comparison.json` carries `recorded_code_sha` and `reproduction_code_sha`, which show the revision difference for older recorded runs.
 - Plain `python -I` with `sys.path.insert(0,'experiments/E001')` is enough to import `validate` in a clone.
+
+## LW stage reproduction (added 2026-12-15)
+
+- Commands: `run.py --stage lw --run-dir runs/E001/<id>`, `check.py --stage lw --run-dir ...`, `compare_runs.py <main>/runs/E001/<recorded> runs/E001/<id> --out runs/E001/<id>-compare`. Wrap in one nohup `seq.sh` as before.
+- Timings (one thread, machine shared with a reviewer): run 3167 s (estimate was 42 min), check 574 s, compare 3 s. Peak RSS about 6.7 GiB. Run dir about 340 MB, check writes its own `checks/check-001/independent` npz files inside the run dir.
+- Check prints one `PASS`/`REVIEW` line per row and a final overall verdict line; compare prints `PASS` as its last line.

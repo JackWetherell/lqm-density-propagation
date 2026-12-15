@@ -70,15 +70,17 @@ Under drives L and W the box with walls at ±40.9 bohr does not agree with the b
 One recommendation: do not start Dataset v1 at ±40.9 bohr for 32 a.u. Choose first between a shorter trajectory and a smoother pulse. The shorter trajectory can be generated today and takes about {hours_supported} h. The smoother pulse needs one more run of this size before anything is generated, and may allow the full 32 a.u. or a smaller box. The lead would run that test first.
 
 ## commands
-Run from the project root with the project environment, one BLAS thread, clean tree:
+Run from the project root with the project environment, one BLAS thread, clean tree. The first three steps made the evidence at the run's revision. The reproduction repeated the second and third in a clean clone of that revision under a new run ID. The last two read the evidence at the report's own revision.
 
 | Step | Command |
 | --- | --- |
 | Tests | python -m pytest -q experiments/E001 agent_connection |
 | Generate | python experiments/E001/run.py --stage lw --run-dir runs/E001/lw-001 |
 | Check | python experiments/E001/check.py --stage lw --run-dir runs/E001/lw-001 |
-| Report | python experiments/E001/lw_report.py --run runs/E001/lw-001 --out runs/E001/lw-001/readout |
+| Reproduce, in a clean clone | python experiments/E001/run.py --stage lw --run-dir runs/E001/lw-r01, then python experiments/E001/check.py --stage lw --run-dir runs/E001/lw-r01 |
+| Compare | python experiments/E001/compare_runs.py runs/E001/lw-001 runs/E001/lw-r01 --out runs/E001/lw-r01-compare |
+| Report | python experiments/E001/lw_report.py --run runs/E001/lw-001 --reproduction runs/E001/lw-r01-compare --out runs/E001/lw-001/readout |
 
-A reproduction is the Generate and Check commands in a clean clone of the run's revision with a new run ID, then compare_runs.py on the two run directories, and the Report command with one --reproduction argument for the comparison.
+Without the --reproduction argument the report has no reproduction in evidence and its verdict is BLOCKED.
 
 Machine-readable results are beside this report: metrics.json, residuals_summary.csv, manifest_compact.json and test_log.txt. The full residual table stays with the run, and its SHA-256 is in the check outcome. Raw trajectories stay local, outside Git.
