@@ -56,3 +56,10 @@ Methods only. The numbers are in the lead's report for that study.
 - **Time is not proportional to the number of amplitudes over a large change of size.** The cost per amplitude per product rises when the vector and the stored diagonals outgrow the per-core cache. Measure the large grid, do not scale from the small one.
 - **Exact archive size without a run.** `np.savez` into `io.BytesIO` with zero arrays of `schema.expected_shapes` gives the byte count of a written archive exactly. Each character of an ID string is four bytes.
 - **Keep the checkout clean from scratch probes.** `sys.dont_write_bytecode = True` before importing the experiment's modules, and `-p no:cacheprovider` for pytest in scratch copies.
+
+## Additions from a much larger box (2026-12-14)
+
+- **The drive can change the degree after all.** On the largest box of that study the tilt at the far corner exceeded the deepest well by enough to push the driven shifted norm past a step of `_theta`, so driven intervals took one more product than free ones, in both sectors. The selection stayed deterministic. Check the driven and the free matrix separately on every new box, and expect the drive to enter the cost as extra products times driven intervals.
+- **Check memory before a large case.** The evolution is `(K + 1) * G**N * 16` bytes and sets the peak. Compare it with `free -g` first. The admission's sparse factorisation is the peak of the ground-state phase and stays well below it.
+- **Run a multi-minute case alone, in the background, and wait for the notification.** Finish code, tests and mutation copies first, so nothing else is on the machine while it is timed. Do the remaining short cases afterwards, one process at a time.
+- **Past the last-level cache the cost per amplitude keeps rising.** When the stored diagonals no longer fit, time grows well beyond the ratio of amplitudes. A short probe scaled by interval count predicted the full run to about a tenth.

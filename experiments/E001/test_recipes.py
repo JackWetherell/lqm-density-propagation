@@ -439,6 +439,15 @@ def test_recipes_does_not_import_idea():
 EXPECTED_BOX_VARIANTS = {
     "g208": (208, -20.7, 20.7, 20.9, 40),
     "g408": (408, -40.7, 40.7, 40.9, 140),
+    "g808": (808, -80.7, 80.7, 80.9, 340),
+}
+# (smaller, larger): index in the larger grid of the first point of the smaller one, which is
+# half the difference of their point counts. The five boxes of the study give ten nested pairs.
+EXPECTED_NESTING = {
+    ("nom", "wide"): 20, ("nom", "g208"): 40, ("nom", "g408"): 140, ("nom", "g808"): 340,
+    ("wide", "g208"): 20, ("wide", "g408"): 120, ("wide", "g808"): 320,
+    ("g208", "g408"): 100, ("g208", "g808"): 300,
+    ("g408", "g808"): 200,
 }
 
 
@@ -467,19 +476,25 @@ def system_changes(cases) -> int:
 def test_box_variants_are_the_rows_of_the_protocol_table(monkeypatch):
     table = protocol_table()
     assert table == {"nom": (128, 12.9), "wide": (168, 16.9), "g208": (208, 20.9),
-                     "g408": (408, 40.9)}
+                     "g408": (408, 40.9), "g808": (808, 80.9)}
     for name, (n_points, wall) in table.items():
         # Every box of the study has 0.2 bohr, 0.05 a.u. and 640 intervals.
         assert recipes.VARIANTS[name] == (n_points, 0.2, wall, 0.05, 640)
     assert {name: values[:1] + values[3:4] for name, values in EXPECTED_BOX_VARIANTS.items()} == {
-        name: table[name] for name in ("g208", "g408")}
-    # The new boxes are the two rows the pilot does not hold, and they run the drives of the study.
-    assert recipes.BOX_VARIANTS == ("g208", "g408")
+        name: table[name] for name in ("g208", "g408", "g808")}
+    # The new boxes are the three rows the pilot does not hold, in the order of the table, and
+    # they run the drives of the study.
+    assert recipes.BOX_VARIANTS == ("g208", "g408", "g808")
+    assert [name for name in table if name not in ("nom", "wide")] == list(recipes.BOX_VARIANTS)
     assert recipes.BOX_DRIVES == ("Z", "B+")
-    # 206 points at 0.2 bohr put the walls at 20.7 bohr, not 20.9: such a box is refused.
+    # 206 points at 0.2 bohr put the walls at 20.7 bohr, not 20.9: such a box is refused. So
+    # is the certifier with 806 points, whose walls would sit at 80.7 bohr.
     monkeypatch.setitem(recipes.VARIANTS, "g208", recipes.Variant(206, 0.2, 20.9, 0.05, 640))
     with pytest.raises(ValueError, match="walls"):
         recipes.grid("g208")
+    monkeypatch.setitem(recipes.VARIANTS, "g808", recipes.Variant(806, 0.2, 80.9, 0.05, 640))
+    with pytest.raises(ValueError, match="walls"):
+        recipes.grid("g808")
 
 
 @pytest.mark.parametrize("variant", sorted(EXPECTED_BOX_VARIANTS))
@@ -524,6 +539,33 @@ def test_box_grids_hold_the_smaller_grids_as_their_central_blocks():
     assert np.abs(recipes.grid("g408")[101:309] - recipes.grid("g208")).max() > 0.19
 
 
+@pytest.mark.parametrize("smaller, larger", sorted(EXPECTED_NESTING))
+def test_every_smaller_box_is_the_central_block_of_every_larger_one(smaller, larger):
+    first = EXPECTED_NESTING[smaller, larger]
+    small, big = recipes.grid(smaller), recipes.grid(larger)
+    assert first == (big.size - small.size) // 2 and (big.size - small.size) % 2 == 0
+    block = slice(first, first + small.size)
+    np.testing.assert_allclose(big[block], small, rtol=0, atol=1e-13)
+    # The wall of the smaller box is a point of the larger one, the first beyond the block.
+    wall = recipes.VARIANTS[smaller].wall_bohr
+    assert big[first - 1] == pytest.approx(-wall, abs=1e-13)
+    assert big[first + small.size] == pytest.approx(wall, abs=1e-13)
+    # The static potential and every B+ row of the larger box, restricted to the block, are
+    # those of the smaller box, for each sentinel.
+    for family_id in ("S3", "D3", "A3"):
+        np.testing.assert_allclose(recipes.static_potential(family_id, big)[block],
+                                   recipes.static_potential(family_id, small), rtol=0, atol=1e-14)
+        b_small = recipes.drive(family_id, "B+", smaller)
+        b_big = recipes.drive(family_id, "B+", larger)
+        np.testing.assert_allclose(b_big[:, block], b_small, rtol=0, atol=1e-14)
+        # One site off, the tilt differs by F dx = 0.01 Ha on every driven row.
+        assert np.abs(b_big[:, first + 1:first + 1 + small.size] - b_small).max() == pytest.approx(
+            0.05 * 0.2, rel=1e-9)
+    # The offsets matter: one site to either side does not coincide.
+    assert np.abs(big[first - 1:first - 1 + small.size] - small).max() > 0.19
+    assert np.abs(big[first + 1:first + 1 + small.size] - small).max() > 0.19
+
+
 @pytest.mark.parametrize("variant", sorted(EXPECTED_BOX_VARIANTS))
 @pytest.mark.parametrize("family_id", ["S3", "D3", "A3"])
 def test_potential_and_drives_on_a_box_grid_restrict_to_the_nominal_ones(family_id, variant):
@@ -560,40 +602,42 @@ def test_potential_and_drives_on_a_box_grid_restrict_to_the_nominal_ones(family_
     assert np.abs(v0[shifted] - v0_nom).max() > 1e-2
 
 
-def test_box_cases_are_24_in_the_order_sentinel_sector_variant_drive():
+def test_box_cases_are_36_in_the_order_sentinel_sector_variant_drive():
     cases = recipes.box_cases()
     expected = [(family_id, sector, variant, drive_id, "resolution")
                 for family_id in ("S3", "D3", "A3")
                 for sector in ("1e", "2e")
-                for variant in ("g208", "g408")
+                for variant in ("g208", "g408", "g808")
                 for drive_id in ("Z", "B+")]
-    assert len(cases) == 24 and cases == expected
+    assert len(cases) == 36 and cases == expected
     assert all(isinstance(case, recipes.Case) for case in cases)
-    assert cases[:5] == [("S3", "1e", "g208", "Z", "resolution"),
+    assert cases[:7] == [("S3", "1e", "g208", "Z", "resolution"),
                          ("S3", "1e", "g208", "B+", "resolution"),
                          ("S3", "1e", "g408", "Z", "resolution"),
                          ("S3", "1e", "g408", "B+", "resolution"),
+                         ("S3", "1e", "g808", "Z", "resolution"),
+                         ("S3", "1e", "g808", "B+", "resolution"),
                          ("S3", "2e", "g208", "Z", "resolution")]
-    assert cases[-1] == ("A3", "2e", "g408", "B+", "resolution")
-    # 3 sentinels x 2 sectors x 2 new boxes x 2 drives.
+    assert cases[-1] == ("A3", "2e", "g808", "B+", "resolution")
+    # 3 sentinels x 2 sectors x 3 new boxes x 2 drives.
     for name, values in (("family_id", ("S3", "D3", "A3")), ("sector", ("1e", "2e")),
-                         ("variant", ("g208", "g408")), ("drive_id", ("Z", "B+"))):
+                         ("variant", ("g208", "g408", "g808")), ("drive_id", ("Z", "B+"))):
         for value in values:
-            assert sum(getattr(case, name) == value for case in cases) == 24 // len(values)
+            assert sum(getattr(case, name) == value for case in cases) == 36 // len(values)
 
-    # Cases that share a ground state are adjacent: 12 systems, so the system changes 11 times.
-    assert len({(case.family_id, case.sector, case.variant) for case in cases}) == 12
-    assert system_changes(cases) == 11
+    # Cases that share a ground state are adjacent: 18 systems, so the system changes 17 times.
+    assert len({(case.family_id, case.sector, case.variant) for case in cases}) == 18
+    assert system_changes(cases) == 17
     # The count can tell: grouped by drive instead, every system comes round twice.
-    assert system_changes(sorted(cases, key=lambda case: case.drive_id)) == 23
+    assert system_changes(sorted(cases, key=lambda case: case.drive_id)) == 35
 
     # The pilot and the calibration are as they were, and no trajectory ID is used twice.
     earlier = recipes.stage_a_cases() + recipes.stage_b_cases()
     assert len(earlier) == 220
-    assert not any(case.variant in ("g208", "g408") for case in earlier)
+    assert not any(case.variant in ("g208", "g408", "g808") for case in earlier)
     ids = [schema.make_trajectory_id(schema.make_system_id(c.family_id, c.sector, c.variant),
                                      c.drive_id) for c in earlier + cases]
-    assert len(set(ids)) == len(ids) == 244
+    assert len(set(ids)) == len(ids) == 256
 
 
 def test_box_cases_take_sentinel_families_only():
@@ -601,11 +645,11 @@ def test_box_cases_take_sentinel_families_only():
     assert recipes.box_cases(("S3", "D3", "A3")) == everything
     assert recipes.box_cases(recipes.SENTINELS) == everything
     one = recipes.box_cases(("D3",))
-    assert len(one) == 8 and one == [case for case in everything if case.family_id == "D3"]
+    assert len(one) == 12 and one == [case for case in everything if case.family_id == "D3"]
     # The order is that of the sentinels, whatever the order asked for.
     two = recipes.box_cases(("A3", "S3"))
-    assert [case.family_id for case in two] == ["S3"] * 8 + ["A3"] * 8
-    assert system_changes(two) == 7
+    assert [case.family_id for case in two] == ["S3"] * 12 + ["A3"] * 12
+    assert system_changes(two) == 11
     # A pilot family that is no sentinel, an unknown family, the anchor and a misspelling.
     for bad in (("S1",), ("S9",), ("CAL",), ("S3", "D1"), ("s3",)):
         with pytest.raises(ValueError, match="Not sentinel families"):
@@ -630,9 +674,21 @@ def test_recipe_of_a_box_case_and_its_ids():
     assert [term["profile"] for term in record["drive"]["terms"]] == ["+F x", "-F x"]
     assert record["paired_z_trajectory_id"] == "A3.2e.g408.Z"
 
+    # The undriven one-electron case on the certifier box: no drive term, and its own partner.
+    certifier = recipes.recipe(recipes.Case("S3", "1e", "g808", "Z", "resolution"))
+    assert certifier["trajectory_id"] == "S3.1e.g808.Z" and certifier["system_id"] == "S3.1e.g808"
+    assert certifier["class"] == "single" and certifier["electrons"] == "u"
+    assert certifier["grid"]["n_points"] == 808 and certifier["grid"]["wall_bohr"] == 80.9
+    assert certifier["grid"]["dx_bohr"] == 0.2
+    assert certifier["grid"]["x_first_bohr"] == pytest.approx(-80.7, abs=1e-13)
+    assert certifier["grid"]["x_last_bohr"] == pytest.approx(80.7, abs=1e-13)
+    assert certifier["time"] == {"dt_au": 0.05, "n_intervals": 640, "row_repeats": 1}
+    assert certifier["drive"]["terms"] == []
+    assert certifier["paired_z_trajectory_id"] == "S3.1e.g808.Z"
+
     cases = recipes.box_cases()
     ids = {recipes.recipe(case)["trajectory_id"] for case in cases}
-    assert len(ids) == 24
+    assert len(ids) == 36
     for case in cases:
         record = recipes.recipe(case)
         assert json.loads(json.dumps(record, allow_nan=False)) == record

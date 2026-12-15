@@ -28,6 +28,8 @@ Written 2026-12-13 after building an adapter, a reduction module and a strict ar
 - **Adjacency of cases that share a ground state** is one count: the system changes exactly once less than there are systems. Show that a regrouped list gives a different count.
 - **Mutation copies need the documents too.** A scratch copy for mutants must hold every Markdown file the tests parse, beside the module and its imports. Select the new tests with `-k` and stop at the first failure.
 - **Adding a variant to a shared table** is safe only if nothing iterates the table. Search for every use before adding, and tell the lead that fixtures which shrink variants by name will leave a new one at full size.
+- **The parsed table did its job on a protocol revision.** When the protocol gained a row, the test that parses its table failed until the recipe followed. Update the by-hand values and the recipe together, and keep every must-fail input.
+- **All nested pairs from one by-hand table.** A dict from (smaller, larger) to the first index of the block, half the difference of the point counts, drives one parametrised test: the grid, the static potential and every drive row on the block, the wall site just outside it, and the one-site-off control. A mutant that stops the tilt growing in the largest box only is caught by the by-hand drive over the whole box, not by any restriction to a block.
 
 ## Pitfalls
 

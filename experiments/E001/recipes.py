@@ -2,7 +2,7 @@
 
 Everything a trajectory is made from is stated here once, as plain NumPy, so that the solver
 adapter, the manifest and the tests read the same numbers. Nothing here solves anything, and
-this module must not import iDEA. The two larger boxes and the case list of the box study
+this module must not import iDEA. The three larger boxes and the case list of the box study
 come from section 1 of box_protocol.md.
 
 Hartree atomic units and float64 throughout: positions in bohr, times in a.u., potentials and
@@ -50,7 +50,7 @@ SENTINELS = ("S3", "D3", "A3")
 RESOLUTION_VARIANTS = ("wide", "fine", "hdt")
 RESOLUTION_DRIVES = ("Z", "B+")
 # Box study of box_protocol.md: the new boxes, and the drives the sentinels run on them.
-BOX_VARIANTS = ("g208", "g408")
+BOX_VARIANTS = ("g208", "g408", "g808")
 BOX_DRIVES = ("Z", "B+")
 
 
@@ -71,9 +71,10 @@ VARIANTS: dict[str, Variant] = {
     "fine": Variant(257, 0.1, 12.9, 0.05, 640),  # fine[1::2] are the nominal points
     "hdt": Variant(128, 0.2, 12.9, 0.025, 1280),  # every nominal drive row twice
     "k40": Variant(128, 0.2, 12.9, 0.05, 40),  # timing diagnostic of section 3
-    # Box study of box_protocol.md. The nominal grid is the central block of both.
+    # Box study of box_protocol.md. Each smaller grid is the central block of every larger.
     "g208": Variant(208, 0.2, 20.9, 0.05, 640),  # 40 more sites at each end
     "g408": Variant(408, 0.2, 40.9, 0.05, 640),  # 140 more sites at each end, reference only
+    "g808": Variant(808, 0.2, 80.9, 0.05, 640),  # 340 more, certifies the reference only
 }
 
 
@@ -218,13 +219,13 @@ def stage_b_cases(families: Sequence[str] | None = None) -> list[Case]:
 def box_cases(families: Sequence[str] | None = None) -> list[Case]:
     """Return the cases of the box study of box_protocol.md that are not in the pilot.
 
-    Each sentinel runs Z and B+ in both sectors on the two new boxes, `g208` and `g408`:
-    24 cases. The nominal and wide boxes of the study are the pilot's and are not repeated
-    here. With `families` given, only those sentinels' cases are returned, and a family that
-    is not a sentinel is refused. The order is sentinel, sector, variant, drive, whatever the
-    order of `families`, so cases sharing a family, sector and variant are adjacent, because
-    they share a ground state. The role is "resolution", as for the pilot's own box
-    comparison, so the manifest gains no new role.
+    Each sentinel runs Z and B+ in both sectors on the three new boxes, `g208`, `g408` and
+    `g808`: 36 cases. The nominal and wide boxes of the study are the pilot's and are not
+    repeated here. With `families` given, only those sentinels' cases are returned, and a
+    family that is not a sentinel is refused. The order is sentinel, sector, variant, drive,
+    whatever the order of `families`, so cases sharing a family, sector and variant are
+    adjacent, because they share a ground state. The role is "resolution", as for the pilot's
+    own box comparison, so the manifest gains no new role.
     """
     if families is None:
         chosen = set(SENTINELS)
