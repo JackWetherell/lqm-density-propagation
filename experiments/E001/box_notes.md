@@ -132,6 +132,10 @@ Every new trajectory was held to the limits of the brief, on its own grid, with 
 
 The independent route was written by `claude-numerics` from the equations, before any result existed, and frozen in four commits that are merged without squashing. It was recomputed by the checker for 57 cases on all five grids, the reused pilot grids included. Those pilot trajectories of the sentinels had not been compared with an independent density before.
 
+**What the review changed and what it left open.** The reviewer's findings before the run are in the protocol's own change lists. After the run it recomputed every distance, crossing, certificate bound and lapse from the stored archives with its own code and found them equal frame for frame. It found two defects in the report code, both fixed before this report was generated and both pinned by a test: the bracket of a crossing time was taken from one system instead of the earliest over the six, and a departure in the very frame the certificate lapses was reported as certified. Two further findings are reported here and not acted on, because acting on them would change the protocol or the reviewed checker after the measurement. First, the condition the protocol gives for its probe at 15 a.u. covers a wave emitted when the pulse starts and not one emitted when it ends. Using the lattice's speed limit alone, the probe should read the mass beyond ±55.9 bohr. The reviewer computed that this raises the bound on the certifier from at most 1.6 × 10⁻⁷ to at most 1.1 × 10⁻⁶, moves one lapse by 0.5 a.u. and changes no adequacy time, since all of them fall before the certifier's walls can be felt at all. Second, when a pair cannot be measured the checker lists the measurement `box.distance` among the failed mandatory checks. It fails safe and does not occur in this run.
+
+The reviewer also tested, on this run, the certificate that Revision 1 had proposed. In four of the six systems the inward part of the reference's stored flux through ±20.9 bohr integrates to less than 10⁻²⁶ electrons over the whole run, while the measured bound on the reference's error inside reaches 1.3 × 10⁻⁵ to 3.1 × 10⁻⁵. The flux certificate would have certified the reference throughout.
+
 One known error in the merged pilot checker, found by `claude-solver` and by the reviewer independently: its diagnostic for the mass outside the nominal box leaves out the two sites at exactly ±12.9 bohr, so the pilot report's largest value of 8.7 × 10⁻⁵ electrons should read {outside_mass_nom_wide}. It decided nothing there. The merged code is unchanged, and this study counts those sites by index.
 
 ## differences
@@ -169,7 +173,7 @@ Simulating at ±40.9 bohr costs {wall_2e_reference} s per two-electron trajector
 
 **Interpretation.** That the departures are reflections interfering with the bound density. That the straight line in wall distance continues beyond ±20.9 bohr, which one measured point supports. That L and W would depart sooner.
 
-**Numerical limits.** The certificate compares the reference with the ±80.9 bohr box. That box is free of its own walls inside a candidate until {certifier_felt_g208} a.u. at the least. After that the certificate adds a bound of {certifier_probe_bound}, from {certifier_probe_mass} electrons found beyond ±60.9 bohr at 15 a.u. That bound is exact for one electron and leaves out a term for two. A first crossing is known to one frame, 0.05 a.u., and the certificate fixes it within the bracket given in the table.
+**Numerical limits.** The certificate compares the reference with the ±80.9 bohr box. That box is free of its own walls inside a candidate until {certifier_felt_g208} a.u. at the least, and every adequate duration in this report ends before then. After that the certificate adds a bound of {certifier_probe_bound}, from {certifier_probe_mass} electrons found beyond ±60.9 bohr at 15 a.u. That bound is exact for one electron and leaves out a term for two, and its radius is not conservative enough, as the validation section says. A first crossing is known to one frame, 0.05 a.u., and the certificate fixes it within the bracket given in the table.
 
 **What this is not.** Three hand-picked systems are not the 240 families of Dataset v1. A deeper or wider well, or a stronger tilt, would shed more or less. Nothing here is evidence about a trained model.
 
@@ -184,6 +188,7 @@ Simulating at ±40.9 bohr costs {wall_2e_reference} s per two-electron trajector
 | Storing a window of a larger box changes the contract | Number is not conserved inside the window, and the first moment and the left population become whole-box quantities | A new schema version with the outside mass and the edge flux, as `claude-data` proposes |
 | The training code does not exist yet for eight frames | Six of the eight requirements are only partly supported | The changes of section 7, before any training |
 | The dataset tests new potentials only | Drive shape, amplitude, onset and length are the same in every split | Decide what else is held out before generating |
+| The probe radius of the certificate is too generous after 25.6 a.u. | It assumes emission at the start of the pulse only. No adequacy time depends on it | Athena restates the condition or sets ±55.9 bohr, and the run is checked again |
 | Evidence rule gaps left from the pilot review | A run record edited after a pass, or a file added, is not noticed until the next check | Unchanged since revision 2 of the pilot report. For Athena to rule on |
 
 ## conclusion

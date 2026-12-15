@@ -281,9 +281,16 @@ def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
 
     CROSSED         departs at `adequate_until_au`, inside the certified span
     NOT CROSSED     never departs, and the reference is certified throughout
-    UNCERTIFIED     the certificate lapses first. The box is adequate at least until
-                    `adequate_until_au`, the time of the lapse, and nothing is established
-                    after it. A later departure, if seen, is in `departure_seen_au`.
+    UNCERTIFIED     the certificate lapses first, or in the very frame of the departure. The
+                    box is adequate at least until `adequate_until_au`, the time of the lapse,
+                    and nothing is established after it. A departure seen at or after the
+                    lapse is in `departure_seen_au`.
+
+    A CROSSED entry carries a bracket. The certificate holds each system's distance to within
+    a tenth of the level, so each system's true crossing lies between the first times its
+    distance passes 0.9 and 1.1 of the level. The earliest crossing over the systems then
+    lies between the earliest lower end and the earliest upper end over the systems, which
+    need not belong to the system that crosses the level itself first.
 
     `against_certifier_au` gives the same first crossing measured against the certifier box
     directly, as a second reading that does not pass through the reference.
@@ -308,7 +315,7 @@ def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
             earliest = table["extremes"][f"crossing_{name}"]["earliest"]
             lapse = held["levels"][name]["lapses_at_au"]
             departs = None if earliest is None else earliest["time_au"]
-            if lapse is not None and (departs is None or departs > lapse):
+            if lapse is not None and (departs is None or departs >= lapse):
                 entry = {"status": "UNCERTIFIED", "adequate_until_au": lapse,
                          "departure_seen_au": departs,
                          "limiting_system": held["levels"][name]["limiting_system"]}
@@ -318,10 +325,11 @@ def adequacy(tables: dict, certified: dict, run_end_au: float) -> dict:
             else:
                 entry = {"status": "CROSSED", "adequate_until_au": departs,
                          "departure_seen_au": departs, "limiting_system": earliest["system"]}
-                # The certificate holds the distance to within a tenth of the level, so the
-                # crossing lies between the first times the distance passes 0.9 and 1.1 of it.
-                entry["bracket_au"] = ((table.get("systems") or {}).get(earliest["system"]) or {}).get(
-                    "bracket_au", {}).get(name)
+                ends = [(held_system.get("bracket_au") or {}).get(name) or [None, None]
+                        for held_system in (table.get("systems") or {}).values()]
+                lower = [end[0] for end in ends if end[0] is not None]
+                upper = [end[1] for end in ends if end[1] is not None]
+                entry["bracket_au"] = [min(lower), min(upper)] if lower and upper else None
             entry["whole_run"] = entry["status"] == "NOT CROSSED"
             second = (direct.get("extremes") or {}).get(f"crossing_{name}") if direct["complete"] else None
             entry["against_certifier_au"] = (

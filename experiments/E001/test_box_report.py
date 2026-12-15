@@ -207,6 +207,31 @@ def test_a_departure_inside_the_certified_span_sets_the_adequate_duration():
         "10.90 a.u. (S3.2e, between 10.75 and 11.05)")
 
 
+def test_the_bracket_is_the_earliest_of_each_end_over_the_systems():
+    """Found by the reviewer: the system that crosses the level first need not be the one whose
+    distance first passes 0.9 or 1.1 of it."""
+    table = crossings(18.5, 10.85, system="D3.2e")
+    table["systems"] = {
+        "D3.2e": {"bracket_au": {RULE: [18.4, 19.15], STRICT: [10.85, 10.9]}},
+        "A3.2e": {"bracket_au": {RULE: [18.05, 18.7], STRICT: [10.95, 11.0]}},
+        "S3.1e": {"bracket_au": {RULE: [24.0, None], STRICT: [14.6, 14.65]}},
+    }
+    result = box_readout.adequacy(tables_for(g208=table), certified(None, None), 32.0)
+    levels = result["candidates"]["g208"]["levels"]
+    assert levels[RULE]["limiting_system"] == "D3.2e"
+    assert levels[RULE]["bracket_au"] == [18.05, 18.7]
+    assert levels[STRICT]["bracket_au"] == [10.85, 10.9]
+    assert box_report.adequate_text(levels[RULE]) == "18.50 a.u. (D3.2e, between 18.05 and 18.70)"
+
+
+def test_a_departure_in_the_very_frame_of_the_lapse_is_not_certified():
+    result = box_readout.adequacy(tables_for(wide=crossings(14.7, 8.65)), certified(14.7, 8.7), 32.0)
+    rule, strict = (result["candidates"]["wide"]["levels"][name] for name in (RULE, STRICT))
+    assert (rule["status"], rule["adequate_until_au"], rule["departure_seen_au"]) == (
+        "UNCERTIFIED", 14.7, 14.7)
+    assert strict["status"] == "CROSSED"
+
+
 def test_an_uncertified_reference_is_never_shown_as_certified():
     """The certificate lapses at 10 a.u. A departure seen at 15 a.u. is not a measured adequacy."""
     result = box_readout.adequacy(tables_for(g208=crossings(15.0, 12.0)), certified(10.0, 10.0), 32.0)

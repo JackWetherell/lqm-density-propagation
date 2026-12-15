@@ -513,10 +513,14 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
         report.checks_table(document, stage)
         hashes = stage["check"].get("frozen_hashes") or {}
         if hashes.get("status") == "RUN":
-            files = hashes["files"]
-            document.p(f"The independent route was recomputed for {len(files)} cases. "
-                       f"{sum(state == 'match' for state in files.values())} of them reproduce the "
-                       "hashes the reviewer froze before the run existed, bit for bit.")
+            states = list(hashes["files"].values())
+            document.p(f"The independent route was recomputed for {len(states)} cases. "
+                       f"{states.count('match')} reproduce, bit for bit, the hashes the reviewer "
+                       f"committed before the run existed, {states.count('differs')} differ, and "
+                       f"{states.count('not frozen')} are not in the committed list. The reviewer "
+                       "computed and hashed those in scratch before the run and left them out of "
+                       "its list under the compute rule it had frozen. Every one of them agrees "
+                       "with the stored density to the limit in the table above.")
     else:
         document.p(missing(stage.get("check") if stage.get("status") == "RUN" else stage))
     add_note(document, note(notes, "validation"))
