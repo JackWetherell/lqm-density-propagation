@@ -301,7 +301,7 @@ def change_figure(path: Path, archives: dict[str, Path], family_ids: list[str],
                frameon=False, fontsize=8.5, labelcolor=INK)
     fig.suptitle(f"Sample of Dataset v1 · how far the density moves from where it started, "
                  f"{SECTOR_LABEL[sector].lower()}\nD is the share of the electrons that would "
-                 "have to move to turn one density into the other. B follows its T until the "
+                 "have to move to turn one density into the other.\nB follows its T until the "
                  "reversal. Dashed rules: the switch times of B.",
                  x=0.01, ha="left", color=INK, fontsize=10.5, fontweight="bold")
     _save(fig, path)
