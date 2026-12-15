@@ -136,3 +136,22 @@ def test_a_reproduction_holding_an_unplanned_trajectory_is_not_accepted(tiny_run
     comparison = compare_runs.compare(tiny_runs["calibration_dir"], reproduction)
     assert not comparison["ok"]
     assert any("its stage does not plan" in problem for problem in comparison["problems"])
+
+
+def test_a_run_is_never_its_own_reproduction(tiny_runs, tiny_tables, clone_run, tmp_path):
+    """Found by Athena on pull request 10: a run compared with itself returned ok for every case."""
+    recorded = tiny_runs["calibration_dir"]
+    with pytest.raises(ValueError, match="same directory"):
+        compare_runs.compare(recorded, recorded)
+    with pytest.raises(ValueError, match="same directory"):
+        compare_runs.compare(recorded, recorded.parent / "." / recorded.name)
+    out = tmp_path / "compare"
+    with pytest.raises(SystemExit) as stopped:
+        compare_runs.main([str(recorded), str(recorded), "--out", str(out)])
+    assert stopped.value.code == 2 and not out.exists()
+    # The same run copied to another directory: compared, and reported as no reproduction.
+    comparison = compare_runs.compare(recorded, clone_run(recorded, "cal-copy"))
+    assert not comparison["ok"] and comparison["bitwise_identical"] == comparison["trajectories_compared"]
+    assert any("both runs are called cal-t01" in problem for problem in comparison["problems"])
+    assert any("one manifest" in problem for problem in comparison["problems"])
+

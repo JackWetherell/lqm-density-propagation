@@ -10,7 +10,9 @@ same grid and with the same recipe, and agree in density to the limit of section
 (maximum D <= 1e-6). Both runs must have a finished latest check that still describes their
 archives. The control verdicts of the two checks must be identical and neither run may hold a
 state file. Bitwise equality is reported and not required, because the eigensolver's start
-vector cannot be seeded. Writes comparison.json to a new directory.
+vector cannot be seeded. A run is never a reproduction of itself: the two directories must
+differ, and so must the two run IDs and manifests. Arrays that happen to be bitwise equal in
+two distinct runs are accepted. Writes comparison.json to a new directory.
 """
 
 from __future__ import annotations
@@ -104,10 +106,32 @@ def verdict_differences(recorded: dict | None, reproduced: dict | None) -> list[
     return differences
 
 
+def same_directory(first: Path, second: Path) -> bool:
+    """Say whether two paths name one directory, through links and relative spellings too."""
+    try:
+        return first.resolve().samefile(second.resolve())
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
 def compare(recorded_dir: Path, reproduction_dir: Path) -> dict:
-    """Compare two checked runs and return the comparison record."""
+    """Compare two checked runs and return the comparison record.
+
+    Raises ValueError when both paths name one directory, which compares nothing.
+    """
+    if same_directory(recorded_dir, reproduction_dir):
+        raise ValueError(f"{recorded_dir} and {reproduction_dir} are the same directory. A run "
+                         "cannot be compared with itself as its own reproduction.")
     recorded, reproduced = check.load_run(recorded_dir), check.load_run(reproduction_dir)
     trajectories, problems = {}, []
+    # The ID a run was generated under, which a copied directory keeps whatever it is renamed to.
+    names = [(run.record or {}).get("run_id") or run.run_id for run in (recorded, reproduced)]
+    if names[0] == names[1]:
+        problems.append(f"both runs are called {names[0]}: a reproduction is another run with "
+                        "its own run ID")
+    shared_manifest = (recorded.record or {}).get("manifest_sha256")
+    if shared_manifest is not None and shared_manifest == (reproduced.record or {}).get("manifest_sha256"):
+        problems.append("both runs have one manifest: the reproduction is a copy of the recorded run")
 
     # The scope is what the reproduction declares, not what happens to be left in its folder.
     reproduced_record = reproduced.record or {}
@@ -192,7 +216,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("reproduction", type=Path, help="Run directory of the reproduction")
     parser.add_argument("--out", required=True, type=Path, help="New directory for comparison.json")
     args = parser.parse_args(argv)
-    comparison = compare(args.recorded, args.reproduction)
+    try:
+        comparison = compare(args.recorded, args.reproduction)
+    except ValueError as error:
+        parser.error(str(error))
     args.out.mkdir(parents=True, exist_ok=False)
     with (args.out / "comparison.json").open("x", encoding="utf-8") as handle:
         json.dump(comparison, handle, indent=2, sort_keys=True)
