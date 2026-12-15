@@ -1379,6 +1379,8 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
                         "unreadable": dict(run.unreadable), **extra})
         outcome["residual_rows"] = blocks.write_csv(check_dir / "residuals.csv", result, stage,
                                                     run.run_id)
+        # A reader of the table can then tell the file the check wrote from an edited one.
+        outcome["residuals_sha256"] = generator.sha256_file(check_dir / "residuals.csv")
     except Exception as error:  # noqa: BLE001 - whatever stops the check must be put on record
         log.exception("The check could not be completed")
         outcome.update({"verdict": "REVIEW", "failed_checks": ["checker.error"],
