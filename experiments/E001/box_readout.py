@@ -46,6 +46,8 @@ DURATIONS_AU = (16.0, 24.0, 32.0)
 HISTORY, TARGETS, PAIR_TARGETS = 8, 8, 9
 PATCH_POINTS = 8
 REVIEW_GLOB = "scorecard-box*.json"
+# Revision 1 of the report, which committed the SHA-256 of the residual table it read.
+EARLIER_REPORT = Path(__file__).resolve().parent / "report-box"
 # Times in the residual table are written to six decimals.
 TIME_ATOL_AU = 1e-6
 
@@ -85,27 +87,51 @@ def run_times() -> np.ndarray:
     return np.round(check.expected_grid(check.BOX_REFERENCE)[1], 9)
 
 
-def read_table(check_dir: Path | None, checked: dict) -> tuple[list[dict], dict]:
-    """Read the residual table and hold it to what its check recorded.
+def committed_table_hash(stage: dict) -> str | None:
+    """Return the table hash that revision 1 of the report committed for this run and check.
+
+    None when revision 1 reported another run or check, by manifest hash and check ID, or
+    committed no hash. That hash was committed before this revision existed, so it holds the
+    table of a check that recorded none of its own.
+    """
+    hash_path, metrics_path = EARLIER_REPORT / "residuals.sha256", EARLIER_REPORT / "metrics.json"
+    if stage.get("status") != "RUN" or not hash_path.exists() or not metrics_path.exists():
+        return None
+    earlier = json.loads(metrics_path.read_text(encoding="utf-8")).get("box") or {}
+    if (earlier.get("manifest_sha256") != stage.get("manifest_sha256")
+            or (earlier.get("check") or {}).get("check_id") != (stage.get("check") or {}).get("check_id")):
+        return None
+    recorded = hash_path.read_text(encoding="utf-8").split()
+    return recorded[0] if recorded else None
+
+
+def read_table(check_dir: Path | None, checked: dict, committed_sha256: str | None = None
+               ) -> tuple[list[dict], dict]:
+    """Read the residual table and hold it to what was recorded of it.
 
     The check records how many rows it wrote, in total and for each comparison, and, from the
-    revision that added it, the SHA-256 of the file. Returns the rows that can be used and a
-    record of the comparison. Rows of a comparison whose count differs are withheld. If the
-    file's hash differs from a recorded one, nothing says which rows changed and every row is
-    withheld. A check made before the hash was recorded is held to the counts alone, and the
-    record says so.
+    revision that added it, the SHA-256 of the file. `committed_sha256` is a hash of the same
+    table committed earlier with a report (`committed_table_hash`). Returns the rows that can
+    be used and a record of the comparison. Rows of a comparison whose count differs are
+    withheld. If the file's hash differs from the check's or from the committed one, nothing
+    says which rows changed and every row is withheld. A table with neither hash is held to
+    the counts alone, which cannot see a changed value, and the record says so.
     """
     record = {"status": "NOT RUN", "problems": [], "withheld": [], "rows_read": 0,
               "rows_recorded": checked.get("residual_rows"), "sha256": None,
-              "sha256_recorded": checked.get("residuals_sha256")}
+              "sha256_recorded": checked.get("residuals_sha256"),
+              "sha256_committed": committed_sha256}
     if check_dir is None or checked.get("status") != "RUN":
         record["reason"] = "the run has no check with a residual table"
         return [], record
     rows = readout.read_residuals(check_dir)
     record.update({"status": "READ", "rows_read": len(rows), "sha256": hashlib.sha256(
         (check_dir / "residuals.csv").read_bytes()).hexdigest()})
-    if record["sha256_recorded"] is not None and record["sha256"] != record["sha256_recorded"]:
-        record["problems"].append("the table is not the file the check hashed")
+    for name, held in (("the check hashed", record["sha256_recorded"]),
+                       ("revision 1 of the report committed the hash of", committed_sha256)):
+        if held is not None and record["sha256"] != held:
+            record["problems"].append(f"the table is not the file {name}")
+    if record["problems"]:
         record["withheld"] = "all"
         return [], record
     found = Counter(row["comparison_id"] for row in rows)
@@ -495,6 +521,9 @@ def adequacy(tables: dict, certified: dict, t_au: np.ndarray) -> dict:
         result[candidate] = {"status": "MEASURED", "wall_bohr": check.VARIANTS[candidate][1],
                              "points": check.VARIANTS[candidate][0], "levels": by_level}
     measured = [c for c in check.BOX_CANDIDATES if result[c].get("status") == "MEASURED"]
+    if not measured:
+        return not_run("; ".join(f"{WALL_LABEL[c]} bohr: {result[c]['reason']}"
+                                 for c in check.BOX_CANDIDATES))
     rule = check.level_key(RULE_LEVEL)
     whole = [c for c in measured if result[c]["levels"][rule]["whole_run"]]
     return {"status": "MEASURED" if len(measured) == len(check.BOX_CANDIDATES) else "PARTIAL",
@@ -926,7 +955,12 @@ def reproduction_counts(comparison: dict, stage: dict) -> tuple[bool, str]:
             or comparison.get("trajectories_planned") != planned
             or comparison.get("trajectories_compared") != planned):
         return False, f"does not cover every one of the {planned} trajectories of the stage"
-    return bool(comparison.get("ok")), "counts" if comparison.get("ok") else "the comparison failed"
+    worst = (comparison.get("worst") or {}).get("max_d")
+    limit = comparison.get("limit")
+    agrees = (bool(comparison.get("ok")) and not comparison.get("problems")
+              and not comparison.get("verdict_differences")
+              and worst is not None and limit is not None and worst <= limit)
+    return agrees, "counts" if agrees else "the comparison failed"
 
 
 def bound_pilot(pilot_dir: Path | None, stage: dict) -> dict:
@@ -947,8 +981,10 @@ def bound_pilot(pilot_dir: Path | None, stage: dict) -> dict:
     try:
         outcome = evidence.accepted_check(pilot_dir, "b")
     except evidence.EvidenceError as error:
+        # The message names the directory as it was typed. Only its last component is kept.
+        said = str(error).replace(str(pilot_dir), pilot_dir.name)
         return {"status": "REFUSED", "owner": "Claude Code",
-                "reason": f"the pilot given no longer stands: {error}"}
+                "reason": f"the pilot given no longer stands: {said}"}
     found = {key: outcome.get(key) for key in ("run_id", "manifest_sha256", "check_id")}
     differing = [f"{key} is {str(found[key])[:12]} where the box check accepted {str(accepted.get(key))[:12]}"
                  for key in found if found[key] != accepted.get(key)]
@@ -976,10 +1012,13 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
 
     counting = [c for c in reproductions if c.get("counts")]
     made = [c for c in reproductions if c.get("recorded_run") == stage.get("run_id")]
-    if counting:
+    failed = [c for c in made if c.get("count_note") == "the comparison failed"]
+    if failed:
+        # A reproduction that disagrees is not outvoted by another that agrees.
+        reproduced, reproduced_note = False, "a reproduction of the box run did not agree: " + ", ".join(
+            str(c.get("reproduction_run")) for c in failed)
+    elif counting:
         reproduced, reproduced_note = True, "a clean-clone reproduction of the box run agrees"
-    elif any(c.get("count_note") == "the comparison failed" for c in made):
-        reproduced, reproduced_note = False, "the reproduction of the box run did not agree"
     else:
         reproduced = None
         reproduced_note = "; ".join(c["count_note"] for c in made) or "no reproduction of the box run was given"
@@ -996,8 +1035,13 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
         reused = None if binding.get("status") == "NOT RUN" else False
     intact = None if table.get("status") != "READ" else not table["problems"]
     intact_note = "; ".join(table.get("problems") or []) or table.get("reason", "")
-    if intact and table.get("sha256_recorded") is None:
-        intact_note = "row counts match; this check predates the recorded hash of the table"
+    if intact:
+        held_by = [name for name, key in (("the hash its check recorded", "sha256_recorded"),
+                                          ("the hash committed with revision 1 of the report",
+                                           "sha256_committed")) if table.get(key)]
+        intact_note = ("row counts match, and the file has " + " and ".join(held_by) if held_by else
+                       "row counts match; no hash of this table was recorded, so a changed value "
+                       "would not be seen")
     certificate_note = "; ".join(
         f"{candidate}: {entry['reason']}" for candidate, entry in (certified.get("candidates") or {}).items()
         if entry.get("status") == "NOT RUN") or certified.get("reason", "")
@@ -1015,7 +1059,8 @@ def conditions(stage: dict, tables: dict, certified: dict, reproductions: list[d
          "" if complete else "not measured: " + "; ".join(
              f"{label} for {unmeasured(pair)}" for label, pair in tables.items()
              if not pair["complete"])),
-        ("reference", "The reference's error is measured for every candidate and system",
+        ("reference", "The reference is compared with the certifier for every candidate and "
+         "system, at every frame",
          None if certified.get("status") != "MEASURED" else True, certificate_note),
         ("reproducibility", "A clean-clone reproduction of the box run agrees", reproduced,
          reproduced_note),
@@ -1055,7 +1100,7 @@ def build(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[
     """Compute everything the report shows. `tests` is the record of the test command."""
     stage = box_stage(box_dir)
     _, check_dir, _ = readout.latest_check(box_dir)
-    rows, table = read_table(check_dir, stage.get("check") or {})
+    rows, table = read_table(check_dir, stage.get("check") or {}, committed_table_hash(stage))
     t_au = run_times()
     distances, broken = whole_series(rows, "box.distance", t_au)
     tables = pair_tables(stage, distances, scalar_rows(rows, "box.response_ratio"), broken)

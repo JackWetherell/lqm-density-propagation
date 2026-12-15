@@ -65,7 +65,7 @@ def test_without_review_and_reproduction_the_verdict_is_blocked(tiny_report):
                       "independent_review": "NOT RUN", "tests": "NOT RUN"}
     assert metrics["verdict"] == "BLOCKED"
     text = (tiny_report["out"] / "report.md").read_text()
-    assert "Verdict: BLOCKED" in text and "READY FOR REVIEW" not in text
+    assert "Verdict: BLOCKED" in text and "Verdict: READY FOR REVIEW" not in text
 
 
 def test_headline_numbers_are_recomputed_from_the_saved_table(tiny_report):
@@ -316,6 +316,7 @@ def test_the_first_sample_not_certified_is_excluded_like_a_crossing():
     at_rest = box_readout.adequacy(tables_for(), certified(0.0, None), T_AU)
     entry = at_rest["candidates"]["nom"]["levels"][RULE]
     assert (entry["status"], entry["last_adequate_step"]) == ("UNCERTIFIED", None)
+    assert box_report.adequate_text(entry) == "no sample, reference not certified from 0.00 a.u."
 
 
 def test_no_departure_counts_as_the_whole_run_only_while_the_reference_is_certified():
@@ -347,6 +348,13 @@ def test_a_candidate_with_a_missing_system_has_no_adequacy():
     assert box_readout.adequacy(tables, {"status": "NOT RUN", "reason": "no run"}, T_AU)["status"] == "NOT RUN"
 
 
+def test_with_no_candidate_measured_the_adequacy_is_not_run_and_not_partial():
+    tables = {label: {"complete": False, "missing": ["D3.1e"], "incomplete": {}, "extremes": {}}
+              for label in tables_for()}
+    result = box_readout.adequacy(tables, certified(None, None), T_AU)
+    assert result["status"] == "NOT RUN" and "D3.1e" in result["reason"]
+
+
 def test_a_candidate_with_a_series_that_is_not_whole_has_no_adequacy():
     tables = tables_for()
     tables["nom|g408"] = {"complete": False, "missing": [], "extremes": {},
@@ -369,7 +377,8 @@ def test_only_a_full_agreeing_repeat_of_this_run_at_its_revision_counts():
             "reproduction_run": "box-r01", "reproduction_manifest_sha256": "r" * 64,
             "recorded_check_id": "check-001", "recorded_code_sha": "a" * 40,
             "reproduction_code_sha": "a" * 40, "partial": False, "family_filter": None,
-            "trajectories_compared": 36, "trajectories_planned": 36, "ok": True}
+            "trajectories_compared": 36, "trajectories_planned": 36, "ok": True, "problems": [],
+            "verdict_differences": [], "limit": 1e-6, "worst": {"max_d": 5e-14}}
     assert box_readout.reproduction_counts(good, stage) == (True, "counts")
     # Arrays that happen to be bitwise equal in two distinct runs are still a reproduction.
     assert box_readout.reproduction_counts({**good, "bitwise_identical": 36}, stage) == (True, "counts")
@@ -393,7 +402,8 @@ def test_a_run_compared_with_itself_is_not_a_reproduction():
             "reproduction_run": "box-r01", "reproduction_manifest_sha256": "r" * 64,
             "recorded_check_id": "check-001", "recorded_code_sha": "a" * 40,
             "reproduction_code_sha": "a" * 40, "partial": False, "family_filter": None,
-            "trajectories_compared": 36, "trajectories_planned": 36, "ok": True}
+            "trajectories_compared": 36, "trajectories_planned": 36, "ok": True, "problems": [],
+            "verdict_differences": [], "limit": 1e-6, "worst": {"max_d": 5e-14}}
     for change, reason in (
             ({"reproduction_run": "box-001"}, "with itself"),
             ({"reproduction_manifest_sha256": "m" * 64}, "a copy of itself"),
@@ -402,7 +412,13 @@ def test_a_run_compared_with_itself_is_not_a_reproduction():
             # Two counts that agree with each other and not with the plan of the stage.
             ({"trajectories_compared": 35, "trajectories_planned": 35}, "36 trajectories"),
             ({"trajectories_compared": 37, "trajectories_planned": 37}, "36 trajectories"),
-            ({"family_filter": ["S3"]}, "does not cover")):
+            ({"family_filter": ["S3"]}, "does not cover"),
+            # Found by the reviewer: a comparison was taken on its word. `ok` beside a listed
+            # problem, a differing verdict or a distance over the limit is not agreement.
+            ({"problems": ["D3.2e.g208.B+: max D 1.000e-03 exceeds 1e-06"]}, "the comparison failed"),
+            ({"verdict_differences": ["output.number: PASS against FAIL"]}, "the comparison failed"),
+            ({"worst": {"max_d": 1e-3}}, "the comparison failed"),
+            ({"worst": None}, "the comparison failed")):
         counts, note = box_readout.reproduction_counts({**good, **change}, stage)
         assert not counts and reason in note, change
 
@@ -720,6 +736,7 @@ def test_a_pilot_that_changed_since_its_check_is_refused(tiny_box, tiny_tables, 
     metrics = box_readout.build(tiny_box["box_dir"], stale, [], None, {"status": "NOT RUN"})
     binding = metrics["pilot"]["binding"]
     assert binding["status"] == "REFUSED" and "no longer stands" in binding["reason"]
+    assert str(stale.parent) not in binding["reason"] and "pilot-t01" in binding["reason"]
     assert status_of(metrics)["reused_evidence"] == "NOT MET"
     assert metrics["pilot_edges"]["status"] == "NOT RUN" and metrics["verdict"] != "READY FOR REVIEW"
 
@@ -763,6 +780,16 @@ def test_the_verdict_is_ready_only_with_a_bound_pilot_a_whole_table_and_another_
     (forged / "comparison.json").write_text(json.dumps(record))
     refused = decided(comparisons=(forged,))
     assert refused["verdict"] == "BLOCKED" and not refused["reproductions"][0]["counts"]
+    # Found by the reviewer: a reproduction that disagrees is not outvoted by one that agrees.
+    failed = tmp_path / "failed-compare"
+    failed.mkdir()
+    record = json.loads((compared / "comparison.json").read_text())
+    record.update({"reproduction_run": "box-r02", "reproduction_manifest_sha256": "f" * 64, "ok": False,
+                   "problems": ["D3.2e.g208.B+: max D 1.000e-03 exceeds 1e-06"]})
+    (failed / "comparison.json").write_text(json.dumps(record))
+    outvoted = decided(comparisons=(compared, failed))
+    assert status_of(outvoted)["reproducibility"] == "NOT MET" and outvoted["verdict"] == "REVISE"
+    assert "box-r02" in outvoted["verdict_reasons"][0]
 
 
 def test_the_two_largest_boxes_are_compared_on_the_points_of_each_candidate(tiny_report):
@@ -886,19 +913,94 @@ def test_window_counts_and_tokens_match_the_architecture_guide():
         "nom": 128, "wide": 168, "g208": 208}
 
 
-def test_the_table_is_compared_with_the_hash_revision_1_committed(tmp_path, monkeypatch):
-    """Only for the run and check that revision 1 reported. Any other run is left alone."""
-    (tmp_path / "residuals.sha256").write_text("a" * 64 + "  residuals.csv\n")
-    (tmp_path / "metrics.json").write_text(json.dumps(
-        {"box": {"manifest_sha256": "m" * 64, "check": {"check_id": "check-001"}}}))
-    monkeypatch.setattr(box_report, "EARLIER_REPORT", tmp_path)
-    stage = {"manifest_sha256": "m" * 64, "check": {"check_id": "check-001"}}
-    assert "equals the hash committed with revision 1" in box_report.earlier_table_text(
-        {"status": "READ", "sha256": "a" * 64}, stage)
-    assert "DIFFERS from the hash committed with revision 1" in box_report.earlier_table_text(
-        {"status": "READ", "sha256": "b" * 64}, stage)
-    assert box_report.earlier_table_text({"status": "NOT RUN"}, stage) == ""
-    for other in ({**stage, "manifest_sha256": "x" * 64}, {**stage, "check": {"check_id": "check-002"}}):
-        assert box_report.earlier_table_text({"status": "READ", "sha256": "b" * 64}, other) == ""
-    monkeypatch.setattr(box_report, "EARLIER_REPORT", tmp_path / "absent")
-    assert box_report.earlier_table_text({"status": "READ", "sha256": "a" * 64}, stage) == ""
+def earlier_report(directory: Path, run_dir: Path, table_sha256: str) -> None:
+    """Write what revision 1 of a report commits about a run: its identity and its table hash."""
+    stage = box_readout.box_stage(run_dir)
+    directory.mkdir()
+    (directory / "residuals.sha256").write_text(f"{table_sha256}  residuals.csv\n")
+    (directory / "metrics.json").write_text(json.dumps({"box": {
+        "manifest_sha256": stage["manifest_sha256"], "check": {"check_id": stage["check"]["check_id"]}}}))
+
+
+def test_one_changed_value_in_a_table_whose_hash_was_committed_is_refused(tiny_box, tiny_tables,
+                                                                          clone_run, tmp_path, monkeypatch):
+    """Found by the reviewer on box-001: the check recorded no hash, every count matched, and
+    one value moved from above the level to below it still gave READY. The hash committed with
+    revision 1 of the report now holds the table."""
+    box_dir = clone_run(tiny_box["box_dir"], "box-t01")
+    forget_table_hash(box_dir)
+    table = check_dir_of(box_dir) / "residuals.csv"
+    earlier_report(tmp_path / "report-box", box_dir, hashlib.sha256(table.read_bytes()).hexdigest())
+    monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "report-box")
+    untouched = box_readout.build(box_dir, tiny_box["pilot_dir"], [], None, {"status": "NOT RUN"})
+    assert untouched["table"]["problems"] == [] and status_of(untouched)["table"] == "MET"
+    assert "the hash committed with revision 1" in next(
+        row["note"] for row in untouched["conditions"]["conditions"] if row["id"] == "table")
+
+    def change(rows: list[dict]) -> list[dict]:
+        row = next(row for row in rows if row["comparison_id"] == "box.distance" and row["step"] == "5")
+        row["measured"] = "0.000000000e+00"
+        return rows
+
+    rewrite_table(box_dir, change)
+    metrics = box_readout.build(box_dir, tiny_box["pilot_dir"], [], None, {"status": "NOT RUN"})
+    assert metrics["table"]["withheld"] == "all"
+    assert metrics["table"]["problems"] == [
+        "the table is not the file revision 1 of the report committed the hash of"]
+    assert status_of(metrics)["table"] == "NOT MET" and metrics["adequacy"]["status"] == "NOT RUN"
+    assert metrics["verdict"] != "READY FOR REVIEW"
+    # With no hash on record anywhere, the counts cannot see the change, and the note says so.
+    monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "absent")
+    unseen = box_readout.build(box_dir, tiny_box["pilot_dir"], [], None, {"status": "NOT RUN"})
+    assert status_of(unseen)["table"] == "MET"
+    assert "a changed value would not be seen" in next(
+        row["note"] for row in unseen["conditions"]["conditions"] if row["id"] == "table")
+
+
+def test_the_committed_hash_applies_only_to_the_run_and_check_it_was_committed_for(tiny_box, tiny_tables,
+                                                                                tmp_path, monkeypatch):
+    stage = box_readout.box_stage(tiny_box["box_dir"])
+    earlier_report(tmp_path / "report-box", tiny_box["box_dir"], "a" * 64)
+    monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "report-box")
+    assert box_readout.committed_table_hash(stage) == "a" * 64
+    assert box_readout.committed_table_hash({**stage, "manifest_sha256": "x" * 64}) is None
+    assert box_readout.committed_table_hash({**stage, "check": {"check_id": "check-999"}}) is None
+    assert box_readout.committed_table_hash({"status": "NOT RUN"}) is None
+    monkeypatch.setattr(box_readout, "EARLIER_REPORT", tmp_path / "absent")
+    assert box_readout.committed_table_hash(stage) is None
+
+
+def test_the_reader_review_is_tied_to_the_working_tree_and_not_only_to_the_commit(tmp_path, monkeypatch):
+    """Found by the reviewer: an uncommitted edit of a reader file was invisible to the tie."""
+    (tmp_path / "readout-box-r2.json").write_text(json.dumps({
+        "reviewer": "claude-numerics", "recommendation": "pass", "reviewed_code_sha": "c" * 40,
+        "summary": "For the test."}))
+    asked = []
+
+    def git(*args: str) -> str | None:
+        asked.append(args)
+        return ""                      # `git diff --quiet` succeeded: no difference
+
+    monkeypatch.setattr(check.generator, "git", git)
+    assert box_report.reader_review(tmp_path)["reader_unchanged"]
+    assert asked[0][:3] == ("diff", "--quiet", "c" * 40) and "HEAD" not in asked[0]
+    assert "experiments/E001/box_notes.md" in asked[0] and "experiments/E001/box_readout.py" in asked[0]
+    monkeypatch.setattr(check.generator, "git", lambda *args: None)     # a difference, or no such commit
+    changed = box_report.reader_review(tmp_path)
+    assert not changed["reader_unchanged"]
+    assert "have changed since that review" in box_report.reader_review_text(changed)
+
+
+def test_the_report_says_what_is_measured_and_what_is_estimated(tiny_report):
+    """Athena's fifth finding had no test: the wording that keeps a comparison of finite boxes
+    from reading as a bound against an unbounded domain."""
+    text = (tiny_report["out"] / "report.md").read_text()
+    for sentence in ("It is not a bound on the error of either against an unbounded domain",
+                     "nothing here measures the error of a box against one",
+                     "ESTIMATE, not a measurement",
+                     "Measured: how far the two largest boxes agree",
+                     "The propagator is not exactly zero ahead of that front",
+                     "a measured agreement of two finite boxes and not a bound"):
+        assert sentence in text, sentence
+    assert "reference's error" not in text and "wall effect of at most" not in text
+    assert ("WITH UNCOMMITTED CHANGES" in text) == bool(tiny_report["metrics"]["report_code_dirty"])

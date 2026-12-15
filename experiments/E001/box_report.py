@@ -44,10 +44,10 @@ HERE = Path(__file__).resolve().parent
 READOUT_REVISION = 2  # of the report of box-001. Revision 1 is kept in report-box/.
 # The code that turns checked evidence into the report's numbers. A review of the reader names
 # the revision it read, and counts only while these files are as they were then.
-READER_FILES = ("box.py", "box_readout.py", "box_report.py", "compare_runs.py")
+READER_FILES = ("box.py", "box_readout.py", "box_report.py", "compare_runs.py", "box_notes.md",
+                "box_figures.py", "box_dataset.py", "readout.py", "report.py", "evidence.py",
+                "windows.py", "distance.py", "check.py")
 READER_REVIEW_KEYS = ("reviewer", "reviewed_code_sha", "recommendation", "summary")
-# Revision 1 of this report, which committed the hash of the residual table it read.
-EARLIER_REPORT = HERE / "report-box"
 NOTES = HERE / "box_notes.md"
 REVIEW = HERE / "review"
 QUESTION = ("How large must the box be, and for how long can a trajectory run, before the hard "
@@ -114,8 +114,8 @@ def adequate_text(entry: dict, *, brief: bool = False) -> str:
                 f"{entry['limiting_system']}{between})")
     seen = ("" if entry["departure_seen_au"] is None
             else f", departure seen at {entry['departure_seen_au']:.2f} a.u.")
-    return (f"at least {through_text(entry)}, reference not certified from "
-            f"{entry['first_excluded_au']:.2f} a.u.{seen}")
+    span = "no sample" if entry["adequate_through_au"] is None else f"at least {through_text(entry)}"
+    return f"{span}, reference not certified from {entry['first_excluded_au']:.2f} a.u.{seen}"
 
 
 def reader_review(review_dir: Path | None) -> dict:
@@ -124,7 +124,8 @@ def reader_review(review_dir: Path | None) -> dict:
     The scorecard of the box study reviews the run and its check. A revision of the report
     changes only the code that reads them, and a review of that code is recorded separately,
     in `readout-box-rN.json` beside the scorecards. It names the commit it read.
-    `reader_unchanged` says whether the reader files are the same at the report's commit.
+    `reader_unchanged` says whether the reader files, as they are in the working tree that
+    makes the report, are the files of that commit. An uncommitted edit counts as a change.
     """
     path = None if review_dir is None else review_dir / f"readout-box-r{READOUT_REVISION}.json"
     if path is None or not path.exists():
@@ -134,7 +135,7 @@ def reader_review(review_dir: Path | None) -> dict:
     absent = [key for key in READER_REVIEW_KEYS if key not in record]
     if absent:
         return readout.not_run(f"{path.name} lacks {', '.join(absent)}", "claude-numerics")
-    unchanged = check.generator.git("diff", "--quiet", str(record["reviewed_code_sha"]), "HEAD", "--",
+    unchanged = check.generator.git("diff", "--quiet", str(record["reviewed_code_sha"]), "--",
                                     *(f"experiments/E001/{name}" for name in READER_FILES)) is not None
     return {"status": "RUN", **{key: record[key] for key in READER_REVIEW_KEYS},
             "file": path.name, "reader_unchanged": unchanged}
@@ -148,27 +149,6 @@ def reader_review_text(review: dict) -> str:
             f"and recommends: {review['recommendation']}. {review['summary']}")
     return text if review["reader_unchanged"] else (
         text + " The reader files have changed since that review, which therefore does not cover them.")
-
-
-def earlier_table_text(table: dict, stage: dict) -> str:
-    """Say whether the table read is the one revision 1 of the report hashed and committed.
-
-    That hash was committed before this revision existed, so it holds the table of a check
-    that recorded none of its own. It is compared only when revision 1 reported the same run
-    and check, by manifest and check ID. For any other run it says nothing.
-    """
-    hash_path, metrics_path = EARLIER_REPORT / "residuals.sha256", EARLIER_REPORT / "metrics.json"
-    if table.get("status") != "READ" or not hash_path.exists() or not metrics_path.exists():
-        return ""
-    earlier = json.loads(metrics_path.read_text(encoding="utf-8")).get("box") or {}
-    same_evidence = (earlier.get("manifest_sha256") == stage.get("manifest_sha256")
-                     and (earlier.get("check") or {}).get("check_id") == (stage.get("check") or {}).get("check_id"))
-    recorded = hash_path.read_text(encoding="utf-8").split()
-    if not same_evidence or not recorded:
-        return ""
-    return (" It equals the hash committed with revision 1 of this report." if recorded[0] == table["sha256"]
-            else " It DIFFERS from the hash committed with revision 1 of this report, "
-                 f"{recorded[0][:12]}: the table has changed since then.")
 
 
 def command_line(box_dir: Path | None, pilot_dir: Path | None, reproduction_dirs: list[Path],
@@ -530,7 +510,8 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
                f"Protocol Revision {protocol_revision()}, SHA-256 {metrics['protocol_sha256'][:12]}. "
                f"Brief Revision 1, "
                f"SHA-256 {metrics['brief_sha256'][:12]}. Report generated {generated_utc} UTC at "
-               f"report code {str(metrics['report_code_sha'])[:7]}. Box run: "
+               f"report code {str(metrics['report_code_sha'])[:7]}"
+               f"{' WITH UNCOMMITTED CHANGES' if metrics.get('report_code_dirty') else ''}. Box run: "
                f"{report.stage_line(stage)}. Reused pilot: {reused_line(metrics)}. Author: "
                f"{metrics['author']}. Independent reviewer: {metrics['independent_reviewer']}.")
     document.h(2, f"Verdict: {metrics['verdict']}")
@@ -717,13 +698,16 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
     table, binding = metrics["table"], metrics["pilot"]["binding"]
     if table.get("status") == "READ":
         hashed = ("which equals the hash the check recorded" if table["sha256_recorded"] else
-                  "the check was made before checks recorded a hash of their table, so the row "
-                  "counts are what holds it")
+                  "which equals the hash committed with revision 1 of this report. The check was "
+                  "made before checks recorded a hash of their own" if table["sha256_committed"]
+                  and not table["problems"] else
+                  "which no record holds: the check was made before checks recorded a hash of "
+                  "their table, so only the row counts hold it")
         document.p(f"Residual table as read: {table['rows_read']:,} rows, where the check recorded "
                    f"{table['rows_recorded']:,}, and the count of every comparison "
                    + ("equals the check's." if not table["problems"] else
                       "does not: " + "; ".join(table["problems"]) + ".")
-                   + f" SHA-256 {table['sha256']}, {hashed}.{earlier_table_text(table, stage)} Per-frame "
+                   + f" SHA-256 {table['sha256']}, {hashed}. Per-frame "
                    "series that are not whole: "
                    + ("none." if not table["series_not_whole"] else "; ".join(
                        f"{name} ({reason})" for name, reason in table["series_not_whole"].items()) + "."))
@@ -740,14 +724,19 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
         document.p(missing(reproductions))
     else:
         document.table(
-            ["Recorded run", "Reproduction", "Revisions", "Compared", "Largest D", "Verdicts", "Counts"],
+            ["Recorded run", "Reproduction", "Revisions", "Compared", "Bitwise identical files",
+             "Largest D", "Verdicts", "Counts"],
             [[c["recorded_run"], c["reproduction_run"],
               f"{str(c.get('recorded_code_sha'))[:7]} and {str(c.get('reproduction_code_sha'))[:7]}",
               f"{c['trajectories_compared']} of {c.get('trajectories_planned', '?')}",
+              str(c.get("bitwise_identical", "not recorded")),
               sci(c["worst"]["max_d"]) if c.get("worst") else "not measured",
               "identical" if not c["verdict_differences"] else "; ".join(c["verdict_differences"]),
               "yes" if c["counts"] else f"no: {c['count_note']}"] for c in reproductions],
-            [1.1, 1.1, 1.5, 0.9, 1.0, 1.0, 2.2])
+            [1.1, 1.1, 1.4, 0.9, 0.9, 1.0, 0.9, 2.0])
+        document.p("Two independent solves are not expected to store the same bytes, because the "
+                   "eigensolver's start vector cannot be seeded. A reproduction whose files are all "
+                   "bitwise identical to the recorded run's deserves a second look.")
     report.review_section(document, metrics["review"])
 
     document.page_break()
