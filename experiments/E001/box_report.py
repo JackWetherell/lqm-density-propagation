@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import logging
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,11 +69,23 @@ def certified_text(held: dict | None) -> str:
     return f"until {held['lapses_at_au']:.2f} a.u. ({held['limiting_system']})"
 
 
-def adequate_text(entry: dict) -> str:
-    """Write one adequacy entry as a duration with its status."""
+def protocol_revision() -> str:
+    """Return the revision number written at the head of box_protocol.md."""
+    match = re.search(r"Revision (\d+)", check.PROTOCOL.read_text(encoding="utf-8"))
+    return match.group(1) if match else "unknown"
+
+
+def adequate_text(entry: dict, *, brief: bool = False) -> str:
+    """Write one adequacy entry as a duration with its status.
+
+    The full form names the limiting system and the bracket of the crossing. The brief form,
+    for the one-sheet readout, gives the duration alone.
+    """
     if entry["status"] == "NOT CROSSED":
         return f"the whole {entry['adequate_until_au']:g} a.u."
     if entry["status"] == "CROSSED":
+        if brief:
+            return f"{entry['adequate_until_au']:.2f} a.u."
         bracket = entry.get("bracket_au")
         between = ("" if not bracket or None in bracket
                    else f", between {bracket[0]:.2f} and {bracket[1]:.2f}")
@@ -142,9 +155,10 @@ def facts(metrics: dict) -> dict[str, str]:
         felt = (support.get("walls_felt_from_au") or {}).get(candidate)
         named[f"certifier_felt_{candidate}"] = "not measured" if felt is None else f"{felt:.1f}"
     escape = metrics["escape"]
-    for inner, held in (escape.get("walls") or {}).items():
-        named[f"escaped_{inner}"] = sci(held["largest_mass"]["value"])
-        named[f"escaped_{inner}_system"] = held["largest_mass"]["system"]
+    for inner in check.BOX_CANDIDATES + (check.BOX_REFERENCE,):
+        held = (escape.get("walls") or {}).get(inner)
+        named[f"escaped_{inner}"] = sci(held["largest_mass"]["value"]) if held else "not measured"
+        named[f"escaped_{inner}_system"] = held["largest_mass"]["system"] if held else "not measured"
     for label, table in metrics["pairs"].items():
         first = (table.get("extremes") or {}).get("first_departure")
         named[f"departure_{label.replace('|', '_')}"] = time_au(first["time_au"] if first else None)
@@ -163,10 +177,72 @@ def facts(metrics: dict) -> dict[str, str]:
     for duration, counted in metrics["windows"].items():
         named[f"starts_{duration}"] = f"{counted['per_trajectory']['eight_targets']:,}"
         named[f"pairs_{duration}"] = f"{counted['per_trajectory']['nine_targets']:,}"
+    named.update(derived_facts(metrics))
     reliability = metrics["reliability"]
     named["independent_d"] = located(reliability["independent_route"])
     named["tests"] = metrics["tests"].get("summary", "not run")
     named.update(dataset_facts(metrics))
+    return named
+
+
+def derived_facts(metrics: dict) -> dict[str, str]:
+    """Return named values that combine two measurements: gains per wall distance, the cost of
+    each candidate at its own adequate duration, the wide simulation, and the pilot's edges.
+
+    The wall distance for a whole run is an extrapolation along the measured straight line and
+    is named as an estimate wherever it is quoted.
+    """
+    named: dict[str, str] = {}
+    adequacy, costs = metrics["adequacy"], metrics["costs"]
+    dt_au, full_au = check.VARIANTS["nom"][2], check.VARIANTS["nom"][2] * check.VARIANTS["nom"][3]
+    held = adequacy.get("candidates") or {}
+    for name, level in (("rule", RULE), ("strict", STRICT)):
+        times = [((held.get(c) or {}).get("levels") or {}).get(level, {}).get("adequate_until_au")
+                 for c in check.BOX_CANDIDATES]
+        crossed = all(((held.get(c) or {}).get("levels") or {}).get(level, {}).get("status") == "CROSSED"
+                      for c in check.BOX_CANDIDATES)
+        if not crossed:
+            named[f"gain_{name}"] = named[f"speed_{name}"] = named[f"wall_for_whole_run_{name}"] = "not measured"
+            continue
+        walls = [check.VARIANTS[c][1] for c in check.BOX_CANDIDATES]
+        slope = (times[-1] - times[0]) / (walls[-1] - walls[0])          # a.u. per bohr
+        named[f"gain_{name}"] = f"{4 * slope:.2f}"
+        named[f"speed_{name}"] = f"{1 / slope:.2f}"
+        named[f"wall_for_whole_run_{name}"] = f"{walls[0] + (full_au - times[0]) / slope:.0f}"
+    for candidate in check.BOX_CANDIDATES:
+        entry = ((held.get(candidate) or {}).get("levels") or {}).get(RULE)
+        projected = ((costs.get("projection") or {}).get(candidate) or {}).get(f"{full_au:g}")
+        if entry is None or projected is None:
+            for key in ("intervals", "starts", "hours", "gib"):
+                named[f"{key}_{candidate}_adequate"] = "not measured"
+            continue
+        intervals = int(np.floor(entry["adequate_until_au"] / dt_au + 1e-9))
+        share = intervals / check.VARIANTS["nom"][3]
+        named[f"intervals_{candidate}_adequate"] = str(intervals)
+        named[f"starts_{candidate}_adequate"] = str(len(box_readout.windows.valid_intervals(
+            intervals, box_readout.HISTORY, box_readout.TARGETS)))
+        named[f"hours_{candidate}_adequate"] = fixed(projected["wall_hours"] * share, 1)
+        named[f"gib_{candidate}_adequate"] = fixed(projected["disk_gib"] * share, 1)
+    wide = costs.get("wide_simulation")
+    named["hours_wide_simulation"] = fixed(wide["wall_hours"], 1) if wide else "not measured"
+    named["gib_wide_simulation_whole"] = fixed(wide["disk_gib_whole"], 1) if wide else "not measured"
+    named["gib_wide_simulation_central"] = fixed(wide["disk_gib_central_block"], 1) if wide else "not measured"
+    reference = (costs.get("boxes") or {}).get(check.BOX_REFERENCE)
+    named["wall_2e_reference"] = fixed(reference["sectors"]["2e"]["wall_s"], 1) if reference else "not measured"
+    resources = (metrics["box"].get("resources") or {}) if metrics["box"].get("status") == "RUN" else {}
+    named["run_minutes"] = fixed(resources["wall_s"] / 60, 0) if resources.get("wall_s") else "not measured"
+    named["run_peak_gib"] = (fixed(resources["peak_rss_mib"] / 1024, 1) if resources.get("peak_rss_mib")
+                             else "not measured")
+    edges = metrics["pilot_edges"]
+    for sector in check.SECTORS:
+        drives = (edges.get("by_drive") or {}).get(sector) or {}
+        ranking = (edges.get("ranking") or {}).get(sector) or []
+        named[f"edge_worst_drive_{sector}"] = ranking[0] if ranking else "not measured"
+        for drive in ("L", "W"):
+            if drive in drives and "B+" in drives and drives["B+"]["largest"] > 0:
+                named[f"edge_ratio_{drive}_{sector}"] = f"{drives[drive]['largest'] / drives['B+']['largest']:.1f}"
+            else:
+                named[f"edge_ratio_{drive}_{sector}"] = "not measured"
     return named
 
 
@@ -228,6 +304,30 @@ def add_note(document: Document, text: str) -> None:
         index += 1
 
 
+def plain(document: Document) -> Document:
+    """Return a copy of the document without inline Markdown marks, for the PDF.
+
+    The notes mark code with backticks and emphasis with double asterisks. Markdown renders
+    them. The PDF pages print text as it is, so the marks are taken out there.
+    """
+    def clean(text: str) -> str:
+        return text.replace("**", "").replace("`", "")
+
+    cleaned = Document()
+    for element in document:
+        if element[0] in ("p", "h"):
+            cleaned.append((*element[:-1], clean(element[-1])))
+        elif element[0] == "table":
+            _, header, rows, widths = element
+            cleaned.append(("table", [clean(cell) for cell in header],
+                            [[clean(cell) for cell in row] for row in rows], widths))
+        elif element[0] == "figure":
+            cleaned.append(("figure", element[1], clean(element[2])))
+        else:
+            cleaned.append(element)
+    return cleaned
+
+
 # --------------------------------------------------------------------------------------------
 # Page 1
 # --------------------------------------------------------------------------------------------
@@ -238,7 +338,8 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
     stage = metrics["box"]
     document.page_break(single_sheet=True)
     document.h(1, "E001 · Box study · Experimental readout")
-    document.p(f"Protocol Revision 1, SHA-256 {metrics['protocol_sha256'][:12]}. Brief Revision 1, "
+    document.p(f"Protocol Revision {protocol_revision()}, SHA-256 {metrics['protocol_sha256'][:12]}. "
+               f"Brief Revision 1, "
                f"SHA-256 {metrics['brief_sha256'][:12]}. Report generated {generated_utc} UTC at "
                f"report code {str(metrics['report_code_sha'])[:7]}. Box run: "
                f"{report.stage_line(stage)}. Reused pilot: {reused_line(metrics)}. Author: "
@@ -278,11 +379,16 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
             if entry.get("status") != "MEASURED":
                 parts.append(f"{wall(candidate)}: {missing(entry)}")
                 continue
-            parts.append(f"{wall(candidate)}: {adequate_text(entry['levels'][RULE])} at D = 10⁻⁴, "
-                         f"{adequate_text(entry['levels'][STRICT])} at 10⁻⁶")
-        sensitivity = ("Adequate up to the first departure from the reference (±40.9 bohr), earliest "
-                       "of six systems, as far as the reference is certified by the ±80.9 bohr box. "
-                       + ". ".join(parts) + ".")
+            parts.append(f"{wall(candidate)}: {adequate_text(entry['levels'][RULE], brief=True)} at "
+                         f"D = 10⁻⁴, {adequate_text(entry['levels'][STRICT], brief=True)} at 10⁻⁶")
+        limiting = sorted({entry["levels"][RULE]["limiting_system"]
+                           for entry in adequacy["candidates"].values()
+                           if entry.get("status") == "MEASURED"
+                           and entry["levels"][RULE]["limiting_system"]})
+        sensitivity = ("Adequate up to the first departure from the reference (±40.9 bohr), the "
+                       "earliest of six systems, inside the span the ±80.9 bohr box certifies. "
+                       + ". ".join(parts) + "."
+                       + (f" Limiting system: {', '.join(limiting)}." if limiting else ""))
 
     costs = metrics["costs"]
     if costs.get("status") == "NOT RUN":
@@ -296,10 +402,10 @@ def readout_page(document: Document, metrics: dict, notes: dict[str, str], capti
                 continue
             full = projected[f"{box_readout.DURATIONS_AU[-1]:g}"]
             parts.append(f"{wall(candidate)}: {metrics['tokens'][candidate]['tokens_per_window']} tokens, "
-                         f"{fixed(held['sectors']['2e']['wall_s'], 1)} s per two-electron run, Dataset "
-                         f"v1 {fixed(full['wall_hours'], 1)} h and {fixed(full['disk_gib'], 1)} GiB")
-        cost_text = ("Tokens per eight-frame window, and the estimate for 3,360 trajectories of 32 "
-                     "a.u. in one process. " + ". ".join(parts) + ". " + resources)
+                         f"{fixed(held['sectors']['2e']['wall_s'], 1)} s per two-electron run, "
+                         f"{fixed(full['wall_hours'], 1)} h and {fixed(full['disk_gib'], 1)} GiB")
+        cost_text = ("Dataset v1 figures are estimates for 3,360 trajectories of 32 a.u. in one "
+                     "process. " + ". ".join(parts) + ". " + resources)
 
     failures = []
     if stage.get("status") == "RUN" and stage["check"].get("status") == "RUN":
@@ -542,12 +648,19 @@ def evidence_pages(document: Document, metrics: dict, notes: dict[str, str],
                          arrivals])
         document.table(["Wall position (bohr)", "Largest mass beyond it in the ±80.9 box (electrons)",
                         "Earliest time that mass exceeds each level"], rows, [1.2, 2.6, 5.0])
-        speeds = [f"{sci(float(level), 0)} electrons: " + ", ".join(
-            f"{segment['speed_bohr_per_au']:.2f} bohr per a.u. between ±{segment['from_bohr']:g} and "
-            f"±{segment['to_bohr']:g}" for segment in segments)
-                  for level, segments in escape["front_speed"].items() if segments]
-        document.p("Front speed implied by those arrivals, by mass level. "
-                   + ("; ".join(speeds) + "." if speeds else "Not measurable: too few arrivals."))
+        order = list(escape["walls"])
+        spans = [f"±{escape['walls'][a]['wall_bohr']:g} to ±{escape['walls'][b]['wall_bohr']:g} bohr"
+                 for a, b in zip(order, order[1:])]
+        rows = []
+        for level, segments in escape["front_speed"].items():
+            found = {(s["from_bohr"], s["to_bohr"]): s["speed_bohr_per_au"] for s in segments}
+            rows.append([f"{sci(float(level), 0)} electrons"] + [
+                f"{found[key]:.2f}" if (key := (escape["walls"][a]["wall_bohr"],
+                                                escape["walls"][b]["wall_bohr"])) in found
+                else "not measured" for a, b in zip(order, order[1:])])
+        document.p("Front speed implied by those arrivals, in bohr per a.u., between neighbouring "
+                   "wall positions. The lattice allows at most 5.")
+        document.table(["Mass level"] + spans, rows, [1.6] + [2.0] * len(spans))
     figure(document, captions, "scaling.png")
     edges = metrics["pilot_edges"]
     if edges.get("status") == "NOT RUN":
@@ -713,13 +826,10 @@ def make_figures(metrics: dict, box_dir: Path | None, pilot_dir: Path | None,
                 title=f"{family}, {box_figures.SECTOR_LABEL[sector].lower()}, drive B+: distance of "
                       "each candidate box to the reference")
             captions["headline.png"] = (
-                f"Figure 1. Distance D between each candidate box and the reference box (walls ±40.9 "
-                f"bohr) for {chosen} under B+, on a logarithmic axis. Dashed rules: the two levels of "
-                "the protocol. Vertical rules: the pulse ends at 1 a.u. and the reversed pulse runs "
-                "from 6 to 7 a.u. Case selection: the system whose largest candidate departs first "
-                "at D = 10⁻⁴, or failing that the one with the largest D for the smallest box. A "
-                "dotted rule, if present, marks where the reference stops being certified for some "
-                "candidate. Values below 10⁻¹³ sit on the lower edge.")
+                f"Figure 1. Distance D of each candidate box to the reference (walls ±40.9 bohr) for "
+                f"{chosen} under B+, logarithmic axis. Dashed: the protocol's two levels. Solid "
+                "vertical rules: pulse times. Dotted: where the reference stops being certified. "
+                "Case: the system whose largest candidate departs first at D = 10⁻⁴.")
 
     for name, labels, names, legend, lead in (
             ("pairs.png", candidate_labels, candidate_names, "Walls of the two boxes (bohr)",
@@ -867,7 +977,7 @@ def generate(box_dir: Path | None, pilot_dir: Path | None, out: Path, *,
     (out / "report.md").write_text(report.to_markdown(document), encoding="utf-8")
     footer = (f"E001 box study · {generated_utc} UTC · report code {str(metrics['report_code_sha'])[:7]} · "
               f"verdict {metrics['verdict']}")
-    metrics["pdf_pages"] = report.to_pdf(document, out / "report.pdf", figure_dir, footer)
+    metrics["pdf_pages"] = report.to_pdf(plain(document), out / "report.pdf", figure_dir, footer)
     (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
                                                  allow_nan=False) + "\n", encoding="utf-8")
     return metrics

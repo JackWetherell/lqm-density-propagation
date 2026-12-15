@@ -117,3 +117,76 @@ Interpretation, by the lead from the two workers' numbers. No model has been tra
 | Train a smaller matched model beside the first | The proposal already asks that the simpler model be kept where it does as well |
 
 Three further points for the training design. Undriven trajectories give {repeats_within_share} of all starts and each holds one example, so they need a weight. The targets need a scale per horizon. And asymmetric double wells have six parameters against three for the other classes, so 56 training families sample them about half as densely per axis. `claude-model` expects that class to generalise worst.
+
+## finding
+No candidate box is adequate for the full 32 a.u. under the rule. Walls at ±12.9, ±16.9 and ±20.9 bohr stay within D = 10⁻⁴ of the reference for {adequate_rule_nom_au}, {adequate_rule_wide_au} and {adequate_rule_g208_au} a.u., so each further 4 bohr of wall distance buys {gain_rule} a.u. The ±40.9 bohr reference stays within {max_d_g408_g808} of the ±80.9 bohr box for the whole run. This covers three systems under B+. L and W put more density at the walls and were not run.
+
+## recommendation
+Lead's judgement, for Jack to decide: simulate with walls at ±40.9 bohr and store the central 128 points. That keeps 32 a.u. and 128 tokens with a wall effect of at most {certificate_bound_nom} in D, for {hours_wide_simulation} h in one process and {gib_wide_simulation_central} GiB. It changes the storage contract: up to {escaped_nom} electrons leave the window. If the box must stay closed: ±20.9 bohr for at most {adequate_rule_g208_au} a.u. ({hours_g208_adequate} h, {gib_g208_adequate} GiB). Main uncertainty: L and W. Next step: the same test with L and W, 48 trajectories. Next owner: Jack, with Athena.
+
+## dataset_readout
+Two of the eight training requirements are fully supported today and six partly. Changes are listed, none implemented. In the pilot, {repeats_share} of examples repeat another, a trajectory is worth {diversity_n_effective_2e} independent examples at the median, and twelve families span {diversity_dims_all_2e} directions. The model has {budget_parameters} parameters at any box size. A forward pass costs {budget_cost_168} times as much at 168 tokens and {budget_cost_208} times at 208.
+
+## validation
+Every new trajectory was held to the limits of the brief, on its own grid, with its own undriven control. The reused pilot trajectories were accepted only while the pilot's latest check is a current PASS and each archive matches the pilot's manifest. The two exact relations in the table (`box.triangle` and `box.mass_bound`) hold for any arrays, so they guard the comparison code and say nothing about the trajectories.
+
+The independent route was written by `claude-numerics` from the equations, before any result existed, and frozen in four commits that are merged without squashing. It was recomputed by the checker for 57 cases on all five grids, the reused pilot grids included. Those pilot trajectories of the sentinels had not been compared with an independent density before.
+
+One known error in the merged pilot checker, found by `claude-solver` and by the reviewer independently: its diagnostic for the mass outside the nominal box leaves out the two sites at exactly ±12.9 bohr, so the pilot report's largest value of 8.7 × 10⁻⁵ electrons should read {outside_mass_nom_wide}. It decided nothing there. The merged code is unchanged, and this study counts those sites by index.
+
+## differences
+The three pairs Jack asked for, under B+. Each row gives the range of first crossings over the six systems, then the worst case.
+
+All six systems cross both levels in every pair, so no pair of candidates agrees to 10⁻⁴ for the whole run. The first departure of any size, measured as a growth of 10⁻¹⁰ from frame 0, is at {departure_nom_wide} for the smallest box, long before either level. The largest distance between candidates is {max_d_nom_g208}, between ±12.9 and ±20.9 bohr ({max_d_nom_g208_where}). Integrated over the run, the induced-response ratio of brief §4 is {ratio_nom_wide} at most between ±12.9 and ±16.9 bohr, well inside the brief's proposed 0.10. The two measures answer different questions: the ratio averages over the whole run, most of which is before the walls are felt, and the distance is taken frame by frame.
+
+The undriven runs agree between all boxes to round-off at every frame, so the boxes share one ground state and every difference above is made by the drive.
+
+## reference
+Each candidate against the ±40.9 bohr reference, and each of the four against the ±80.9 bohr certifier.
+
+The crossings against the reference and against the certifier are the same to the frame for all three candidates. The reference itself first differs from the certifier by 10⁻⁶ at {first_strict_g408_g808} and never by 10⁻⁴ (largest D {max_d_g408_g808}). Its certificate holds at the 10⁻⁴ level {certified_rule_g208} and at the 10⁻⁶ level {certified_strict_g208}, for the largest candidate. Every first crossing in the adequacy table lies inside that span.
+
+The adequate durations lie on a straight line in the wall distance: {gain_rule} a.u. per 4 bohr at 10⁻⁴ and {gain_strict} a.u. at 10⁻⁶, which are speeds of {speed_rule} and {speed_strict} bohr per a.u. Extended along that line, walls near ±{wall_for_whole_run_rule} bohr would be needed for 32 a.u. at 10⁻⁴. That figure is an extrapolation and an estimate. It agrees with the one box measured beyond it: ±40.9 bohr does stay inside 10⁻⁴ for the whole run.
+
+## reflection
+What leaves, and what it does on return. All measured in the ±80.9 bohr run.
+
+The pulses shake off a small part of the density. By the end of the run up to {escaped_nom} electrons have passed ±12.9 bohr ({escaped_nom_system}), {escaped_wide} have passed ±16.9 and {escaped_g208} have passed ±20.9. In a box with a wall there, that mass comes back. Figure 4 shows it: the difference between a candidate and the largest box starts at the candidate's walls and moves inward. Figure 6 shows the size: D is far above the escaped mass and follows its square root. That is what interference between the returning wave and the bound density gives, since the density then changes by an amplitude and not by a probability. This reading is the lead's interpretation, and the reviewer derived the same law before the run.
+
+`claude-solver` found a second, smaller effect in a separate test held in RAM, which this report does not rerun: the reversed pulse also acts on electrons that have already left a small box, and that moved the density inside by D of about 5 × 10⁻⁶ by 32 a.u. It is below the rule's level and above 10⁻⁶.
+
+B+ is not the most demanding drive. Over the twelve pilot families, the largest population next to the nominal walls is {edge_ratio_L_2e} times larger under L than under B+ with two electrons, and {edge_ratio_L_1e} times with one. W is second. If D follows the square root of that population, L would cross each level sooner than B+ did. This study did not run L or W, so the adequate durations here are upper limits for them.
+
+## cost
+Measured wall time and archive size per trajectory, one process and one thread. The two reused boxes are from the pilot's run record and the new ones from this run, which took {run_minutes} minutes with a peak of {run_peak_gib} GiB. The certifier box dominates both. It is needed once, for this study, and not for production.
+
+A larger box costs more per trajectory and more tokens, and a shorter run costs less of both. At its own adequate duration each candidate gives: ±12.9 bohr, {intervals_nom_adequate} intervals and {starts_nom_adequate} training starts per trajectory; ±16.9 bohr, {intervals_wide_adequate} and {starts_wide_adequate}; ±20.9 bohr, {intervals_g208_adequate} and {starts_g208_adequate}. The pilot's B drives start their second pulse as late as interval 240, which the first of these cannot hold at all.
+
+Simulating at ±40.9 bohr costs {wall_2e_reference} s per two-electron trajectory, so Dataset v1 would take about {hours_wide_simulation} h in one process. The trajectories are independent, so several processes in parallel divide that time. `claude-solver` measured a peak of 1.8 GiB for one of them. Stored whole it is {gib_wide_simulation_whole} GiB, and stored as the central 128 points {gib_wide_simulation_central} GiB.
+
+## discussion
+**Measured.** The crossing times, maxima, escaped masses and costs above, for three systems, two sectors and one driven case. The certificate of the reference, against a box twice its size. The agreement with an independent route on every grid.
+
+**Interpretation.** That the departures are reflections interfering with the bound density. That the straight line in wall distance continues beyond ±20.9 bohr, which one measured point supports. That L and W would depart sooner.
+
+**Numerical limits.** The certificate compares the reference with the ±80.9 bohr box. That box is free of its own walls inside a candidate until {certifier_felt_g208} a.u. at the least. After that the certificate adds a bound of {certifier_probe_bound}, from {certifier_probe_mass} electrons found beyond ±60.9 bohr at 15 a.u. That bound is exact for one electron and leaves out a term for two. A first crossing is known to one frame, 0.05 a.u., and the certificate fixes it within the bracket given in the table.
+
+**What this is not.** Three hand-picked systems are not the 240 families of Dataset v1. A deeper or wider well, or a stronger tilt, would shed more or less. Nothing here is evidence about a trained model.
+
+**The strongest counterexample to the recommendation.** The recommendation rests on ±40.9 bohr being adequate, and that was shown for B+ only. If L sheds several times more, the reference's own distance to the certifier, {max_d_g408_g808} under B+, could approach 10⁻⁴ late in the run.
+
+## concerns
+| Concern | Why it matters | Smallest step |
+| --- | --- | --- |
+| L and W were not run | They put {edge_ratio_L_2e} times (two electrons) the population at the walls that B+ does | Repeat this study's driven case with L and W on the four larger boxes: 48 new trajectories, about an hour with the certifier box |
+| The sampling law for the 240 families is not fixed | Nothing can be generated, and deeper wells or stronger tilts change how much escapes | Athena fixes ranges for depths, widths, centres and tilts, and the worst corner is added to the box test |
+| The pulses switch on and off within one interval | A sudden switch is what sheds the fast tail. A smooth envelope might shed far less and make a smaller box adequate | One sentinel with a ramped pulse, as a separate small test. Not measured here |
+| Storing a window of a larger box changes the contract | Number is not conserved inside the window, and the first moment and the left population become whole-box quantities | A new schema version with the outside mass and the edge flux, as `claude-data` proposes |
+| The training code does not exist yet for eight frames | Six of the eight requirements are only partly supported | The changes of section 7, before any training |
+| The dataset tests new potentials only | Drive shape, amplitude, onset and length are the same in every split | Decide what else is held out before generating |
+| Evidence rule gaps left from the pilot review | A run record edited after a pass, or a file added, is not noticed until the next check | Unchanged since revision 2 of the pilot report. For Athena to rule on |
+
+## conclusion
+The hard walls change the density from {adequate_strict_nom_au} a.u. at the 10⁻⁶ level and from {adequate_rule_nom_au} a.u. at 10⁻⁴ in the nominal box, and a box of ±20.9 bohr only moves that to {adequate_rule_g208_au} a.u. Under the rule Jack chose, none of the three candidates supports a 32 a.u. trajectory.
+
+One recommendation: before freezing Dataset v1, run L and W through the same test, and choose between two designs. The first keeps a closed box and shortens the trajectory to what that box supports. The second simulates in a box of ±40.9 bohr and stores the central 128 points, which keeps the duration and the token count and gives up number conservation inside the stored window at the 10⁻⁴ level. The lead prefers the second. Its cost is about {hours_wide_simulation} h of compute in one process, its risk is the untested L drive, and it needs a decision on the storage contract from Jack and Athena.

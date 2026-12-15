@@ -280,6 +280,20 @@ def test_a_note_becomes_paragraphs_and_tables():
     assert document[1][1] == ["A", "B"] and document[1][2] == [["1", "two words"], ["3", "4"]]
 
 
+def test_the_pdf_copy_drops_inline_marks_and_the_markdown_keeps_them():
+    document = report.Document()
+    document.h(2, "A `code` heading")
+    document.p("**Bold.** Text with `code`.")
+    document.table(["`a`"], [["**b**"]], [1.0])
+    document.figure("x.png", "Caption with `code`")
+    document.page_break()
+    cleaned = box_report.plain(document)
+    assert cleaned[0] == ("h", 2, "A code heading") and cleaned[1] == ("p", "Bold. Text with code.")
+    assert cleaned[2][1:3] == (["a"], [["b"]]) and cleaned[3] == ("figure", "x.png", "Caption with code")
+    assert cleaned[4] == document[4]
+    assert "**Bold.**" in report.to_markdown(document)
+
+
 def test_window_counts_and_tokens_match_the_architecture_guide():
     counted = box_readout.window_counts()["32"]
     assert counted["intervals"] == 640

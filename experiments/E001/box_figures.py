@@ -32,11 +32,11 @@ def _floored(values: np.ndarray, floor: float) -> np.ndarray:
     return np.maximum(np.asarray(values, dtype=np.float64), floor)
 
 
-def _levels(ax: plt.Axes, levels: tuple[float, ...], prefix: str) -> None:
-    """Draw each level as a thin dashed rule, named at the left edge."""
+def _levels(ax: plt.Axes, levels: tuple[float, ...], prefix: str, *, at: float = 0.0) -> None:
+    """Draw each level as a thin dashed rule, named at the axes fraction `at` along it."""
     for level in levels:
         ax.axhline(level, color=INK_SECONDARY, linewidth=0.8, linestyle=(0, (4, 3)))
-        ax.annotate(f"{prefix}{_power(level)}", (0.0, level), xycoords=("axes fraction", "data"),
+        ax.annotate(f"{prefix}{_power(level)}", (at, level), xycoords=("axes fraction", "data"),
                     xytext=(4, 2), textcoords="offset points", fontsize=7, color=INK_SECONDARY)
 
 
@@ -60,7 +60,7 @@ def distance_to_reference(path: Path, *, title: str, t_au: np.ndarray,
     for colour, (label, d) in zip(SERIES, distances.items()):
         ax.plot(t_au, _floored(d, FLOOR_D), color=colour, linewidth=2, label=label)
     _log_axis(ax, FLOOR_D, 1e-1)
-    _levels(ax, levels, "D = ")
+    _levels(ax, levels, "D = ", at=0.045)
     _mark_times(ax, switches, label=True)
     for level, time_au in certified_until_au.items():
         if time_au is not None:
@@ -72,7 +72,7 @@ def distance_to_reference(path: Path, *, title: str, t_au: np.ndarray,
     ax.set_xlim(t_au[0], t_au[-1])
     ax.set_xlabel("Time (a.u.)", color=INK_SECONDARY, fontsize=8)
     ax.set_ylabel("Distance D to the reference box", color=INK_SECONDARY, fontsize=8)
-    ax.legend(loc="lower right", frameon=False, labelcolor=INK_SECONDARY, fontsize=8,
+    ax.legend(loc="lower center", frameon=False, labelcolor=INK_SECONDARY, fontsize=8,
               title="Walls of the candidate box", title_fontsize=8)
     _title(ax, title)
     _save(fig, path)
@@ -181,7 +181,9 @@ def escape(path: Path, *, t_au: np.ndarray, beyond: dict[str, np.ndarray],
                        textcoords="offset points", fontsize=7, color=INK_SECONDARY)
     _mark_times(right, switches, label=False)
     right.set_ylabel("Certificate bound on D", color=INK_SECONDARY, fontsize=8)
-    _title(right, "How far the reference can mislead, by candidate")
+    right.legend(loc="lower right", frameon=False, labelcolor=INK_SECONDARY, fontsize=8,
+                 title="Candidate box", title_fontsize=8)
+    _title(right, "Certificate bound, by candidate")
     for ax in (left, right):
         ax.set_xlim(t_au[0], t_au[-1])
         ax.set_xlabel("Time (a.u.)", color=INK_SECONDARY, fontsize=8)

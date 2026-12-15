@@ -455,7 +455,19 @@ def costs(stage: dict, pilot_dir: Path | None) -> dict:
             f"{duration:g}": {"wall_hours": TRAJECTORIES_PER_SECTOR * wall_s * duration / full_au / 3600,
                               "disk_gib": TRAJECTORIES_PER_SECTOR * n_bytes * duration / full_au / 2**30}
             for duration in DURATIONS_AU}
+    # The reference box as a production box: simulated whole, stored whole or as its central
+    # block on the nominal grid, which is the size of a nominal archive.
+    wide_simulation = None
+    if check.BOX_REFERENCE in boxes and "nom" in boxes:
+        held = boxes[check.BOX_REFERENCE]["sectors"]
+        wide_simulation = {
+            "box": check.BOX_REFERENCE,
+            "wall_hours": TRAJECTORIES_PER_SECTOR * sum(held[s]["wall_s"] for s in check.SECTORS) / 3600,
+            "disk_gib_whole": TRAJECTORIES_PER_SECTOR * sum(held[s]["bytes"] for s in check.SECTORS) / 2**30,
+            "disk_gib_central_block": TRAJECTORIES_PER_SECTOR * sum(
+                boxes["nom"]["sectors"][s]["bytes"] for s in check.SECTORS) / 2**30}
     return {"status": "ESTIMATE", "boxes": boxes, "projection": projection,
+            "wide_simulation": wide_simulation,
             "basis": "mean measured cost per trajectory, one process, cost in proportion to the "
                      "number of intervals, 1,680 trajectories per sector",
             "peak_rss_mib": (stage.get("resources") or {}).get("peak_rss_mib")}
