@@ -179,6 +179,7 @@ def systems_figure(path: Path, archives: dict[str, Path], family_ids: list[str])
             ax.plot(x[shown], n[0][shown], color=SECTOR_COLOUR[sector], linewidth=1.8,
                     label=f"{SECTOR_LABEL[sector]}: initial density n(x, 0)")
         ax.set_xlabel("x (bohr)", color=INK, fontsize=8.5)
+    axes[0, 0].set_ylim(-3.7, 0.2)  # room under the deepest well for the parameters
     axes[0, 0].set_ylabel("static potential v₀(x) (Ha)", color=INK, fontsize=8.5)
     axes[1, 0].set_ylabel("density (bohr⁻¹)", color=INK, fontsize=8.5)
     fig.legend(*axes[1, 0].get_legend_handles_labels(), loc="outside lower center", ncols=2,
@@ -286,9 +287,11 @@ def change_figure(path: Path, archives: dict[str, Path], family_ids: list[str],
             ax.semilogy(t, np.maximum(d, 1e-16), color=colour, linestyle=dashes, linewidth=width,
                         label=DRIVE_LABEL[drive])
         pulse_marks(ax, family, "B+", recipes.DT_NOMINAL_AU)
-        _title(ax, f"{family_id} · F {family.tilt_ha_per_bohr:.3f}, pulse "
-                   f"{family.pulse_intervals * recipes.DT_NOMINAL_AU:g} a.u., reversal at "
-                   f"{family.second_pulse_start * recipes.DT_NOMINAL_AU:g} a.u.")
+        _title(ax, f"{family_id} · {CLASS_LABEL[family.cls].split()[0].lower()}")
+        ax.text(0.98, 0.45, f"tilt F {family.tilt_ha_per_bohr:.3f} Ha/bohr\npulse "
+                            f"{family.pulse_intervals * recipes.DT_NOMINAL_AU:g} a.u., reversal at "
+                            f"{family.second_pulse_start * recipes.DT_NOMINAL_AU:g} a.u.",
+                transform=ax.transAxes, ha="right", va="center", fontsize=7.5, color=INK_SECONDARY)
         ax.set_ylim(1e-15, 1.0)
     for ax in axes[-1]:
         ax.set_xlabel("t (a.u.)", color=INK, fontsize=8.5)
@@ -298,8 +301,8 @@ def change_figure(path: Path, archives: dict[str, Path], family_ids: list[str],
                frameon=False, fontsize=8.5, labelcolor=INK)
     fig.suptitle(f"Sample of Dataset v1 · how far the density moves from where it started, "
                  f"{SECTOR_LABEL[sector].lower()}\nD is the share of the electrons that would "
-                 "have to move to turn one density into the other. Dashed rules: the switch "
-                 "times of B.",
+                 "have to move to turn one density into the other. B follows its T until the "
+                 "reversal. Dashed rules: the switch times of B.",
                  x=0.01, ha="left", color=INK, fontsize=10.5, fontweight="bold")
     _save(fig, path)
 
