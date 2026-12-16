@@ -23,7 +23,7 @@ def test_every_figure_is_drawn_from_a_run(tiny_v1, tiny_v1_tables, tmp_path, cap
     for path in out.iterdir():
         assert path.read_bytes().startswith(PNG) and path.stat().st_size > 10_000
     printed = capsys.readouterr().out.split()
-    assert [name.rsplit("/", 1)[-1] for name in printed] == ["families.png", *SAMPLE]
+    assert sorted(name.rsplit("/", 1)[-1] for name in printed) == sorted(("families.png", *SAMPLE))
     # The run directory is read and never written to.
     assert not (tiny_v1["run_dir"] / "figures").exists()
 
@@ -34,3 +34,10 @@ def test_archives_of_several_shards_are_read_together(tiny_v1, tiny_v1_tables):
     assert v1_figures.stored_families(archives) == ["V1S001", "V1D001", "V1A002"]
     x, n = v1_figures.read(archives, "V1D001", "2e", "B+", "x", "n")
     assert n.shape[1] == x.size and n.shape[0] > 1
+
+
+def test_a_one_electron_run_is_drawn_without_the_other_sector(tiny_v1_phased, tiny_v1_tables, tmp_path):
+    out = tmp_path / "figures"
+    assert v1_figures.main(["--out", str(out), "--runs", str(tiny_v1_phased["1e"]["run_dir"])]) == 0
+    assert sorted(path.name for path in out.iterdir()) == sorted(
+        name for name in ("families.png", *SAMPLE) if name != "sample_responses_1e.png")

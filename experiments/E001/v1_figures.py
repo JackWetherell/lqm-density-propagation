@@ -157,13 +157,14 @@ def families_figure(path: Path, highlighted: list[str]) -> None:
     _save(fig, path)
 
 
-def systems_figure(path: Path, archives: dict[str, Path], family_ids: list[str]) -> None:
-    """Draw each stored family at rest: its potential and its two initial densities."""
+def systems_figure(path: Path, archives: dict[str, Path], family_ids: list[str],
+                   sectors: tuple[str, ...] = recipes.SECTORS, title: str | None = None) -> None:
+    """Draw each stored family at rest: its potential and its initial density in each sector."""
     fig, axes = plt.subplots(2, len(family_ids), figsize=(2.25 * len(family_ids) + 0.4, 5.6),
                              sharex=True, sharey="row", layout="constrained", facecolor=SURFACE)
     for column, family_id in enumerate(family_ids):
         family = recipes.V1_FAMILIES[family_id]
-        x, v0 = read(archives, family_id, "2e", "Z", "x", "v0")
+        x, v0 = read(archives, family_id, sectors[0], "Z", "x", "v0")
         shown = np.abs(x) <= SHOWN_BOHR
         ax = axes[0, column]
         _style(ax)
@@ -174,7 +175,7 @@ def systems_figure(path: Path, archives: dict[str, Path], family_ids: list[str])
                 fontsize=6.6, color=INK_SECONDARY, va="bottom")
         ax = axes[1, column]
         _style(ax)
-        for sector in recipes.SECTORS:
+        for sector in sectors:
             (n,) = read(archives, family_id, sector, "Z", "n")
             ax.plot(x[shown], n[0][shown], color=SECTOR_COLOUR[sector], linewidth=1.8,
                     label=f"{SECTOR_LABEL[sector]}: initial density n(x, 0)")
@@ -184,7 +185,8 @@ def systems_figure(path: Path, archives: dict[str, Path], family_ids: list[str])
     axes[1, 0].set_ylabel("density (bohr⁻¹)", color=INK, fontsize=8.5)
     fig.legend(*axes[1, 0].get_legend_handles_labels(), loc="outside lower center", ncols=2,
                frameon=False, fontsize=8.5, labelcolor=INK)
-    fig.suptitle("Sample of Dataset v1 · the six systems at rest (as stored, central ±8 bohr)",
+    fig.suptitle(title or "Sample of Dataset v1 · the six systems at rest (as stored, central "
+                          "±8 bohr)",
                  x=0.01, ha="left", color=INK, fontsize=11.5, fontweight="bold")
     _save(fig, path)
 
@@ -198,7 +200,7 @@ def pulse_marks(ax: plt.Axes, family: recipes.Family, drive: str, dt_au: float) 
 
 
 def responses_figure(path: Path, archives: dict[str, Path], family_ids: list[str],
-                     sector: str = "2e") -> None:
+                     sector: str = "2e", heading: str = "Sample of Dataset v1") -> None:
     """Draw the induced density n(x, t) - n(x, 0) of every driven case of some families."""
     fig, axes = plt.subplots(len(family_ids), len(DRIVEN),
                              figsize=(2.05 * len(DRIVEN) + 0.9, 2.25 * len(family_ids) + 1.0),
@@ -228,7 +230,7 @@ def responses_figure(path: Path, archives: dict[str, Path], family_ids: list[str
     bar.set_label("induced density, as a share of the panel's full scale", color=INK, fontsize=8.5)
     bar.ax.tick_params(colors=INK_SECONDARY, labelsize=8, length=0)
     bar.outline.set_visible(False)
-    fig.suptitle(f"Sample of Dataset v1 · induced density n(x, t) − n(x, 0), "
+    fig.suptitle(f"{heading} · induced density n(x, t) − n(x, 0), "
                  f"{SECTOR_LABEL[sector].lower()}, on the 128 points the first model reads\n"
                  "Each panel has its own full scale, in bohr⁻¹, in its title. "
                  "Dashed rules: the drive switches off or on.",
@@ -237,7 +239,7 @@ def responses_figure(path: Path, archives: dict[str, Path], family_ids: list[str
 
 
 def reach_figure(path: Path, archives: dict[str, Path], family_id: str,
-                 sector: str = "2e") -> None:
+                 sector: str = "2e", heading: str = "Sample of Dataset v1") -> None:
     """Draw the size of the density over the whole stored box, on a logarithmic scale."""
     drives = ("B+", "L", "W")
     fig, axes = plt.subplots(1, len(drives), figsize=(11.5, 4.4), sharex=True, sharey=True,
@@ -262,7 +264,7 @@ def reach_figure(path: Path, archives: dict[str, Path], family_id: str,
     bar.set_label("log₁₀ of the density (bohr⁻¹)", color=INK, fontsize=8.5)
     bar.ax.tick_params(colors=INK_SECONDARY, labelsize=8, length=0)
     bar.outline.set_visible(False)
-    fig.suptitle(f"Sample of Dataset v1 · where the density goes: {family_id}, "
+    fig.suptitle(f"{heading} · where the density goes: {family_id}, "
                  f"{SECTOR_LABEL[sector].lower()}, all 408 stored points",
                  x=0.01, ha="left", color=INK, fontsize=11.5, fontweight="bold")
     _save(fig, path)
@@ -320,16 +322,21 @@ def main(argv: list[str] | None = None) -> int:
     families_figure(args.out / "families.png", family_ids)
     written = ["families.png"]
     if family_ids:
+        held = {schema.parse_trajectory_id(trajectory_id)[1] for trajectory_id in archives}
+        sectors = tuple(sector for sector in recipes.SECTORS if sector in held)
+        shown = sectors[-1]  # the interacting sector when the run holds it
         one_per_class = [next(f for f in family_ids if recipes.V1_FAMILIES[f].cls == cls)
                          for cls in recipes.V1_CLASSES
                          if any(recipes.V1_FAMILIES[f].cls == cls for f in family_ids)]
-        systems_figure(args.out / "sample_systems.png", archives, family_ids)
-        responses_figure(args.out / "sample_responses.png", archives, one_per_class)
-        responses_figure(args.out / "sample_responses_1e.png", archives, one_per_class, "1e")
-        reach_figure(args.out / "sample_reach.png", archives, family_ids[0])
-        change_figure(args.out / "sample_change.png", archives, family_ids)
-        written += ["sample_systems.png", "sample_responses.png", "sample_responses_1e.png",
-                    "sample_reach.png", "sample_change.png"]
+        systems_figure(args.out / "sample_systems.png", archives, family_ids, sectors)
+        responses_figure(args.out / "sample_responses.png", archives, one_per_class, shown)
+        written += ["sample_systems.png", "sample_responses.png"]
+        if shown != "1e" and "1e" in sectors:
+            responses_figure(args.out / "sample_responses_1e.png", archives, one_per_class, "1e")
+            written.append("sample_responses_1e.png")
+        reach_figure(args.out / "sample_reach.png", archives, family_ids[0], shown)
+        change_figure(args.out / "sample_change.png", archives, family_ids, shown)
+        written += ["sample_reach.png", "sample_change.png"]
     for name in written:
         print(args.out / name)
     return 0
