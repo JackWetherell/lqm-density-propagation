@@ -1,6 +1,6 @@
 """Pre-flight for Dataset v1: every ground state admitted, every initial density compared, in RAM.
 
-    python experiments/E001/v1_preflight.py --out runs/E001/v1-preflight-001
+    python experiments/E001/v1_preflight.py --out runs/E001/v1-preflight-002 --sectors 1e
 
 Before the long generation this answers two questions the generation would otherwise answer
 only as it goes. Does every family of the frozen table pass the brief's admission in both
@@ -56,8 +56,9 @@ def initial_density(family_id: str, sector: str, variant: str) -> tuple[np.ndarr
 
 
 def survey(family_ids: Sequence[str], split_of: dict[str, str | None],
-           variant: str = recipes.V1_VARIANT) -> tuple[dict, list[dict]]:
-    """Admit and reduce every listed family in both sectors.
+           variant: str = recipes.V1_VARIANT,
+           sectors: Sequence[str] | None = None) -> tuple[dict, list[dict]]:
+    """Admit and reduce every listed family in the sectors given, both by default.
 
     `split_of` gives each family its split, or None for a pilot family. Returns the admission
     records by system ID and the entries `families.leak_report` takes. A family that is not
@@ -66,7 +67,7 @@ def survey(family_ids: Sequence[str], split_of: dict[str, str | None],
     x = recipes.grid(variant)
     admissions, entries = {}, []
     for family_id in family_ids:
-        for sector in recipes.SECTORS:
+        for sector in recipes.v1_sectors(sectors):
             system_id = schema.make_system_id(family_id, sector, variant)
             n0, admission = initial_density(family_id, sector, variant)
             admissions[system_id] = admission
@@ -108,18 +109,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True, type=Path, help="Fresh directory for summary.json")
+    parser.add_argument("--sectors", help="Comma-separated electron sectors to pre-flight, 1e, 2e "
+                                          "or both. Default both")
     args = parser.parse_args(argv)
+    sectors = recipes.v1_sectors(generator.parse_sectors(args.sectors))
     logging.basicConfig(level=logging.INFO, format=generator.LOG_FORMAT)
     args.out.mkdir(parents=True)  # a pre-flight never replaces another
     _, split_of = v1_sampling.read_table(recipes.V1_TABLE)
     split_of = {**split_of, **{family_id: None for family_id in recipes.PILOT_FAMILIES}}
     start = time.perf_counter()
-    admissions, entries = survey([*recipes.V1_FAMILIES, *recipes.PILOT_FAMILIES], split_of)
+    admissions, entries = survey([*recipes.V1_FAMILIES, *recipes.PILOT_FAMILIES], split_of,
+                                 sectors=sectors)
     summary = {"experiment": "E001", "what": "Dataset v1 pre-flight",
                "code_sha": generator.git("rev-parse", "HEAD"),
                "code_dirty": bool(generator.git("status", "--porcelain")),
                "families_sha256": generator.sha256_file(recipes.V1_TABLE),
-               "variant": recipes.V1_VARIANT, "wall_s": time.perf_counter() - start,
+               "variant": recipes.V1_VARIANT, "sectors": list(sectors),
+               "wall_s": time.perf_counter() - start,
                **summarise(admissions, entries), "admissions": admissions}
     with (args.out / "summary.json").open("x", encoding="utf-8") as handle:
         json.dump(blocks.strict_json(summary), handle, indent=2, sort_keys=True, allow_nan=False)

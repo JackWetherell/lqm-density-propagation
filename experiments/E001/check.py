@@ -56,6 +56,10 @@ try:  # the reviewer's route for the L and W validation, likewise
     import lw_independent
 except ImportError:
     lw_independent = None
+try:  # the reviewer's route for the one-electron part of Dataset v1, likewise
+    import v1_independent
+except ImportError:
+    v1_independent = None
 
 log = logging.getLogger("e001.check")
 
@@ -1531,6 +1535,7 @@ V1_PROTOCOL = generator.V1_PROTOCOL
 V1_VARIANT = "g408"
 V1_WINDOW = "nom"
 V1_COLUMNS = "id,class,A1,c1,w1,A2,c2,w2,F,m,q,split"
+V1_FROZEN_HASHES = Path(__file__).with_name("review") / "v1_independent_outputs.sha256"
 
 
 def v1_table() -> dict[str, dict]:
@@ -1553,11 +1558,65 @@ def v1_table() -> dict[str, dict]:
     return table
 
 
-def v1_ids(family_filter: tuple[str, ...] | None) -> list[str]:
-    """Return the trajectory IDs stage v1 plans for the families of the filter, or for all."""
+def v1_sectors(sectors: tuple[str, ...] | None) -> tuple[str, ...]:
+    """Return the sectors a phase of Dataset v1 is checked for, in the order of `SECTORS`."""
+    if sectors is None:
+        return SECTORS
+    unknown = sorted(set(sectors) - set(SECTORS))
+    if unknown or not sectors:
+        raise ValueError(f"Not a selection of sectors: {list(sectors)}")
+    return tuple(sector for sector in SECTORS if sector in sectors)
+
+
+def v1_ids(family_filter: tuple[str, ...] | None,
+           sectors: tuple[str, ...] | None = None) -> list[str]:
+    """Return the trajectory IDs stage v1 plans for the families and sectors given, or for all."""
     return [tid(family, sector, V1_VARIANT, drive)
             for family in v1_table() if family_filter is None or family in family_filter
-            for sector in SECTORS for drive in PILOT_DRIVES]
+            for sector in v1_sectors(sectors) for drive in PILOT_DRIVES]
+
+
+def v1_frozen_ids(planned: list[str]) -> list[str]:
+    """Return the planned trajectories the reviewer froze an independent density for.
+
+    Read from the committed list of hashes, the reviewer's own record of what it froze. None
+    counts when the list is not in the checkout.
+    """
+    if not V1_FROZEN_HASHES.exists():
+        return []
+    names = {line.split()[-1] for line in V1_FROZEN_HASHES.read_text(encoding="utf-8").splitlines()
+             if line.strip()}
+    return [trajectory_id for trajectory_id in planned if trajectory_id in names]
+
+
+def v1_frozen_hashes() -> dict[str, str]:
+    """Return trajectory ID -> the hash the reviewer froze for its independent density."""
+    if not V1_FROZEN_HASHES.exists():
+        return {}
+    return dict(reversed(line.split()) for line in
+                V1_FROZEN_HASHES.read_text(encoding="utf-8").splitlines() if line.strip())
+
+
+def v1_independent_block(trajectory_id: str, stored: dict,
+                         covered: set[tuple[str, str, str, str]]) -> tuple[Block | None, str | None]:
+    """Compare one stored density with the reviewer's independent route.
+
+    `covered` holds the cases the route computes. Returns the block and the hash of the
+    independent density, or (None, None) for a case outside them. The reference is computed
+    in RAM and dropped.
+    """
+    case = schema.parse_trajectory_id(trajectory_id)
+    if case not in covered:
+        return None, None
+    reference = v1_independent.reference(*case)
+    digest = v1_independent.density_sha256(reference["n"])
+    if stored["n"].shape != reference["n"].shape:
+        return blocks.scope_block(
+            "v1.independent", "D", "1", float("nan"), DISTANCE_TOL, "max",
+            reason=f"shape {stored['n'].shape}, the independent route gives "
+                   f"{reference['n'].shape}", **blocks.ids_of(trajectory_id)), digest
+    return blocks.distance_block(trajectory_id, "v1.independent", stored["n"], reference["n"],
+                                 stored), digest
 
 
 def v1_reach_blocks(trajectory_id: str, stored: dict) -> tuple[list[Block], dict]:
@@ -1585,7 +1644,8 @@ def v1_reach_blocks(trajectory_id: str, stored: dict) -> tuple[list[Block], dict
                     "max_edge_population": max(left, right)}
 
 
-def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str]) -> tuple[list[Block], dict]:
+def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str],
+                      sectors: tuple[str, ...] = SECTORS) -> tuple[list[Block], dict]:
     """Hold the stored families to their frozen splits: nothing shared, nothing repeated.
 
     The comparison of section 6 of the brief on the initial densities stored here, each family
@@ -1594,7 +1654,7 @@ def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str]) -> tuple[lis
     """
     entries = []
     for family in family_ids:
-        for sector in SECTORS:
+        for sector in sectors:
             zero_id = tid(family, sector, V1_VARIANT, "Z")
             stored = run.trajectory(zero_id)
             if stored is None:
@@ -1617,11 +1677,14 @@ def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str]) -> tuple[lis
                     "splits": {family: table[family]["split"] for family in family_ids}}
 
 
-def stage_v1(run: Run, family_filter: tuple[str, ...] | None) -> tuple[list[Block], dict]:
-    """Run the checks of v1_protocol.md, section 5, on a Dataset v1 run or one shard of it."""
+def stage_v1(run: Run, family_filter: tuple[str, ...] | None,
+             sectors: tuple[str, ...] | None = None) -> tuple[list[Block], dict]:
+    """Run the checks of v1_protocol.md, section 5, on a phase of Dataset v1 or a shard of it."""
     table = v1_table()
+    sectors = v1_sectors(sectors)
     family_ids = [family for family in table if family_filter is None or family in family_filter]
-    result, extra = [], {"separation": {}, "reach": {}}
+    result, extra = [], {"separation": {}, "reach": {}, "sectors": list(sectors),
+                         "independent_cases": [], "independent_hashes": {}}
     storage, tree = storage_blocks(run)
     result += storage
     extra["storage"] = tree
@@ -1632,16 +1695,27 @@ def stage_v1(run: Run, family_filter: tuple[str, ...] | None) -> tuple[list[Bloc
         1.0 if named == held else 0.0, 1, "min",
         reason="" if named == held else f"the run names {named}, the table here is {held}"))
     extra["families_sha256"] = held
+    # A run made before sectors could be selected holds both and names none.
+    declared = tuple(((run.manifest or {}).get("header") or {}).get("sectors") or SECTORS)
+    result.append(blocks.scope_block(
+        "v1.sectors", "the run holds the sectors this check was asked for", "1 = yes",
+        1.0 if declared == sectors else 0.0, 1, "min",
+        reason="" if declared == sectors
+        else f"the run declares {list(declared)}, the check was asked for {list(sectors)}"))
 
+    covered = set(v1_independent.cases()) if v1_independent is not None else set()
     quarantined = (run.record or {}).get("quarantined", {})
+    not_admitted = (run.record or {}).get("not_admitted", {})
     x, t = expected_grid(V1_VARIANT)
     for family in family_ids:
         row = table[family]
-        for sector in SECTORS:
+        for sector in sectors:
             result += admission_blocks(run, schema.make_system_id(family, sector, V1_VARIANT))
         if family in quarantined:
             continue  # its admission blocks carry the failure and the coverage keeps its ID
-        for sector in SECTORS:
+        for sector in sectors:
+            if tid(family, sector, V1_VARIANT, "Z") in not_admitted:
+                continue  # this sector's admission block carries the failure
             for drive in PILOT_DRIVES:
                 trajectory_id = tid(family, sector, V1_VARIANT, drive)
                 stored = run.trajectory(trajectory_id)
@@ -1655,12 +1729,34 @@ def stage_v1(run: Run, family_filter: tuple[str, ...] | None) -> tuple[list[Bloc
                 reach, summary = v1_reach_blocks(trajectory_id, stored)
                 result += reach
                 extra["reach"][trajectory_id] = summary
+                independent_block, digest = v1_independent_block(trajectory_id, stored, covered)
+                if independent_block is not None:
+                    result.append(independent_block)
+                    extra["independent_cases"].append(trajectory_id)
+                    extra["independent_hashes"][trajectory_id] = digest
             result += pilot_symmetry_blocks(run, family, sector, row, V1_VARIANT)
             prefix, separation = branch_blocks(run, family, sector, row, V1_VARIANT)
             result += prefix
             extra["separation"].update(separation)
 
-    dataset, audit = v1_dataset_blocks(run, table, family_ids)
+    # Every case the reviewer froze has to be compared, as in the L and W stage.
+    frozen = v1_frozen_ids(v1_ids(tuple(family_ids), sectors))
+    left_out = sorted(set(frozen) - set(extra["independent_cases"]))
+    result.append(blocks.scope_block(
+        "v1.independent_cases", "frozen cases compared with the independent route", "cases",
+        len(frozen) - len(left_out), len(frozen), "min",
+        reason="v1_independent.py is not in this checkout" if v1_independent is None
+        else ("not compared: " + ", ".join(left_out[:8])) if left_out else ""))
+    extra["independent_frozen"] = len(frozen)
+    hashes = v1_frozen_hashes()
+    states = [("not frozen" if trajectory_id not in hashes
+               else "match" if hashes[trajectory_id] == digest else "differs")
+              for trajectory_id, digest in extra.pop("independent_hashes").items()]
+    extra["frozen_hashes"] = {state: states.count(state) for state in sorted(set(states))}
+    if v1_independent is not None:
+        extra["kernels"] = dict(getattr(v1_independent, "KERNELS", {}))
+
+    dataset, audit = v1_dataset_blocks(run, table, family_ids, sectors)
     result += dataset
     extra["dataset"] = audit
     return result, extra
@@ -1707,7 +1803,8 @@ def prerequisite_blocks(calibration_dir: Path) -> tuple[list[Block], dict | None
 
 
 def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
-          pilot_dir: Path | None = None, family_filter: tuple[str, ...] | None = None) -> dict:
+          pilot_dir: Path | None = None, family_filter: tuple[str, ...] | None = None,
+          sectors: tuple[str, ...] | None = None) -> dict:
     """Check one run and write its outcome. Returns the outcome.
 
     An attempt always ends with an outcome on disk. If the checks themselves cannot be
@@ -1742,9 +1839,9 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             outcome["protocol_sha256"] = generator.sha256_file(LW_PROTOCOL)
             result, extra = stage_lw(run, check_dir, family_filter)
         elif stage == "v1":
-            expected = v1_ids(family_filter)
+            expected = v1_ids(family_filter, sectors)
             outcome["protocol_sha256"] = generator.sha256_file(V1_PROTOCOL)
-            result, extra = stage_v1(run, family_filter)
+            result, extra = stage_v1(run, family_filter, sectors)
         else:
             expected = pilot_ids(family_filter)
             result, extra = stage_b(run, family_filter)
@@ -1826,6 +1923,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--families", help="Stages b, box, lw and v1: the families of a partial "
                                            "run")
     parser.add_argument("--shard", help="Stage v1: I/N, the shard the run was generated as")
+    parser.add_argument("--sectors", help="Stage v1: the electron sectors the run was generated "
+                                          "for, 1e, 2e or both. Default both")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
     if not (args.run_dir / "trajectories").is_dir():
@@ -1834,8 +1933,11 @@ def main(argv: list[str] | None = None) -> int:
     family_filter = generator.parse_families(args.families)
     if args.shard:
         family_filter = generator.shard_families(args.stage, family_filter, args.shard)
+    sectors = generator.parse_sectors(args.sectors)
+    if sectors is not None and args.stage != "v1":
+        parser.error("--sectors applies to stage v1 only")
     outcome = check(args.stage, args.run_dir, calibration_dir=args.calibration,
-                    pilot_dir=args.pilot, family_filter=family_filter)
+                    pilot_dir=args.pilot, family_filter=family_filter, sectors=sectors)
     print_summary(outcome)
     return 0 if outcome["verdict"] == "PASS" else 1
 

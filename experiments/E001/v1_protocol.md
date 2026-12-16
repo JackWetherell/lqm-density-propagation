@@ -1,8 +1,8 @@
 # E001 · Dataset v1 · Sampling law and generation protocol
 
-**Revision 1, 15 December 2026. The protocol under which Dataset v1 is generated.** Written by Claude Code, lead developer. It follows [brief.md](brief.md), Revision 1, and changes none of its limits. The brief leaves the sampling law, the parameter ranges and the replacement rule open. Section 2 is the law Claude proposed in Revision 0, which Jack let stand after inspecting the sample. Athena has not reviewed it.
+**Revision 2, 16 December 2026. The protocol under which Dataset v1 is generated, in phases, the one-electron sector first.** Written by Claude Code, lead developer, from Jack's brief of 16 December 2026 for E001c. It follows [brief.md](brief.md), Revision 1, and changes none of its limits. The brief leaves the sampling law, the parameter ranges and the replacement rule open. Section 2 is the law Claude proposed in Revision 0. Jack accepted it on 16 December 2026, after scientific discussion with Athena.
 
-**Revisions.** Revision 0 (SHA-256 `79f52c5fa569226bae98a5ed89d6e9cfb9c47ed5621a05c5489fff072cf243b0`) was the draft for the sample run, and the sample's records carry that hash. Revision 1 changes no number of the law, the table, the splits, the cases or the checks. It records Jack's decision, names the runs of the full generation, and adds the sample, the pre-flight and the start condition (sections 1, 4, 7 and 8).
+**Revisions.** Revision 0 (SHA-256 `79f52c5fa569226bae98a5ed89d6e9cfb9c47ed5621a05c5489fff072cf243b0`) was the draft for the sample run, and the sample's records carry that hash. Revision 1 changes no number of the law, the table, the splits, the cases or the checks. It records Jack's decision, names the runs of the full generation, and adds the sample, the pre-flight and the start condition (sections 1, 4, 7 and 8). Revision 1 (SHA-256 `b49b3ba0b1e572f5af4b7fcd932d80701b9098ce73af1bd1868bb8adcc8e85d4`) planned both sectors in two shards and was never run. Revision 2 changes no number of the law, the table or the splits. It generates Dataset v1 sector by sector (sections 1 and 4), replaces the whole-family quarantine by a rule per sector (section 2), adds the reviewer's independent route for every one-electron trajectory to the checks (section 5) and seals the test split from exploratory analysis (section 9).
 
 Hartree atomic units throughout: lengths in bohr, times in a.u., energies in hartree.
 
@@ -13,7 +13,14 @@ Jack, 15 December 2026:
 - Dataset v1 is simulated and stored with walls at ±40.9 bohr, all 408 points at spacing 0.2 bohr, for 32 a.u. at time step 0.05 a.u. (641 samples). It is generated in two processes.
 - The L and W validation ([lw_protocol.md](lw_protocol.md), run `lw-001`) did not meet its rule: against a box twice the size, the stored density agrees within D = 10⁻⁴ through 20.45 a.u. under L and 23.30 a.u. under W, and departs by up to 1.0 × 10⁻³ and 1.7 × 10⁻⁴ afterwards. Jack accepts this for this training.
 - After inspecting the sample (section 7), Jack merged Revision 0 with the generator in [PR #12](https://github.com/JackWetherell/lqm-density-propagation/pull/12) at `d0ab648` and said the full dataset is ready to be generated. He asked for no change to the law, so sections 2 and 3 stand as drafted.
-- The generation starts only when Jack gives the all clear.
+
+Jack, 16 December 2026, in the E001c brief, after scientific discussion with Athena:
+
+- Dataset v1 is one dataset generated in phases. The complete one-electron sector is generated first: 240 families × 7 drives = 1,680 trajectories. The two-electron sector is deferred and is not generated now. The first scientific question is whether the transformer learns accurate, stable density propagation without interaction.
+- Jack accepts the sampling law of section 2 and the L and W limits above for this training. Everything else stays as in Revision 1: grid, walls, time step, duration, drives, pulse parameters, numerical method, storage contract and acceptance criteria.
+- The table [v1_families.csv](v1_families.csv) is kept exactly, with its checksum, IDs, seeds and splits. Generation, pre-flight and validation select sectors explicitly. The two-electron trajectories can be added later without regenerating a valid one-electron trajectory, in the same archive schema, and inherit their family's split. If a two-electron system later fails admission, its one-electron counterpart stays valid and the incomplete pairing is recorded.
+- The test split is sealed from exploratory analysis and model development.
+- Jack approved the complete one-electron generation. No two-electron generation and no transformer training follow from this protocol.
 
 ## 2. The sampling law
 
@@ -41,7 +48,7 @@ Depths step by 0.01 Ha, centres and widths by 0.01 bohr. Every switch time is a 
 
 **The record** is the table [v1_families.csv](v1_families.csv), SHA-256 `2ec30b4c87cfa7836a54047ad8996c96b9ecdc9d12a5ed20087b42df7c8b8a8d`, written once by [v1_sampling.py](v1_sampling.py). A test redraws it under the installed NumPy (2.4.6) and compares.
 
-**No replacement after a solve.** A family whose ground state fails the brief's admission in either sector is quarantined whole: it keeps its ID and its split and stores nothing. It is reported and not replaced.
+**No replacement after a solve, and one sector at a time.** A system whose ground state fails the brief's admission stores nothing for its sector and is not replaced. Its family keeps its ID and its split, and the family's other sector stands. The index of section 4 then records the pairing as incomplete. This replaces the whole-family quarantine of section 2 of the brief for Dataset v1, as Jack's brief of 16 December asks.
 
 **Drives.** The seven of section 4 of the brief, unchanged: Z, T+, T−, B+, B−, L and W, with the family's own F, m and q.
 
@@ -51,19 +58,22 @@ Section 6 of the brief, applied by `families.assign_splits`: families grouped by
 
 ## 4. Runs
 
-- **Cases.** Each family × two sectors (one electron, two electrons) × seven drives on the box `g408`: 14 trajectories a family, 3,360 in all, each stored whole (408 points, 641 samples). No wavefunction reaches the disk.
+- **Cases.** Each family × seven drives on the box `g408` in each sector: 7 trajectories a family and sector, 1,680 a sector, each stored whole (408 points, 641 samples). A sector's cases are the same whether it is generated alone or with the other. No wavefunction reaches the disk.
+- **Sectors.** `--sectors` names the electron sectors a run holds: `1e`, `2e` or both. The run record and the manifest state them, and the checker is given the same list and holds the run to it.
 - **Shards.** `--shard I/N` takes every N-th family of the table starting at the I-th. Each shard is a run of its own, with its own directory, record, manifest and check. Two shards hold 120 families each, 40 of every class.
 - **Interruption.** A stopped shard continues with `--resume` at the same commit: the archives present are audited, the ground states solved again, and the trajectories not yet stored are generated.
-- **The full generation** is two runs side by side from one clean commit, each in one process with one thread: `v1-001-a` is shard 0/2 and `v1-001-b` is shard 1/2, 1,680 trajectories each. The six sample families are generated again in them: nothing is copied from the sample.
+- **Phase 1, the one-electron sector:** one run, `v1-1e-001`, all 240 families, in one process with one thread. A one-electron trajectory takes under a second, so no shards are needed.
+- **Phase 2, the two-electron sector, deferred:** its own runs with `--sectors 2e`, in shards, when Jack decides. Nothing of phase 1 is touched or regenerated.
+- **The index.** [v1_index.py](v1_index.py) joins the runs of the phases into one list of trajectories with the run and file that hold each, gives each family its frozen split, and states per family which sectors are stored, not admitted or not generated. A family with one sector stored and the other not admitted is listed as an incomplete pairing. A run enters the index only with a current passed check, and a trajectory in two runs is refused.
 
 ```
-python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-001-a --shard 0/2
-python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-001-b --shard 1/2
-python experiments/E001/check.py --stage v1 --run-dir runs/E001/v1-001-a --shard 0/2
-python experiments/E001/check.py --stage v1 --run-dir runs/E001/v1-001-b --shard 1/2
+python experiments/E001/v1_preflight.py --out runs/E001/v1-preflight-002 --sectors 1e
+python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-1e-001 --sectors 1e
+python experiments/E001/check.py --stage v1 --run-dir runs/E001/v1-1e-001 --sectors 1e
+python experiments/E001/v1_index.py --out runs/E001/v1-index-001.json runs/E001/v1-1e-001
 ```
 
-A stopped shard is continued with its own run command and `--resume` added. A partial run takes `--families ID,ID,...` before `--shard`.
+A stopped run is continued with its own run command and `--resume` added. A partial run takes `--families ID,ID,...`, and a shard `--shard I/N`.
 
 ## 5. Mandatory checks
 
@@ -73,18 +83,21 @@ Each has the limit the brief gives it. One failure makes the verdict of the chec
 | --- | --- |
 | Storage audit, and no file that holds or could hold a state | 0 problems, 0 files |
 | The run names the family table the check reads | same SHA-256 |
-| Admission of both ground states of every family, as in the brief | as in the brief |
+| The run holds the sectors the check was asked for | the same list |
+| Admission of the ground state of every family in every sector of the run, as in the brief | as in the brief |
 | Particle number and norm of every stored sample | error ≤ 10⁻⁸ |
 | Smallest density | ≥ −10⁻¹² bohr⁻¹ |
 | Stored grid, times, static potential and drive equal the table's recipe | to 10⁻¹² |
 | Undriven run of every system: D to its own first sample | ≤ 10⁻⁶ |
 | Symmetric families: T+ against reflected T− | D ≤ 10⁻⁶ |
 | B against its T: same drive before q, different at q, same density through sample q | exactly, D ≤ 10⁻⁶ |
+| One electron: D between each stored density and the reviewer's independent route, at every sample, for every case the reviewer froze | ≤ 10⁻⁶ |
+| Every case the reviewer froze is compared | all of them |
 | Frozen splits: no family, system, group or file in two splits, no duplicate initial density (D ≤ 10⁻⁶, direct or reflected) | 0 findings |
 | One source revision, clean tree | exactly |
 | Coverage: every planned trajectory, no other | exactly |
 
-Not checked here: agreement with an independent route. The solver path is the one the calibration, the pilot, the box study and the L and W validation compared with independent routes on this grid. No trajectory of Dataset v1 has its own independent comparison.
+The reviewer's route for the one-electron sector is [v1_independent.py](v1_independent.py), frozen with its predictions before any trajectory of the phase exists. It reads the table itself and shares no code with the generator. The two-electron sector has no independent route for its own trajectories yet.
 
 ## 6. Measured, deciding nothing
 
@@ -97,13 +110,17 @@ For every trajectory: the share of the electrons outside the central 128 points 
 
 ## 8. What stands as drafted, and what stays open
 
-Jack let these choices of the draft stand. Athena has not reviewed them, and her brief for E001c may still change what a later dataset does.
+Jack accepted the sampling law on 16 December 2026. These are the choices it carries, for Athena's review of the evidence:
 
 1. **The ranges** are the pilot's own: the cautious choice. Wider ranges give more varied physics and leave the region where the box and the admission checks were examined.
 2. **Independent centres for the asymmetric wells.** The four pilot rows have c₁ = c₂. Here they are drawn separately.
 3. **The single well's centre** moves the whole system and adds little new physics, because the walls are far away.
 4. **Fixed L and W amplitudes** (0.08 Ha and 4 %), as in the brief.
-5. **No replacement** of a family that fails admission. The pre-flight found none.
+5. **No replacement** of a system that fails admission, and no loss of its family's other sector. The pre-flight found no failure in either sector.
 6. **A new trajectory role, `dataset`,** in the manifest, beside calibration, pilot and resolution.
 
-Open, and not settled by generating: end masks for L and W after about 20 a.u., scoring, and whether T− and B− stay in training. Every trajectory is stored whole, so each can be decided at training without generating again. The two shards are two runs with two manifests: one index over both, with the splits, is still to be written before training.
+Open, and not settled by generating: end masks for L and W after about 20 a.u., scoring, and whether T− and B− stay in training. Every trajectory is stored whole, so each can be decided at training without generating again.
+
+## 9. The sealed test split
+
+The 36 test families are generated, stored and checked like the others: storage, admission, conservation, inputs, the exact relations and the independent route cover every trajectory. Nothing else looks at them. Figures, distributions, baselines, diversity measures and any other exploratory analysis use the training and validation families only, and the analysis code refuses a test family. Scaling statistics are fitted on the training families.
