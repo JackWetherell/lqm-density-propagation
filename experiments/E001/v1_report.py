@@ -1,7 +1,7 @@
 """Lab report of the one-electron part of Dataset v1 (v1_protocol.md), in Markdown and PDF.
 
     python experiments/E001/v1_report.py --run runs/E001/v1-1e-001 \\
-        --reproduction runs/E001/v1-1e-r01-compare --out runs/E001/v1-1e-001/readout
+        --reproduction runs/E001/v1-1e-r01-compare --out runs/E001/v1-1e-001-readout
 
 Everything the report states is computed here from the run directory, its latest check, the
 frozen family table, the reviewer's scorecard and the comparison with a clean-clone repeat.
@@ -372,7 +372,6 @@ def distributions_figure(path: Path, analysis: dict, arrays: dict) -> None:
     ax.set_xlabel("largest D(n(t), n(0)), central 128 points", color=INK, fontsize=8.5)
     ax.set_ylabel("driven trajectories", color=INK, fontsize=8.5)
     _title(ax, "Response size")
-    ax.legend(loc="upper left", frameon=False, fontsize=7.5, labelcolor=INK)
 
     ax = axes[1]
     _style(ax)
@@ -402,9 +401,16 @@ def distributions_figure(path: Path, analysis: dict, arrays: dict) -> None:
     ax.plot([low, high], [low, high], color=INK_SECONDARY, linewidth=0.8)
     ax.set_xscale("log")
     ax.set_yscale("log")
+    ticks = [3, 5, 10, 20, 40]
+    ax.set_xticks(ticks, [str(tick) for tick in ticks])
+    ax.set_yticks(ticks, [str(tick) for tick in ticks])
+    ax.minorticks_off()
     ax.set_xlabel("2π / (E₁ − E₀) (a.u.)", color=INK, fontsize=8.5)
-    ax.set_ylabel("period seen in X(t) after T+ (a.u.)", color=INK, fontsize=8.5)
-    _title(ax, "Where a period fits in the run, it is the gap's")
+    ax.set_ylabel("period found in X(t) after T+ (a.u.)", color=INK, fontsize=8.5)
+    _title(ax, "Period found against the gap's")
+    fig.legend(handles=[Line2D([], [], color=CLASS_COLOUR[cls], linewidth=1.8, label=CLASS_NAME[cls])
+                        for cls in recipes.V1_CLASSES],
+               loc="outside lower center", ncols=3, frameon=False, fontsize=8, labelcolor=INK)
     _save(fig, path)
 
 
@@ -561,8 +567,10 @@ def make_figures(metrics: dict, arrays: dict, run_dir: Path | None, figure_dir: 
                          "full scale.",
         "distributions.png": "Left: response sizes by class. Middle: the slowest period of each "
                              "system, from its excitation gap, against the 32 a.u. of a run. Right: "
-                             "the period found in the first moment after T+ against the gap's, "
-                             "where at least one period fits. Training and validation families.",
+                             "the dominant period of the first moment after T+ against the gap's, "
+                             "where at least one period fits. Points on the line move at the gap's "
+                             "period. Points below it are asymmetric wells whose first moment is led "
+                             "by a faster motion inside one well. Training and validation families.",
         "escape.png": "The largest share of the electron outside the central 128 points during each "
                       "driven trajectory, by drive and class. Training and validation families.",
         "reach.png": f"The density over the whole stored box, on a logarithmic scale, for the family "
@@ -624,7 +632,7 @@ def findings(metrics: dict) -> dict[str, str]:
                        f"All {len(stage['admissions'])} ground states admitted."),
         "accuracy": (f"Check {checked['verdict']}. Largest D against the reviewer's independent route "
                      f"{worst(independent)}, over {checked.get('independent_compared')} trajectories. "
-                     f"Particle number within {worst(check_row(stage, 'output.number')).split(' ')[0]}."),
+                     f"Particle number within {sci(((check_row(stage, 'output.number') or {}).get('worst') or {}).get('value'))}."),
         "response": (f"The largest D from the initial density has median {sci(response['median'])} "
                      f"and maximum {sci(response['max'])} over the driven training trajectories."),
         "timescales": (f"{len(slow)} of {len(times)} training and validation families have a slowest "
