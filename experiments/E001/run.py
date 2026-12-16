@@ -415,15 +415,19 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     record["not_admitted"] = {}
 
     unknown = sorted(set(found) - set(record["trajectories"]))
+    planned_roles = {schema.make_trajectory_id(schema.make_system_id(
+        c.family_id, c.sector, c.variant), c.drive_id): c.role for c in cases}
+    foreign = sorted(set(unknown) - set(planned_roles))
+    if foreign:
+        raise RuntimeError(f"{run_dir} holds archives this run does not plan, so it cannot "
+                           f"resume: {foreign[:6]}")
     for trajectory_id in unknown:
         # Written by a session that died between storing the archive and saving its record.
         # The check above has already held this session to that session's source revision.
         audit = found[trajectory_id]
         record["trajectories"][trajectory_id] = {
             "file": audit["file"], "sha256": audit["sha256"], "n_bytes": audit["n_bytes"],
-            "role": next(c.role for c in cases if schema.make_trajectory_id(
-                schema.make_system_id(c.family_id, c.sector, c.variant), c.drive_id)
-                == trajectory_id),
+            "role": planned_roles[trajectory_id],
             "recovered_on_resume": True}
 
     session = {"command": command, "started_utc": utc_now(), "code_sha": code_sha,

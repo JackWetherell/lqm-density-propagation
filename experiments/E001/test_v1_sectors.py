@@ -90,7 +90,11 @@ def test_the_two_electron_phase_adds_the_other_sector_without_the_first(tiny_v1_
 
 def test_a_phase_checked_for_other_sectors_fails(tiny_v1_phased, tiny_v1_tables, copy_run):
     copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")  # a check is added to the run it reads
+    # Asked for no sectors, the check takes those the run declares, so that a check made
+    # without the option cannot withdraw a run's evidence (found by the reviewer).
     outcome = check.check("v1", copy)
+    assert outcome["verdict"] == "PASS" and outcome["sectors"] == ["1e"]
+    outcome = check.check("v1", copy, sectors=("1e", "2e"))
     assert outcome["verdict"] == "REVIEW"
     assert {"v1.sectors", "coverage.missing"} <= set(outcome["failed_checks"])
     outcome = check.check("v1", copy, sectors=("2e",))
@@ -268,8 +272,8 @@ def test_a_drive_applied_one_interval_late_is_caught_by_the_route_alone(
     copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
 
     def delay(fields: dict) -> None:
-        fields["n"] = np.concatenate([fields["n"][:1], fields["n"][:-1]])
-        fields["X"] = np.concatenate([fields["X"][:1], fields["X"][:-1]])
+        for name in ("n", "X", "X2", "N_left"):
+            fields[name] = np.concatenate([fields[name][:1], fields[name][:-1]])
 
     rewrite_archive(copy, "V1S001.1e.g408.T+", delay)
     outcome = check.check("v1", copy, sectors=("1e",))
@@ -278,7 +282,8 @@ def test_a_drive_applied_one_interval_late_is_caught_by_the_route_alone(
                                              "v1.independent"}
     checks = {item["id"]: item for item in outcome["checks"]}
     assert checks["v1.independent"]["worst"]["case"] == "V1S001.1e.g408.T+"
-    for passed in ("output.number", "output.norm", "input.u", "input.v0", "stationarity"):
+    for passed in ("output.number", "output.norm", "output.moments", "input.u", "input.v0",
+                   "stationarity"):
         assert checks[passed]["status"] == "PASS"
     assert checks["v1.sum_rule"]["worst"]["value"] == pytest.approx(1.0)  # no response at sample 1
 
@@ -298,5 +303,52 @@ def test_a_frozen_case_left_uncompared_fails(tiny_v1_phased, tiny_v1_tables, cop
     monkeypatch.setattr(check.v1_independent, "cases", lambda: real()[:-7])
     outcome = check.check("v1", copy, sectors=("1e",))
     assert outcome["failed_checks"] == ["v1.independent_cases"]
+    assert outcome["independent_frozen"] == 21
     assert "V1A002.1e.g408.W" in next(item for item in outcome["checks"]
                                       if item["id"] == "v1.independent_cases")["worst"]["reason"]
+
+
+def test_a_shortened_hash_list_or_a_missing_route_fails(tiny_v1_phased, tiny_v1_tables, copy_run,
+                                                        tmp_path, monkeypatch):
+    # The reviewer found that a checkout with fewer frozen lines, or without the route, passed.
+    copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
+    short = tmp_path / "hashes.sha256"
+    lines = check.V1_FROZEN_HASHES.read_text(encoding="utf-8").splitlines()
+    short.write_text("\n".join(line for line in lines if not line.endswith("V1S001.1e.g408.W")) + "\n",
+                     encoding="utf-8")
+    monkeypatch.setattr(check, "V1_FROZEN_HASHES", short)
+    outcome = check.check("v1", copy, sectors=("1e",))
+    assert outcome["failed_checks"] == ["v1.independent_frozen"] and outcome["independent_frozen"] == 20
+    monkeypatch.undo()
+    conftest.apply_tiny_v1(monkeypatch, tmp_path)
+    monkeypatch.setattr(check, "v1_independent", None)
+    outcome = check.check("v1", copy, sectors=("1e",))
+    assert outcome["failed_checks"] == ["v1.independent_cases"]
+
+
+def test_stored_moments_are_held_to_the_stored_density(tiny_v1_phased, tiny_v1_tables, copy_run,
+                                                       rewrite_archive):
+    copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
+    rewrite_archive(copy, "V1A002.1e.g408.L", lambda fields: fields.update(X=2 * fields["X"]))
+    outcome = check.check("v1", copy, sectors=("1e",))
+    assert set(outcome["failed_checks"]) == {"storage.manifest", "output.moments"}
+
+
+def test_a_test_family_gets_every_mandatory_check_and_no_measure_of_its_physics(
+        tiny_v1_tables, tmp_path):
+    text = tiny_v1_tables.read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("V1D001"))
+    tiny_v1_tables.write_text(text.replace(row, row[: -len("train")] + "test"), encoding="utf-8")
+    recipes_table = recipes.read_family_table(tiny_v1_tables)
+    assert list(recipes_table) == list(FAMILIES)
+    run_dir = tmp_path / "runs" / "v1-t05"
+    run.execute("v1", run_dir, sectors=("1e",), allow_dirty=True)
+    outcome = check.check("v1", run_dir, sectors=("1e",))
+    assert outcome["verdict"] == "PASS", outcome["failed_checks"]
+    checks = {item["id"]: item for item in outcome["checks"]}
+    assert checks["v1.independent"]["cases"] == 21 and checks["output.moments"]["cases"] == 21
+    assert checks["reflection"]["cases"] == 1 and checks["branch.density_through_q"]["cases"] == 6
+    assert checks["v1.outside_window"]["cases"] == 14 and checks["v1.sum_rule"]["cases"] == 8
+    assert checks["branch.separation_after_q"]["cases"] == 4
+    assert not any(name.startswith("V1D001") for name in outcome["reach"])
+    assert not any(name.startswith("V1D001") for name in outcome["separation"])

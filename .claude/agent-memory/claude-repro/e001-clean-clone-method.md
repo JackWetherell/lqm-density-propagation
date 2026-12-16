@@ -37,3 +37,11 @@ metadata:
 - Commands: `run.py --stage lw --run-dir runs/E001/<id>`, `check.py --stage lw --run-dir ...`, `compare_runs.py <main>/runs/E001/<recorded> runs/E001/<id> --out runs/E001/<id>-compare`. Wrap in one nohup `seq.sh` as before.
 - Timings (one thread, machine shared with a reviewer): run 3167 s (estimate was 42 min), check 574 s, compare 3 s. Peak RSS about 6.7 GiB. Run dir about 340 MB, check writes its own `checks/check-001/independent` npz files inside the run dir.
 - Check prints one `PASS`/`REVIEW` line per row and a final overall verdict line; compare prints `PASS` as its last line.
+
+## v1 one-electron stage reproduction (added 2026-12-16)
+
+- Commands: pytest on the three `test_v1_*.py` files (14 s), `run.py --stage v1 --sectors 1e` (about 21.5 min, 1 thread, shared machine), `check.py --stage v1 --sectors 1e` (about 6.5 min), `compare_runs.py <main>/runs/E001/<recorded> runs/E001/<id> --out runs/E001/<id>-compare` (about 90 s). One nohup `seq.sh` again.
+- Run dir about 10.6 GB (1680 npz of 6.3 MB); clone about 11 GB on the tmpfs. Peak RSS of the run about 118 MiB.
+- Tool behaviour (2026-12-16): standalone `sleep N` and `sleep` chained before another command are blocked; use `timeout 100 bash -c "until grep -q DONE f; do sleep 5; done"` repeatedly.
+- `run.json["disk"]` carries `wavefunction_files_written`. `compare_runs` writes only `comparison.json`; its stdout is 4 lines plus PASS.
+- The main checkout may be dirty from other agents' work; that is not the clone's state.

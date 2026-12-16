@@ -1,8 +1,8 @@
 # E001 · Dataset v1 · Sampling law and generation protocol
 
-**Revision 2, 16 December 2026. The protocol under which Dataset v1 is generated, in phases, the one-electron sector first.** Written by Claude Code, lead developer, from Jack's brief of 16 December 2026 for E001c. It follows [brief.md](brief.md), Revision 1, and changes none of its limits. The brief leaves the sampling law, the parameter ranges and the replacement rule open. Section 2 is the law Claude proposed in Revision 0. Jack accepted it on 16 December 2026, after scientific discussion with Athena.
+**Revision 3, 16 December 2026. The protocol under which Dataset v1 is generated, in phases, the one-electron sector first.** Written by Claude Code, lead developer, from Jack's brief of 16 December 2026 for E001c. It follows [brief.md](brief.md), Revision 1, and changes none of its limits. The brief leaves the sampling law, the parameter ranges and the replacement rule open. Section 2 is the law Claude proposed in Revision 0. Jack accepted it on 16 December 2026, after scientific discussion with Athena.
 
-**Revisions.** Revision 0 (SHA-256 `79f52c5fa569226bae98a5ed89d6e9cfb9c47ed5621a05c5489fff072cf243b0`) was the draft for the sample run, and the sample's records carry that hash. Revision 1 changes no number of the law, the table, the splits, the cases or the checks. It records Jack's decision, names the runs of the full generation, and adds the sample, the pre-flight and the start condition (sections 1, 4, 7 and 8). Revision 1 (SHA-256 `b49b3ba0b1e572f5af4b7fcd932d80701b9098ce73af1bd1868bb8adcc8e85d4`) planned both sectors in two shards and was never run. Revision 2 changes no number of the law, the table or the splits. It generates Dataset v1 sector by sector (sections 1 and 4), replaces the whole-family quarantine by a rule per sector (section 2), adds the reviewer's independent route for every one-electron trajectory to the checks (section 5) and seals the test split from exploratory analysis (section 9).
+**Revisions.** Revision 0 (SHA-256 `79f52c5fa569226bae98a5ed89d6e9cfb9c47ed5621a05c5489fff072cf243b0`) was the draft for the sample run, and the sample's records carry that hash. Revision 1 changes no number of the law, the table, the splits, the cases or the checks. It records Jack's decision, names the runs of the full generation, and adds the sample, the pre-flight and the start condition (sections 1, 4, 7 and 8). Revision 1 (SHA-256 `b49b3ba0b1e572f5af4b7fcd932d80701b9098ce73af1bd1868bb8adcc8e85d4`) planned both sectors in two shards and was never run. Revision 2 changes no number of the law, the table or the splits. It generates Dataset v1 sector by sector (sections 1 and 4), replaces the whole-family quarantine by a rule per sector (section 2), adds the reviewer's independent route for every one-electron trajectory to the checks (section 5) and seals the test split from exploratory analysis (section 9). Revision 2 was edited once before the run without a new number, to add the reflection of the reversal drive and the sum rule to sections 5 and 6: the text recorded in STATE.md has SHA-256 `2f8cf6de…` and the text the run `v1-1e-001` and its check record is `d290c35a52…`. The reviewer found this. Revision 3 follows the run and the review and changes no trajectory. The measures of section 6 are taken for training and validation families only, as section 9 already required. Every planned one-electron trajectory must be compared with the independent route and must be one the reviewer froze, whatever the hash list in the checkout holds. The stored moments are held to the stored density. A check asked for no sectors takes those the run declares. `check-001` of `v1-1e-001` was made under Revision 2 and stands: section 10 says what it holds that Revision 3 would not.
 
 Hartree atomic units throughout: lengths in bohr, times in a.u., energies in hartree.
 
@@ -87,12 +87,13 @@ Each has the limit the brief gives it. One failure makes the verdict of the chec
 | Admission of the ground state of every family in every sector of the run, as in the brief | as in the brief |
 | Particle number and norm of every stored sample | error ≤ 10⁻⁸ |
 | Smallest density | ≥ −10⁻¹² bohr⁻¹ |
+| Stored X, X2 and N_left against the same sums over the stored density | to 10⁻¹⁰ |
 | Stored grid, times, static potential and drive equal the table's recipe | to 10⁻¹² |
 | Undriven run of every system: D to its own first sample | ≤ 10⁻⁶ |
 | Symmetric families: T+ against reflected T−, and B+ against reflected B− | D ≤ 10⁻⁶ |
 | B against its T: same drive before q, different at q, same density through sample q | exactly, D ≤ 10⁻⁶ |
 | One electron: D between each stored density and the reviewer's independent route, at every sample, for every case the reviewer froze | ≤ 10⁻⁶ |
-| Every case the reviewer froze is compared | all of them |
+| Every planned one-electron trajectory is compared, and is one the reviewer froze | all of them |
 | Frozen splits: no family, system, group or file in two splits, no duplicate initial density (D ≤ 10⁻⁶, direct or reflected) | 0 findings |
 | One source revision, clean tree | exactly |
 | Coverage: every planned trajectory, no other | exactly |
@@ -101,7 +102,7 @@ The reviewer's route for the one-electron sector is [v1_independent.py](v1_indep
 
 ## 6. Measured, deciding nothing
 
-For every trajectory: the share of the electrons outside the central 128 points at each sample, and the largest population within 1 bohr of a wall. For every one-electron tilt and reversal: the departure of the first driven step of the first moment from the lattice sum rule, `(X[1] − X[0]) / (∓F dt²/2) = 1 − dx² E_kin[0]`, which the reviewer derived and which needs no reference. For the stored families: the pairs of initial densities from different splits with 10⁻⁶ < D ≤ 10⁻³, for a person to review.
+For every trajectory of a training or validation family: the share of the electrons outside the central 128 points at each sample, and the largest population within 1 bohr of a wall. For every one-electron tilt and reversal of those families: the departure of the first driven step of the first moment from the lattice sum rule, `(X[1] − X[0]) / (∓F dt²/2) = 1 − dx² E_kin[0]`, which the reviewer derived and which needs no reference. For the stored families: the pairs of initial densities from different splits with 10⁻⁶ < D ≤ 10⁻³, for a person to review. How far B moves from its T after the reversal is measured for the same families. None of these is taken for a test family.
 
 ## 7. What was done before the generation
 
@@ -124,3 +125,7 @@ Open, and not settled by generating: end masks for L and W after about 20 a.u., 
 ## 9. The sealed test split
 
 The 36 test families are generated, stored and checked like the others: storage, admission, conservation, inputs, the exact relations and the independent route cover every trajectory. Nothing else looks at them. Figures, distributions, baselines, diversity measures and any other exploratory analysis use the training and validation families only, and the analysis code refuses a test family. Scaling statistics are fitted on the training families.
+
+## 10. What the first check holds that this revision would not
+
+`check-001` of `v1-1e-001` was made by the checker at `de9818b`, before the reviewer's findings. Its outcome and residual table hold the section 6 measures for the 36 test families too: the share outside the central 128 points, the population at the walls, the sum-rule departure and the separation of B from its T. Its printed summary names a test family as the place of one of them. Nobody used these numbers: the report's figures and statistics come from the analysis and window modules, which open no density of a test family. The files stay local with the run. The check did not hold the stored moments to the density. That was verified afterwards on all 1,680 archives with the Revision 3 function, read only, and is reported with the lab report.

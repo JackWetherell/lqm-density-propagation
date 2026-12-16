@@ -59,6 +59,21 @@ DRIVE_NAME = {"Z": "Z", "T+": "T+", "T-": "T−", "B+": "B+", "B-": "B−", "L":
 CLASS_NAME = {"single": "Single well", "symmetric": "Symmetric double well",
               "asymmetric": "Asymmetric double well"}
 CLASS_COLOUR = {"single": BLUE, "symmetric": ORANGE, "asymmetric": AQUA}
+AFTER_REVIEW = (
+    "After the review the checker was changed, with a test for each change, and the protocol "
+    "became Revision 3. Fixed: the measures that only describe the physics are no longer taken "
+    "for test families (finding 3); every planned one-electron trajectory must be compared with "
+    "the independent route and be one the reviewer froze, whatever the hash list in the checkout "
+    "holds (finding 2); a check asked for no sectors takes those the run declares (finding 5); the "
+    "stored moments are held to the stored density (part of finding 6); a resume that finds an "
+    "archive the run does not plan says so (finding 7); the protocol text has its own revision "
+    "number (finding 8). Left open: an incomplete pairing still cannot enter the index without a "
+    "person accepting a REVIEW, which matters when the two-electron sector is generated and is "
+    "Jack's to decide (finding 1); the evidence rule accepts a check made from a dirty checkout "
+    "(finding 4), though this run's check was made from a clean one; the stored energies and flux "
+    "are held to nothing (rest of finding 6). The check shown here is the first one, made before "
+    "these changes. Its outcome and residual table hold measures of the 36 test families that "
+    "nobody used, and section 10 of the protocol records that.")
 QUESTION = ("Is the one-electron part of Dataset v1 complete, numerically sound and ready for "
             "the first transformer, with eight frames in and eight frames out?")
 RELIABILITY = (("output.number", "Particle number, every sample", "abs(number − 1)"),
@@ -866,6 +881,19 @@ def evidence_pages(document: Document, metrics: dict, captions: dict[str, str]) 
                    f"**{review.get('recommendation')}**. Predictions frozen before the run: "
                    f"{scored.get('held')} held, {scored.get('missed')} missed, "
                    f"{scored.get('not_testable')} not testable. {review.get('summary', '')}")
+        defects = review.get("defects") or []
+        if defects:
+            document.table(["#", "Severity", "Finding of the reviewer"], [
+                [str(number), str(item.get("severity", "")),
+                 str(item.get("defect", "")).split(". ")[0] + "."]
+                for number, item in enumerate(defects, start=1)], [0.05, 0.25, 0.70])
+            document.p(AFTER_REVIEW)
+    moments = metrics.get("moments")
+    if moments:
+        document.p(f"Stored X, X2 and N_left against the same sums over the stored density, on all "
+                   f"{moments['archives']} archives, read only, after the review: largest difference "
+                   f"{sci(moments['worst']) if moments['worst'] else 'exactly zero'} "
+                   f"(limit {sci(moments['limit'])}).")
     document.p(f"Tests: {metrics['tests'].get('summary', 'not run')}.")
 
     document.h(2, "9. Readiness for the first transformer")
@@ -881,8 +909,19 @@ def evidence_pages(document: Document, metrics: dict, captions: dict[str, str]) 
                "`python experiments/E001/v1_index.py --out <index>.json runs/E001/v1-1e-001`")
 
 
+def compact(value, dropped: tuple[str, ...] = ("trajectories", "by_trajectory", "order")):
+    """Return the metrics without their per-trajectory tables, small enough to commit."""
+    if isinstance(value, dict):
+        return {key: compact(item, dropped) for key, item in value.items()
+                if not (key in dropped and isinstance(item, (dict, list)) and len(item) > 50)}
+    if isinstance(value, list):
+        return [compact(item, dropped) for item in value]
+    return value
+
+
 def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] = (),
-             review_path: Path | None = REVIEW, skip_tests: bool = False, command: str = "") -> dict:
+             review_path: Path | None = REVIEW, skip_tests: bool = False, command: str = "",
+             moments_path: Path | None = None) -> dict:
     """Build the metrics, the figures and both reports into a new directory."""
     out.mkdir(parents=True, exist_ok=False)
     figure_dir = out / "figures"
@@ -891,6 +930,8 @@ def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] =
     metrics, arrays = build(run_dir, list(reproduction_dirs), review_path, tests)
     generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     metrics.update({"generated_utc": generated_utc, "command": command})
+    if moments_path is not None:
+        metrics["moments"] = json.loads(moments_path.read_text(encoding="utf-8"))
     captions = make_figures(metrics, arrays, run_dir, figure_dir)
     metrics["figures"] = captions
     metrics["findings"] = findings(metrics)
@@ -906,6 +947,10 @@ def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] =
         (out / "index.json").write_text(arrays["index_text"], encoding="utf-8")
     (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
                                                  allow_nan=False) + "\n", encoding="utf-8")
+    slim = compact(blocks.strict_json(metrics))
+    slim["run"] = {key: item for key, item in slim["run"].items() if key != "admissions"}
+    (out / "metrics_compact.json").write_text(json.dumps(slim, indent=1, sort_keys=True,
+                                                         allow_nan=False) + "\n", encoding="utf-8")
     return metrics
 
 
@@ -917,9 +962,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="A directory holding comparison.json of a clean-clone repeat")
     parser.add_argument("--out", required=True, type=Path, help="A fresh directory for the report")
     parser.add_argument("--skip-tests", action="store_true")
+    parser.add_argument("--moments", type=Path, help="The record of the moments verification")
     args = parser.parse_args(argv)
     metrics = generate(args.run, args.out, reproduction_dirs=args.reproduction,
-                       skip_tests=args.skip_tests,
+                       skip_tests=args.skip_tests, moments_path=args.moments,
                        command=shlex.join(["python", "experiments/E001/v1_report.py", *sys.argv[1:]]))
     print(f"Verdict: {metrics['verdict']} ({'; '.join(metrics['verdict_reasons'])}). "
           f"{metrics.get('pdf_pages')} pages in {args.out}")

@@ -41,3 +41,14 @@ Entry of 2026-12-16 (UTC). Methods, costs and pitfalls only.
 - Tridiagonal spectral route: a drive with two runs of identical rows about 0.15 CPU-seconds, four runs about 0.24, undriven about 0.12. Seven drives of one family about 1.3 CPU-seconds with diagnostics and reductions. A few thousand trajectories fit in minutes.
 - Chebyshev stepping as a cross-check on the same grid: under 0.1 CPU-seconds a trajectory.
 - A test file with about twenty real-grid trajectories and about a hundred corrupted propagations: about 30 CPU-seconds. Thirty mutants with `-x`: about 80 CPU-seconds in all.
+
+## Scoring against the run (second part, 2026-12-16, from the return, written here by the lead)
+
+- Quote every heredoc that carries Markdown (`<<'EOF'`), and grep the output for a backtick: an unquoted one runs the backticks as commands.
+- One scoring pass that keeps verification for all families and physics for train and validation only keeps a test split sealed. Disclose that a verification worst case may sit in a test family.
+- To reproduce a checker's headline to the last digit, use its own dx convention (x[1] - x[0], not the nominal spacing).
+- Edits to tracked inputs (table, hash list, route) go in a scratch clone at the run revision, with the check run from the clone root.
+- Ask of every comparison where its case list comes from. A list read from the checkout can be shortened.
+- When predicting the checks a missing system fails, include any "every frozen case compared" count.
+- Record the lead's branch head before and after a review: it can move while the review runs.
+- Hand estimates that held: closed-form single-well frequency and amplitude, ranking by a barrier integral, ordering of drives. That did not: a one-well kinetic energy applied to double wells, wall-population ranges, a "still rising" claim, and where round-off residuals are largest.
