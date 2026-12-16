@@ -719,8 +719,8 @@ def recommendation(metrics: dict) -> tuple[str, list[str]]:
     if metrics["verdict"] != "READY FOR REVIEW":
         return ("Not yet: the evidence is not complete (" + "; ".join(metrics["verdict_reasons"]) + ").",
                 caveats)
-    return ("The lead recommends starting the first transformer on this sector once the four points "
-            "under Readiness below are settled in the model code. The data itself needs no change.",
+    return ("The lead recommends starting the first transformer on this sector. The data needs no "
+            "change. The points listed under Readiness are for the model code and the training plan.",
             caveats)
 
 
@@ -899,7 +899,7 @@ def evidence_pages(document: Document, metrics: dict, captions: dict[str, str]) 
     document.h(2, "9. Readiness for the first transformer")
     said, caveats = recommendation(metrics)
     document.p(said)
-    document.table(["#", "To settle in the model code, or to know"],
+    document.table(["#", "For the model code and the training plan"],
                    [[str(number), text] for number, text in enumerate(caveats, start=1)], [0.06, 0.94])
 
     document.h(2, "10. Commands")
