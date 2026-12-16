@@ -71,7 +71,7 @@ def test_required_header_keys_cover_section_5():
     assert manifest.ROW_KEYS == (
         "trajectory_id", "system_id", "family_id", "sector", "variant", "drive_id", "role",
         "group", "paired_z_id", "recipe", "file", "sha256", "n_bytes")
-    assert manifest.ROLES == ("calibration", "pilot", "resolution")
+    assert manifest.ROLES == ("calibration", "pilot", "resolution", "dataset")
 
 
 def test_file_record_holds_name_hash_and_size_and_no_directory(tmp_path):

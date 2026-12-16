@@ -428,7 +428,7 @@ def test_recipes_does_not_import_idea():
             imported.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
-    assert imported == {"__future__", "typing", "numpy", "schema"}
+    assert imported == {"__future__", "pathlib", "typing", "numpy", "schema"}
 
 
 # Box study. Expected values are written out from section 1 of box_protocol.md, or parsed from

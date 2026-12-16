@@ -1,0 +1,1401 @@
+{
+ "status": "RUN",
+ "complete": true,
+ "reviewer": "claude-numerics",
+ "reviewed_code_sha": "6a9aad6a316bab358134be3330c6ae1793c26f7c",
+ "checker_code_sha": "6a9aad6a316bab358134be3330c6ae1793c26f7c",
+ "run_id": "lw-001",
+ "check_id": "check-001",
+ "blind": true,
+ "disclosures": [
+  "Blind means that every prediction, the independent route and the hashes of its 36 outputs were frozen by commit (94d542d, 8b36ea8, 86a4bf2, ancestors of the measured revision) before any trajectory of this study existed. The run started at 08:56:38 UTC, six minutes after the last of them.",
+  "My own measures of the study, from my own densities, were sealed unread in scratch before the run. Their hashes are in the message of 86a4bf2 and matched when I opened them in part 2, after recording that the run and its check were unopened.",
+  "Not blind on three statements of the protocol itself: that the two boxes agreed under B+, that L and W put more density at the walls than B+ in the pilot, and that T+ and T- put less.",
+  "I reviewed box-001 earlier and carry four qualitative lessons from it in my notebook, one of them that a narrow bump or a change of depth emits more than a tilt.",
+  "Before opening anything in part 2 the lead told me that the check of lw-001 had passed, that the run was made as the protocol stands, and how the adapter works around a fault of iDEA 1.1.0.",
+  "In part 1 I opened the first 40 lines of conftest.py (fixture sizes, no values) and saw file names in the experiment and review directories.",
+  "The corruption expectations were written and hashed after I had read the checker and before any check of a corrupted copy ran. Section 7 of the predictions, frozen before the implementation existed, is scored beside them.",
+  "All but one corruption were checked by calling the checker's own check() in one process, with my references served from my frozen archives. The official check had recomputed those 36 references and found every hash equal. The unmodified control reproduced all 31 records and the pairs of the official outcome value for value, and one corruption was also run through the command. That full check gave the same failed check and the same first failure as the in-process one.",
+  "The lead was writing lw_notes.md while I worked. It is not under review. In the report I generated I saw its Finding row and the first lines of its estimate paragraph, and I did not check its wording.",
+  "In section 5 of my predictions and in my part-1 return I called the constant of the allowance sound but not tight. That was a misreading: 2 sqrt(M/N) bounds the change of D when the reference is replaced, which is twice the restricted distance, and sqrt(M/N) is the leading bound on that distance for either N. The constant is right."
+ ],
+ "predictions": {
+  "held": 32,
+  "missed": 4,
+  "not_testable": 5
+ },
+ "prediction_table": [
+  {
+   "id": "E1",
+   "prediction": "D between the boxes at sample 0 at round-off (candidate at most 1e-8, my route at most 1e-10)",
+   "verdict": "held",
+   "found": "Stored: at most 4.64e-14 over 18 pairs. My route: 1.3e-13."
+  },
+  {
+   "id": "E2",
+   "prediction": "Undriven runs stay at most 1e-8 from their first sample and between the boxes",
+   "verdict": "held",
+   "found": "Own first sample: at most 1.58e-13. Between the boxes: at most 4.64e-14."
+  },
+  {
+   "id": "E3",
+   "prediction": "Restricted distances are nested, 128 to 168 to 208 to 408 points to D",
+   "verdict": "held",
+   "found": "0 violations in 18 pairs, 641 samples and four steps of the chain."
+  },
+  {
+   "id": "E4",
+   "prediction": "D minus the restricted distance on 408 points equals the outside mass over 2N",
+   "verdict": "held",
+   "found": "Largest residual 8.13e-20, with the points at +-40.9 bohr counted as outside."
+  },
+  {
+   "id": "E5",
+   "prediction": "D is at least the outside mass over N, less the number slack",
+   "verdict": "held",
+   "found": "0 violations."
+  },
+  {
+   "id": "E6",
+   "prediction": "Triangle inequality between a stored density, mine and the other box",
+   "verdict": "held",
+   "found": "0 violations."
+  },
+  {
+   "id": "E7",
+   "prediction": "Sample 0 of the Z, L and W runs of one system and box is one ground state",
+   "verdict": "held",
+   "found": "Largest distance between them 0.00e+00: identical."
+  },
+  {
+   "id": "E8",
+   "prediction": "Causality: D at most 1e-9 through sample 112 and D on 128 points at most 1e-9 through sample 224",
+   "verdict": "held",
+   "found": "4.65e-14 through sample 112 and 3.00e-13 through sample 224."
+  },
+  {
+   "id": "E9",
+   "prediction": "D3 stays mirror symmetric under W and Z to 1e-9, and L breaks it",
+   "verdict": "held",
+   "found": "Asymmetry at most 8.11e-14 under W and Z, at least 1.43e-02 under L."
+  },
+  {
+   "id": "E10",
+   "prediction": "The work is negative at samples 1 to 20 of every driven run",
+   "verdict": "held",
+   "found": "Negative in all 24 driven runs, from the stored densities and drives alone."
+  },
+  {
+   "id": "E11",
+   "prediction": "First driven sample obeys the lattice double commutator within 2 % (one electron) and 10 % (two)",
+   "verdict": "held",
+   "found": "Largest miss 1.15 % for one electron and 1.19 % for two, 12 runs each."
+  },
+  {
+   "id": "F",
+   "prediction": "Floors: number and norm error at most 1e-10, smallest density not negative, lw.independent at most 1e-7",
+   "verdict": "held",
+   "found": "Number 6.04e-13, norm 3.16e-13, smallest density 4.95e-40, largest D against my route 2.02e-13 (A3.2e.g808.L, sample 443)."
+  },
+  {
+   "id": "P1",
+   "prediction": "L is not accepted; largest D 3e-4, range 6e-5 to 1.5e-3",
+   "verdict": "held",
+   "found": "Not accepted. Largest D 1.004e-03 (S3.2e, sample 636)."
+  },
+  {
+   "id": "P2",
+   "prediction": "W is not accepted, by less; largest D 2.5e-4, set by D3 or A3, range 5e-5 to 1e-3",
+   "verdict": "held",
+   "found": "Not accepted. Largest D 1.749e-04 (A3.2e, sample 632)."
+  },
+  {
+   "id": "P3a",
+   "prediction": "No system exceeds 1e-4 before 16 a.u. (sample 320)",
+   "verdict": "held",
+   "found": "Largest D before sample 320 is 7.47e-06."
+  },
+  {
+   "id": "P3b",
+   "prediction": "A first sample above 1e-4 lies between 20 and 31.5 a.u. for the limiting system",
+   "verdict": "held",
+   "found": "L: 20.50 a.u. (S3.2e). W: 23.35 a.u. (D3.2e)."
+  },
+  {
+   "id": "P3c",
+   "prediction": "That crossing falls while the second lobe returns (22 to 26 a.u.) or the first (29 to 32 a.u.)",
+   "verdict": "missed",
+   "found": "W at 23.35 a.u. is in the first window. L at 20.50 a.u. is in neither: 1.5 a.u. before the earlier one."
+  },
+  {
+   "id": "P4",
+   "prediction": "First sample above 1e-6: 8 to 20 a.u. under L and for D3 and A3 under W, 14 to 24 a.u. for S3 under W",
+   "verdict": "held",
+   "found": "L: 12.95 a.u. to 16.60 a.u. W on D3 and A3: 16.45 a.u. to 17.00 a.u. W on S3: 19.55 a.u. and 20.95 a.u."
+  },
+  {
+   "id": "P5",
+   "prediction": "The largest D of the limiting system of each drive is reached in the last 4 a.u. (samples 560 to 640)",
+   "verdict": "held",
+   "found": "Samples 636 (L, S3.2e), 632 (W, A3.2e, the largest) and 640 (W, D3.2e, the first to cross)."
+  },
+  {
+   "id": "P6a",
+   "prediction": "Largest mass beyond +-40.9 bohr under L, per system: 1e-5 to 3e-4",
+   "verdict": "missed",
+   "found": "2.64e-06 for A3.1e, below the range. The other five: 2.18e-05 to 2.30e-04."
+  },
+  {
+   "id": "P6b",
+   "prediction": "The same under W: 2e-6 to 2e-4",
+   "verdict": "held",
+   "found": "5.63e-06 to 9.03e-05."
+  },
+  {
+   "id": "P6c",
+   "prediction": "It is reached at or within 2 a.u. of the last sample",
+   "verdict": "held",
+   "found": "All twelve at sample 640."
+  },
+  {
+   "id": "P7a",
+   "prediction": "Largest under L: S3 with two electrons",
+   "verdict": "held",
+   "found": "S3.2e, 1.004e-03."
+  },
+  {
+   "id": "P7b",
+   "prediction": "S3 and D3 with one electron, D3 and A3 with two, within a factor 3 of it",
+   "verdict": "missed",
+   "found": "Ratios 1.79 to 3.04. D3.1e is 3.04 times below."
+  },
+  {
+   "id": "P7c",
+   "prediction": "A3 with one electron the smallest under L",
+   "verdict": "held",
+   "found": "A3.1e, 9.955e-05."
+  },
+  {
+   "id": "P7d",
+   "prediction": "Largest under W is D3 or A3, and S3 is the smallest in both sectors",
+   "verdict": "held",
+   "found": "Largest A3.2e (1.749e-04). S3: 4.94e-05 and 1.13e-04."
+  },
+  {
+   "id": "P7e",
+   "prediction": "Single pick under W: D3 with two electrons",
+   "verdict": "missed",
+   "found": "A3.2e is the largest (1.749e-04); D3.2e reaches 1.382e-04 and is the first to cross."
+  },
+  {
+   "id": "P8a",
+   "prediction": "Allowance for 408 points under L about 1.5e-3, range 2e-4 to 5e-3",
+   "verdict": "held",
+   "found": "1.401e-03 (S3.1e, mass 4.90e-07)."
+  },
+  {
+   "id": "P8b",
+   "prediction": "The same under W about 8e-4 for the largest system, range 1e-4 to 3e-3",
+   "verdict": "held",
+   "found": "4.186e-04 (D3.1e, mass 4.38e-08)."
+  },
+  {
+   "id": "P8c",
+   "prediction": "D plus the allowance is above 1e-4 for both drives",
+   "verdict": "held",
+   "found": "2.377e-03 under L and 5.537e-04 under W."
+  },
+  {
+   "id": "P8d",
+   "prediction": "Allowance for 128 points: 2e-5 to 6e-4 under L, 2e-6 to 1e-4 under W",
+   "verdict": "held",
+   "found": "9.17e-05 under L and 5.86e-06 under W."
+  },
+  {
+   "id": "P9",
+   "prediction": "Largest D between a driven density and its own first sample: 2e-3 to 6e-2",
+   "verdict": "held",
+   "found": "7.19e-03 to 2.03e-02 over the twelve."
+  },
+  {
+   "id": "P10",
+   "prediction": "Every mandatory check passes with two orders to spare, lw.independent at most 1e-7",
+   "verdict": "held",
+   "found": "PASS. lw.initial 4.64e-14, lw.undriven 4.64e-14, stationarity 1.58e-13, number 6.31e-13, lw.independent 2.02e-13."
+  },
+  {
+   "id": "P11a",
+   "prediction": "At the largest D of the limiting system under L, at least 0.3 of it is on the central 128 points",
+   "verdict": "held",
+   "found": "0.86."
+  },
+  {
+   "id": "P11b",
+   "prediction": "Before 16 a.u. the distance on the central 128 points stays at most 1e-6",
+   "verdict": "held",
+   "found": "Largest value before sample 320 is 9.79e-07: held by 2 %."
+  },
+  {
+   "id": "sec5",
+   "prediction": "The error of the +-80.9 bohr box inside +-40.9 bohr is 1e-7 to 3e-6",
+   "verdict": "held",
+   "found": "Against walls at +-108.9 bohr, on the central 408 points: 1.22e-07 to 1.52e-06 under L, 1.12e-09 to 7.15e-08 under W. Held at the upper end; under W it is below my lower end."
+  },
+  {
+   "id": "sec3",
+   "prediction": "Populations per wavenumber of section 3 (the mechanism table)",
+   "verdict": "not testable",
+   "found": "No stored quantity or plantable data fault tests it. The totals agree within a factor 2 with the mass beyond +-12.9 bohr at 32 a.u."
+  },
+  {
+   "id": "sec6a",
+   "prediction": "Section 6: a central block misaligned in the comparison is seen by lw.initial",
+   "verdict": "not testable",
+   "found": "No stored quantity or plantable data fault tests it. The comparison code refuses grids that are not nested, so the fault cannot be planted in data."
+  },
+  {
+   "id": "sec6b",
+   "prediction": "Section 6: an unconverged ground state of one box is seen by four checks",
+   "verdict": "not testable",
+   "found": "No stored quantity or plantable data fault tests it. Not planted."
+  },
+  {
+   "id": "sec6c",
+   "prediction": "Section 6: a wrong N in the divisor of D is seen by nothing",
+   "verdict": "not testable",
+   "found": "No stored quantity or plantable data fault tests it. A fault of the code, not of the data. By reading and by recomputation the divisor is 2N in both sectors."
+  },
+  {
+   "id": "sec6d",
+   "prediction": "Section 6: a convention shared by the recipe and my builder is seen by nothing",
+   "verdict": "not testable",
+   "found": "No stored quantity or plantable data fault tests it. By construction. The two reference-free guards (E10, E11) hold on the stored arrays."
+  }
+ ],
+ "corruptions": [
+  {
+   "name": "K0-control",
+   "expected": "nothing; row for row the official outcome",
+   "expected_after_reading_the_checker": [],
+   "failed_checks": [],
+   "verdict": "PASS",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {},
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K1-drive-late-stored-u",
+   "expected": "recipe equality alone (lw.independent too if it compares u)",
+   "expected_after_reading_the_checker": [
+    "input.u"
+   ],
+   "failed_checks": [
+    "input.u"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "input.u": {
+     "case": "S3.1e.g408.L",
+     "step": null,
+     "time_au": null,
+     "value": 0.07868855420313024
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K10-large-box-is-the-small-one",
+   "expected": "lw.independent on the g808 case alone, first failing where the boxes depart; the measured D reads zero and the rule accepts for that system",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.2e.g808.L",
+     "step": 259,
+     "time_au": 12.950000000000001,
+     "value": 1.0070979382618253e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K10b-all-W-large-boxes-are-small",
+   "expected": "not in section 7; added for the reader",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "D3.2e.g808.W",
+     "step": 329,
+     "time_au": 16.45,
+     "value": 1.0089940102578708e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K10c-K10-with-stale-manifest",
+   "expected": "a rewritten archive also fails any hash or manifest row",
+   "expected_after_reading_the_checker": [
+    "storage.manifest",
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "storage.manifest",
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.2e.g808.L",
+     "step": 259,
+     "time_au": 12.950000000000001,
+     "value": 1.0070979382618253e-06
+    },
+    "storage.manifest": {
+     "case": "run",
+     "reason": "trajectories/S3.2e.g808.L.npz: SHA-256 839a9d488b8d7c8a3233cf809f8ec277e1b538e681316d5c5e0fd1d7f4550bd0, manifest says 76d4f3beb8b386e4aae534129a807d4097fbb7a0900c7e2e6f795d45f152a47c",
+     "step": null,
+     "time_au": null,
+     "value": 1.0
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K11a-trajectory-removed",
+   "expected": "coverage alone",
+   "expected_after_reading_the_checker": [
+    "output.number",
+    "lw.independent",
+    "lw.initial",
+    "coverage.missing"
+   ],
+   "failed_checks": [
+    "output.number",
+    "lw.independent",
+    "lw.initial",
+    "coverage.missing"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": false,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "coverage.missing": {
+     "case": "run",
+     "reason": "A3.1e.g408.W",
+     "step": null,
+     "time_au": null,
+     "value": 1.0
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K11b-37th-trajectory",
+   "expected": "coverage alone",
+   "expected_after_reading_the_checker": [
+    "coverage.unexpected"
+   ],
+   "failed_checks": [
+    "coverage.unexpected"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "coverage.unexpected": {
+     "case": "run",
+     "reason": "S3.1e.g408.T+",
+     "step": null,
+     "time_au": null,
+     "value": 1.0
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K12-state-like-file",
+   "expected": "storage audit alone",
+   "expected_after_reading_the_checker": [
+    "storage.state_files",
+    "storage.problems"
+   ],
+   "failed_checks": [
+    "storage.state_files",
+    "storage.problems"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "storage.problems": {
+     "case": "run",
+     "reason": "psi_final.npy: not part of the run layout (npy content; array: float64, shape (64, 64))",
+     "step": null,
+     "time_au": null,
+     "value": 1.0
+    },
+    "storage.state_files": {
+     "case": "run",
+     "step": null,
+     "time_au": null,
+     "value": 1.0
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K13-negative-density",
+   "expected": "smallest density alone",
+   "expected_after_reading_the_checker": [
+    "output.min_density"
+   ],
+   "failed_checks": [
+    "output.min_density"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "output.min_density": {
+     "case": "S3.1e.g808.Z",
+     "step": 300,
+     "time_au": 15.0,
+     "value": -2e-12
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K14-v0-2e-12",
+   "expected": "recipe equality alone",
+   "expected_after_reading_the_checker": [
+    "input.v0"
+   ],
+   "failed_checks": [
+    "input.v0"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "input.v0": {
+     "case": "D3.1e.g408.W",
+     "step": null,
+     "time_au": null,
+     "value": 2.0030643810287074e-12
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K14m-v0-0.5e-12",
+   "expected": "nothing",
+   "expected_after_reading_the_checker": [],
+   "failed_checks": [],
+   "verdict": "PASS",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {},
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K15-second-revision",
+   "expected": "one source revision alone",
+   "expected_after_reading_the_checker": [
+    "provenance.revisions"
+   ],
+   "failed_checks": [
+    "provenance.revisions"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "provenance.revisions": {
+     "case": "run",
+     "reason": "0000000, 6a9aad6",
+     "step": null,
+     "time_au": null,
+     "value": 2.0
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K16-small-box-is-the-central-block-of-the-large",
+   "expected": "section 6 of the predictions: number check yes (M_out missing), lw.independent yes, rule reads M_out/(2N), too small",
+   "expected_after_reading_the_checker": [
+    "output.number",
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "output.number",
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.2e.g408.L",
+     "step": 264,
+     "time_au": 13.200000000000001,
+     "value": 1.0413345457803007e-06
+    },
+    "output.number": {
+     "case": "S3.2e.g408.L",
+     "step": 199,
+     "time_au": 9.950000000000001,
+     "value": 1.042534902850889e-08
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K17-K10-with-only-the-one-electron-cases-frozen",
+   "expected": "section 6: a fault that leaves the particle number alone is seen by lw.independent only; for a case I do not freeze it is seen by nothing",
+   "expected_after_reading_the_checker": [],
+   "failed_checks": [],
+   "verdict": "PASS",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {},
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K2-density-one-interval-late",
+   "expected": "lw.independent alone, first at sample 1, D there 5e-5 to 2e-4",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.1e.g408.L",
+     "step": 1,
+     "time_au": 0.05,
+     "value": 8.259368002078744e-05
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K3-sign-of-W",
+   "expected": "lw.independent alone, first at sample 1",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "D3.1e.g808.W",
+     "step": 1,
+     "time_au": 0.05,
+     "value": 8.478524454639428e-05
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K4-amplitude-1pc",
+   "expected": "lw.independent alone (D about 1 % of the response, 1e-5 to 1e-3)",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "A3.1e.g408.L",
+     "step": 5,
+     "time_au": 0.25,
+     "value": 1.176057056122297e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K5-number-loss",
+   "expected": "particle number alone",
+   "expected_after_reading_the_checker": [
+    "output.number"
+   ],
+   "failed_checks": [
+    "output.number"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "output.number": {
+     "case": "S3.2e.g808.W",
+     "step": 400,
+     "time_au": 20.0,
+     "value": 1.499967194895646e-08
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K5m-number-loss-below",
+   "expected": "nothing",
+   "expected_after_reading_the_checker": [],
+   "failed_checks": [],
+   "verdict": "PASS",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {},
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K6-pair-move-2e-6",
+   "expected": "lw.independent alone",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.2e.g408.L",
+     "step": 600,
+     "time_au": 30.0,
+     "value": 2.000000101561467e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K6m-pair-move-0.5e-6",
+   "expected": "nothing",
+   "expected_after_reading_the_checker": [],
+   "failed_checks": [],
+   "verdict": "PASS",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {},
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K7-initial-opposite",
+   "expected": "lw.initial alone",
+   "expected_after_reading_the_checker": [
+    "lw.initial"
+   ],
+   "failed_checks": [
+    "lw.initial"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.initial": {
+     "case": "D3.2e.g408|g808.L",
+     "step": 0,
+     "time_au": 0.0,
+     "value": 1.2000000024998085e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K8-undriven-opposite",
+   "expected": "lw.undriven alone",
+   "expected_after_reading_the_checker": [
+    "lw.undriven"
+   ],
+   "failed_checks": [
+    "lw.undriven"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.undriven": {
+     "case": "A3.1e.g408|g808.Z",
+     "step": 500,
+     "time_au": 25.0,
+     "value": 1.2000000073998496e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K9-undriven-one-box",
+   "expected": "Z stationarity, lw.undriven and lw.independent together",
+   "expected_after_reading_the_checker": [
+    "stationarity",
+    "lw.independent",
+    "lw.undriven"
+   ],
+   "failed_checks": [
+    "stationarity",
+    "lw.independent",
+    "lw.undriven"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "A3.2e.g408.Z",
+     "step": 500,
+     "time_au": 25.0,
+     "value": 1.2000001193174805e-06
+    },
+    "lw.undriven": {
+     "case": "A3.2e.g408|g808.Z",
+     "step": 500,
+     "time_au": 25.0,
+     "value": 1.2000000032863072e-06
+    },
+    "stationarity": {
+     "case": "A3.2e.g408.Z",
+     "step": 500,
+     "time_au": 25.0,
+     "value": 1.2000000701685892e-06
+    }
+   },
+   "how": "the checker's check() in one process, references served from the reviewer's frozen archives"
+  },
+  {
+   "name": "K10-large-box-is-the-small-one (full check through the command)",
+   "expected": "lw.independent on the g808 case alone, first failing where the boxes depart; the measured D reads zero and the rule accepts for that system",
+   "expected_after_reading_the_checker": [
+    "lw.independent"
+   ],
+   "failed_checks": [
+    "lw.independent"
+   ],
+   "verdict": "REVIEW",
+   "as_expected": true,
+   "as_expected_after_reading": true,
+   "first_failures": {
+    "lw.independent": {
+     "case": "S3.2e.g808.L",
+     "step": 259,
+     "time_au": 12.950000000000001,
+     "value": 1.0070979382618253e-06
+    }
+   },
+   "how": "python experiments/E001/check.py --stage lw --run-dir <copy>, exit status 1",
+   "equal_to_the_in_process_check": true
+  },
+  {
+   "name": "R1-table-edited (report reader)",
+   "expected": "one lw.distance value changed in residuals.csv, outcome untouched: the table condition is NOT MET and the rule is not read from the edited table",
+   "failed_checks": [
+    "report: the table is not the file the check hashed"
+   ],
+   "caught": true,
+   "as_expected": true,
+   "how": "lw_report.build or box.first_crossing in one process"
+  },
+  {
+   "name": "R2-table-and-recorded-hash-edited (report reader)",
+   "expected": "W distances scaled below the level in residuals.csv and residuals_sha256 and residual rows updated in outcome.json: NOT caught, the report says W ACCEPTED (nothing signs outcome.json; the clean-clone reproduction is the guard)",
+   "failed_checks": [],
+   "caught": false,
+   "as_expected": true,
+   "how": "lw_report.build or box.first_crossing in one process"
+  },
+  {
+   "name": "R3-series-not-whole (report reader)",
+   "expected": "one lw.distance row of S3.2e L removed, hash and row count updated: L is NOT RUN (a frame is absent) and the coverage condition is NOT MET",
+   "failed_checks": [
+    "report: lw.distance has 7,691 rows where the check recorded 7,692"
+   ],
+   "caught": true,
+   "as_expected": true,
+   "how": "lw_report.build or box.first_crossing in one process"
+  },
+  {
+   "name": "R4-rounding-at-the-level (report reader)",
+   "expected": "a distance of 1.00000000004e-4 is printed as 1.000000000e-04 and read back as inside the level: the report's rule accepts where the check's own crossing says exceeded (defect, not caught)",
+   "failed_checks": [],
+   "caught": false,
+   "as_expected": true,
+   "how": "lw_report.build or box.first_crossing in one process"
+  }
+ ],
+ "blind_spots": [
+  "A reading of the brief shared by the recipe and my drive builder (the centre cR + 0.5, 0.55 as the width w, the sign of W) would pass every comparison. The two guards that need no reference hold on the stored arrays: the work is negative during the pulse in all 24 driven runs, and the first driven sample obeys the lattice double commutator within 1.2 %.",
+  "lw.independent is the only mandatory check that sees a comparison box that is secretly the small one, and lw.independent_cases would pass with a single case compared. In this run all 36 were compared.",
+  "The distance between the boxes, the restricted distances, the masses, the crossings, the allowance and the rule are computed outside the mandatory checks. I recomputed all of them from the stored densities.",
+  "Nothing signs outcome.json. A table edited together with the hash recorded for it is read as genuine, and the allowance, the masses and the wall populations are read from outcome.json alone. The clean-clone reproduction is the guard.",
+  "The report prints the rule's answer even when the check failed. The verdict and the conditions are the guard.",
+  "The spacing and the time step are shared by the candidate and by my route. The study speaks for this lattice, whose speed limit is 5 bohr per a.u.",
+  "Admissions are read from the run record. The independent evidence for the twelve ground states is lw.initial and lw.independent at sample 0.",
+  "The larger box of my own diagnostic comes from my route alone. On the two boxes both codes computed, they agree to 2.0e-13."
+ ],
+ "recommendation": "pass",
+ "summary": "Recommendation: pass for run lw-001 and its check-001. All 36 stored densities agree with the reviewer's independent route to 2.0e-13, and the distances, crossings, masses, allowances and the answer of the rule recomputed from the stored densities with the reviewer's own code agree with the check and with the report, which find the box not accepted for L (D reaches 1.0e-03, last sample inside the level at 20.45 a.u.) nor for W (1.7e-04, 23.30 a.u.). Measured directly against a box with walls at +-108.9 bohr, the +-80.9 bohr run is within 1.5e-06 (L) and 7.1e-08 (W) on the production grid, so the comparison box was adequate and no crossing sample changes.",
+ "freezes": {
+  "predictions": "94d542d7662237540cd20544546fe7dc97599255",
+  "independent_route": "8b36ea8f3500303f1a1a0ed40d0fb819b5fa403e",
+  "output_hashes": "86a4bf24f65d2e09e778cc9af7cf97fd6bb552ff",
+  "sealed_measures_sha256": {
+   "lw_own_measures.json": "8a199acb9cac0f42443dd1ef4c397aa2518edfb77bbab3f22894c4af3c937757",
+   "lw_own_measures_series.npz": "4b403d0cf0f5c810e3e6cff6f101a84c15bf076467e33930cbd2ddcb320e934a"
+  },
+  "corruption_expectations_sha256": [
+   "261caa786b72e7b387193e4922cd5da19eca2ef80104921198f044a6a7c3a76d",
+   "2f4aeea9f481859e579eea51c200e6468b4072c1b8e6813fbe12a6a86838e696"
+  ]
+ },
+ "recomputation": {
+  "against_outcome_pairs": {
+   "numbers": 330,
+   "differences": [],
+   "tolerance": "1e-12 relative"
+  },
+  "against_residual_table": {
+   "bad_frames": 0,
+   "bad_times": 0,
+   "outside_print_precision": 5,
+   "rows": 53844,
+   "series": 84,
+   "series_left_in_table": 0,
+   "worst_absolute": 4.628263917949571e-13,
+   "worst_relative": 4.974575670891966e-10,
+   "note": "lw.distance, lw.restricted and lw.escape, 84 series. The table prints ten digits, so agreement is capped at 5e-10 relative. Five rows differ in the last printed digit, each by a rounding tie."
+  },
+  "against_report_metrics": {
+   "numbers": 330,
+   "differences": [
+    "limiting system of the first sample above 1e-6 on the central 168 points under L: a three-way tie at sample 319 (D3.1e, D3.2e, S3.2e); the report names S3.2e"
+   ]
+  },
+  "stored_against_sealed_own_measures": {
+   "largest_difference_of_any_D": 4.915236561330456e-14
+  },
+  "agrees_through_is_the_last_sample_inside": true
+ },
+ "rule": {
+  "L": {
+   "accepted": false,
+   "first_above_1e-04": 410,
+   "first_above_1e-06": 259,
+   "largest_allowance": 0.0014006068562241424,
+   "largest_allowance_system": "S3.1e",
+   "largest_d": 0.0010038357044628264,
+   "largest_step": 636,
+   "largest_system": "S3.2e",
+   "last_inside_1e-04": 409,
+   "last_inside_1e-06": 258,
+   "limiting_1e-04": "S3.2e",
+   "limiting_1e-06": "S3.2e",
+   "with_allowance": 0.0023771274733927392,
+   "with_allowance_system": "S3.2e",
+   "from_sealed_own_densities": {
+    "accepted": false,
+    "largest_D": 0.0010038357044607849,
+    "largest_allowance_a40.9": 0.0014006068562255579,
+    "largest_system": "S3.2e",
+    "last_sample_inside_1e-4": 409
+   }
+  },
+  "W": {
+   "accepted": false,
+   "first_above_1e-04": 467,
+   "first_above_1e-06": 329,
+   "largest_allowance": 0.00041860645639103274,
+   "largest_allowance_system": "D3.1e",
+   "largest_d": 0.00017494304656170918,
+   "largest_step": 632,
+   "largest_system": "A3.2e",
+   "last_inside_1e-04": 466,
+   "last_inside_1e-06": 328,
+   "limiting_1e-04": "D3.2e",
+   "limiting_1e-06": "D3.2e",
+   "with_allowance": 0.000553654861280301,
+   "with_allowance_system": "D3.1e",
+   "from_sealed_own_densities": {
+    "accepted": false,
+    "largest_D": 0.00017494304656235995,
+    "largest_allowance_a40.9": 0.00041860645638961086,
+    "largest_system": "A3.2e",
+    "last_sample_inside_1e-4": 466
+   }
+  }
+ },
+ "comparison_box": {
+  "status": "the reviewer's own diagnostic, outside the protocol",
+  "larger_box": "1,088 points, walls at +-108.9 bohr, by the reviewer's independent route (box_independent propagators, lw_independent drives). By the lattice speed limit nothing shed within +-12.9 bohr can be back inside +-40.9 bohr before 32.8 a.u.",
+  "compared_with": "the stored densities of lw-001",
+  "cases": {
+   "A3.1e.L": {
+    "g808_against_larger": {
+     "central_408_max": 1.2212427200792703e-07,
+     "central_408_sample": 639,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 9.333722393527135e-08,
+     "central_128_sample": 639,
+     "whole_grid_D_max": 2.93447197853678e-07
+    },
+    "g408_against_larger": {
+     "D_max": 9.955032372525291e-05,
+     "D_sample": 640,
+     "first_above_1e-6": 332,
+     "first_above_1e-4": null,
+     "central_128_max": 9.593671033531228e-05
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 5.700893244122904e-09
+   },
+   "A3.1e.W": {
+    "g808_against_larger": {
+     "central_408_max": 5.399714150331361e-08,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 7.594017149054951e-09,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 5.328821294229841e-07
+    },
+    "g408_against_larger": {
+     "D_max": 0.0001712500171527076,
+     "D_sample": 640,
+     "first_above_1e-6": 340,
+     "first_above_1e-4": 499,
+     "central_128_max": 0.0001382009589112169
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 6.418749415987822e-09
+   },
+   "A3.2e.L": {
+    "g808_against_larger": {
+     "central_408_max": 5.541547501205955e-07,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 3.367467314481671e-07,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 1.8428123527372883e-06
+    },
+    "g408_against_larger": {
+     "D_max": 0.00035854452993262884,
+     "D_sample": 631,
+     "first_above_1e-6": 305,
+     "first_above_1e-4": 436,
+     "central_128_max": 0.000333384586413488
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 6.220786513485448e-08
+   },
+   "A3.2e.W": {
+    "g808_against_larger": {
+     "central_408_max": 6.879944794283882e-08,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 6.218816174022353e-09,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 7.258023433898108e-07
+    },
+    "g408_against_larger": {
+     "D_max": 0.00017493360330693932,
+     "D_sample": 632,
+     "first_above_1e-6": 334,
+     "first_above_1e-4": 485,
+     "central_128_max": 0.00012151528199772907
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.2654744139303092e-08
+   },
+   "D3.1e.L": {
+    "g808_against_larger": {
+     "central_408_max": 8.951176667044864e-07,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 6.162542327078824e-07,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 2.4649467654186206e-06
+    },
+    "g408_against_larger": {
+     "D_max": 0.0003307799305068182,
+     "D_sample": 635,
+     "first_above_1e-6": 294,
+     "first_above_1e-4": 428,
+     "central_128_max": 0.00030209540925276525
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 6.387591616014918e-08
+   },
+   "D3.1e.W": {
+    "g808_against_larger": {
+     "central_408_max": 5.3439091605993204e-08,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 6.450997488010381e-09,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 5.722270117199112e-07
+    },
+    "g408_against_larger": {
+     "D_max": 0.00013504837557438558,
+     "D_sample": 509,
+     "first_above_1e-6": 338,
+     "first_above_1e-4": 472,
+     "central_128_max": 0.00012241428712941746
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 7.799751546781579e-09
+   },
+   "D3.2e.L": {
+    "g808_against_larger": {
+     "central_408_max": 1.0405064465263335e-06,
+     "central_408_sample": 639,
+     "central_408_first_above_1e-6": 639,
+     "central_128_max": 6.393930570785164e-07,
+     "central_128_sample": 639,
+     "whole_grid_D_max": 3.3992500315992715e-06
+    },
+    "g408_against_larger": {
+     "D_max": 0.00045605663154341136,
+     "D_sample": 635,
+     "first_above_1e-6": 281,
+     "first_above_1e-4": 428,
+     "central_128_max": 0.0004145072773675625
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.0178329838212092e-07
+   },
+   "D3.2e.W": {
+    "g808_against_larger": {
+     "central_408_max": 7.149391781574295e-08,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 8.06713909853494e-09,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 8.557595299471614e-07
+    },
+    "g408_against_larger": {
+     "D_max": 0.0001382446409570618,
+     "D_sample": 640,
+     "first_above_1e-6": 329,
+     "first_above_1e-4": 467,
+     "central_128_max": 0.00010837552906090333
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.1569708150728497e-08
+   },
+   "S3.1e.L": {
+    "g808_against_larger": {
+     "central_408_max": 1.0433892793773578e-06,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": 639,
+     "central_128_max": 3.492605807750551e-07,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 5.165291752414256e-06
+    },
+    "g408_against_larger": {
+     "D_max": 0.0005617914001679068,
+     "D_sample": 636,
+     "first_above_1e-6": 268,
+     "first_above_1e-4": 420,
+     "central_128_max": 0.00047913799103133683
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.0525572490807308e-07
+   },
+   "S3.1e.W": {
+    "g808_against_larger": {
+     "central_408_max": 1.1225699169448972e-09,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 7.44275060356724e-12,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 2.476515460028693e-08
+    },
+    "g408_against_larger": {
+     "D_max": 4.940211209534451e-05,
+     "D_sample": 636,
+     "first_above_1e-6": 419,
+     "first_above_1e-4": null,
+     "central_128_max": 4.0202833608457747e-05
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 6.773142746126616e-11
+   },
+   "S3.2e.L": {
+    "g808_against_larger": {
+     "central_408_max": 1.5189143365049793e-06,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": 632,
+     "central_128_max": 4.381873704098435e-07,
+     "central_128_sample": 640,
+     "whole_grid_D_max": 8.540018820237728e-06
+    },
+    "g408_against_larger": {
+     "D_max": 0.001003731830979614,
+     "D_sample": 636,
+     "first_above_1e-6": 259,
+     "first_above_1e-4": 410,
+     "central_128_max": 0.000865335225972223
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.0756340873660682e-07
+   },
+   "S3.2e.W": {
+    "g808_against_larger": {
+     "central_408_max": 2.133691192811716e-09,
+     "central_408_sample": 640,
+     "central_408_first_above_1e-6": null,
+     "central_128_max": 1.711644022282275e-11,
+     "central_128_sample": 638,
+     "whole_grid_D_max": 5.824398375472877e-08
+    },
+    "g408_against_larger": {
+     "D_max": 0.00011268647043367866,
+     "D_sample": 636,
+     "first_above_1e-6": 391,
+     "first_above_1e-4": 634,
+     "central_128_max": 8.6768201257558e-05
+    },
+    "largest_change_of_D_g408_when_g808_is_replaced": 1.5599378151785314e-10
+   }
+  },
+  "largest_error_of_g808_on_the_central_408_points": {
+   "L": {
+    "value": 1.5189143365049793e-06,
+    "system": "S3.2e"
+   },
+   "W": {
+    "value": 7.149391781574295e-08,
+    "system": "D3.2e"
+   }
+  },
+  "largest_error_of_g808_on_the_central_128_points": {
+   "L": 6.393930570785164e-07,
+   "W": 8.06713909853494e-09
+  },
+  "rule_read_against_the_larger_box": {
+   "L": {
+    "accepted": false,
+    "first_above_1e-4_sample": 410,
+    "limiting_system": "S3.2e",
+    "last_sample_inside_1e-4": 409,
+    "first_above_1e-6_sample": 259,
+    "largest_D": 0.001003731830979614,
+    "largest_system": "S3.2e",
+    "same_crossing_samples_as_against_g808": true
+   },
+   "W": {
+    "accepted": false,
+    "first_above_1e-4_sample": 467,
+    "limiting_system": "D3.2e",
+    "last_sample_inside_1e-4": 466,
+    "first_above_1e-6_sample": 329,
+    "largest_D": 0.00017493360330693932,
+    "largest_system": "A3.2e",
+    "same_crossing_samples_as_against_g808": true
+   }
+  },
+  "largest_change_of_any_D_g408": 1.0756340873660682e-07,
+  "one_electron_against_160.9_bohr": {
+   "A3.1e.L": {
+    "central_408_max_against_160.9": 1.2212427611513905e-07,
+    "central_408_max_against_108.9": 1.2212427200792703e-07,
+    "relative_difference": 3.363141342018123e-08
+   },
+   "A3.1e.W": {
+    "central_408_max_against_160.9": 5.399713337937553e-08,
+    "central_408_max_against_108.9": 5.399714150331361e-08,
+    "relative_difference": 1.504512844797356e-07
+   },
+   "D3.1e.L": {
+    "central_408_max_against_160.9": 8.951176670765824e-07,
+    "central_408_max_against_108.9": 8.951176667044864e-07,
+    "relative_difference": 4.1569502627603e-10
+   },
+   "D3.1e.W": {
+    "central_408_max_against_160.9": 5.343908870379238e-08,
+    "central_408_max_against_108.9": 5.3439091605993204e-08,
+    "relative_difference": 5.430857629090478e-08
+   },
+   "S3.1e.L": {
+    "central_408_max_against_160.9": 1.0433892803890584e-06,
+    "central_408_max_against_108.9": 1.0433892793773578e-06,
+    "relative_difference": 9.696290906364948e-10
+   },
+   "S3.1e.W": {
+    "central_408_max_against_160.9": 1.122578586303913e-09,
+    "central_408_max_against_108.9": 1.1225699169448972e-09,
+    "relative_difference": 7.722719034199067e-06
+   }
+  },
+  "cost": {
+   "two_electron_cpu_s_per_trajectory_under_load": [
+    134,
+    153,
+    176,
+    136,
+    181,
+    153
+   ],
+   "peak_gib": 2.461353302001953,
+   "note": "measured while a clean-clone reproduction and my own checks ran on the same machine"
+  }
+ },
+ "workaround": {
+  "agree": true,
+  "fault_reproduced": "ValueError: operands could not be broadcast together with shapes (1,576) (1,573) ",
+  "hamiltonian_bitwise_equal_small_system": true,
+  "state_bitwise_equal_with_1e-300_or_1e-20_at_the_last_point": true,
+  "state_change_with_1e-8_there": 8.809792818357162e-13,
+  "adapter_against_dense_subspace_route_D": 9.964187377385907e-15,
+  "driven_diagonal_bitwise_equal_on_the_12_two_electron_cases": true,
+  "cases_the_workaround_touches": 10,
+  "smallest_diagonal_entry_ha": 45.417206785714356,
+  "stored_drive_equals_reviewer_drive_exactly": "36 of 36",
+  "lw_independent_largest_D": 2.0240915090043487e-13
+ },
+ "defects": [
+  {
+   "file": "experiments/E001/check.py",
+   "lines": "1485-1488",
+   "severity": "medium for a later run, none for this one",
+   "defect": "lw.independent_cases is held to at least 1 compared case, not to the cases the reviewer froze (36 lines in review/lw_independent_outputs.sha256) or to the 36 the stage plans.",
+   "failing_input": "lw_independent.CASES cut to its 18 one-electron cases, and the stored density of S3.2e.g808.L replaced by the zero-extended density of S3.2e.g408.L (manifest kept consistent).",
+   "observed": "verdict PASS, no failed check, lw.independent_cases = 18, frozen hashes all match, D(g408, g808) of S3.2e under L reads 0.0.",
+   "this_run": "not affected: 36 of 36 were compared and the report states the count"
+  },
+  {
+   "file": "experiments/E001/lw_report.py",
+   "lines": "163-216 and 504-510",
+   "severity": "low",
+   "defect": "The rule's answer is read from the table and printed whatever the verdict of the check that wrote the table. The verdict line and the conditions are the only guard.",
+   "failing_input": "The six stored g808 densities under W replaced by the zero-extended g408 densities.",
+   "observed": "check verdict REVIEW (lw.independent fails), conditions numerical and independent NOT MET, and the report still gives W as ACCEPTED: \"accepted: D stays within 10⁻⁴ at every sample, with a largest value of 0 (S3.1e at 0.00 a.u.)\".",
+   "this_run": "not affected: the check passed"
+  },
+  {
+   "file": "experiments/E001/blocks.py and experiments/E001/lw_report.py",
+   "lines": "blocks.py 275, lw_report.py 105",
+   "severity": "low",
+   "defect": "The table holds ten significant digits and the report takes the rule from the table, so a distance up to 5e-10 (relative) above the level is read as inside it, while the check's own crossing in outcome.json says exceeded.",
+   "failing_input": "A distance of 1.00000000004e-4 at one sample.",
+   "observed": "printed as 1.000000000e-04; crossing from full precision at sample 1, from the printed value none.",
+   "this_run": "not affected: no stored distance comes closer to 1e-4 than 1.8e-05 (relative) or to 1e-6 than 7.8e-05"
+  },
+  {
+   "file": "experiments/E001/lw_report.py",
+   "lines": "196-205 and 616-620",
+   "severity": "wording",
+   "defect": "\"Largest D plus allowance\" is the largest sum over systems of a system's own D and its own allowance, printed after the largest allowance of what can be another system. The three numbers in the sentence do not add up.",
+   "failing_input": "lw-001 itself, drive W.",
+   "observed": "allowance 4.186e-04 (D3.1e), largest D 1.749e-04 (A3.2e), printed sum 5.537e-04 (D3.1e); the two printed terms add to 5.935e-04.",
+   "this_run": "no effect on the statement that the sum is above 1e-4"
+  },
+  {
+   "file": "experiments/E001/lw_report.py",
+   "lines": "146 (one line)",
+   "severity": "wording",
+   "defect": "When several systems first exceed a level at the same sample, one is named as limiting by table order.",
+   "failing_input": "lw-001, drive L, central 168 points, level 1e-6.",
+   "observed": "D3.1e, D3.2e and S3.2e all cross at sample 319; the report names S3.2e.",
+   "this_run": "one label in one row of the restricted table"
+  }
+ ],
+ "reader": {
+  "R4-rounding-at-the-level": {
+   "above_level": true,
+   "crossing_from_full_precision": 1,
+   "crossing_from_printed_value": null,
+   "printed": "1.000000000e-04",
+   "value": 0.000100000000004
+  },
+  "R5-level-entry": {
+   "at_sample_0": {
+    "exceeded": true,
+    "first_above_step": 0,
+    "inside_through_au": null,
+    "last_inside_step": null
+   },
+   "exactly_at_level": {
+    "exceeded": false,
+    "last_inside_step": 640
+   },
+   "never": {
+    "exceeded": false,
+    "inside_through_au": 32.0,
+    "last_inside_step": 640
+   },
+   "one_spike_at_100": {
+    "exceeded": true,
+    "first_above_step": 100,
+    "inside_through_au": 4.95,
+    "last_inside_step": 99,
+    "limiting_system": "a"
+   }
+  },
+  "R6-scorecard": {
+   "another check": {
+    "condition": "NOT RUN",
+    "note": "no scorecard reviews this calibration and check: scorecard-lw.json reviewed something else (check_id is check-002, not check-001)"
+   },
+   "another revision": {
+    "condition": "NOT RUN",
+    "note": "no scorecard reviews this calibration and check: scorecard-lw.json reviewed something else (reviewed_code_sha is 000000000000, not 6a9aad6a316b)"
+   },
+   "incomplete": {
+    "condition": "NOT MET",
+    "note": "the review is recorded as incomplete"
+   },
+   "pass": {
+    "condition": "MET",
+    "note": "the reviewer recommends: pass"
+   },
+   "pass with reservations": {
+    "condition": "NOT MET",
+    "note": "the reviewer recommends: pass with reservations"
+   }
+  }
+ },
+ "scoring_rule": "A range counts as missed when any system falls outside it. A floor counts as held when the value is at or below its upper end. Section 7 of the predictions is scored under corruptions.",
+ "compute": {
+  "cpu_s_measured_under_load": {
+   "comparison_box": 954,
+   "full_check_through_the_command": 888,
+   "in_process_checks_and_reader": 85,
+   "recomputation_and_report": 8
+  },
+  "note": "A clean-clone reproduction ran on the same machine, and my two long jobs ran side by side. On an idle machine a two-electron trajectory on 1,088 points costs about 105 s and the full check about 600 s."
+ },
+ "evidence_trail": {
+  "run_sessions": 1,
+  "run_code_dirty": false,
+  "checker_code_dirty": false,
+  "protocol_sha256": "d8cd0bc7eb9265e0a4565b5e3a2692c2d933947ebcbcab1cbb834f147ece9805",
+  "brief_sha256": "c6423f6f17973c915ec850af63e4773f7b006e666056a907f30a3af57d620fca",
+  "protocol_and_brief_unchanged_since_the_protocol_commit": true,
+  "archives_matching_manifest_and_record": "36 of 36",
+  "check_references_matching_committed_hashes": "36 of 36",
+  "tolerances": "as in lw_protocol.md section 4: D 1e-6, number and norm 1e-8, density -1e-12, inputs 1e-12"
+ }
+}

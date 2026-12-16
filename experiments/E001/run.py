@@ -5,9 +5,12 @@ Run from the project root, from a clean tree, with a fresh run directory:
     python experiments/E001/run.py --stage a --run-dir runs/E001/cal-001
     python experiments/E001/run.py --stage b --run-dir runs/E001/pilot-001 --calibration runs/E001/cal-001
     python experiments/E001/run.py --stage box --run-dir runs/E001/box-001 --pilot runs/E001/pilot-001
+    python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-001-a --shard 0/2
 
 Stage a is the calibration of section 3 of brief.md and stage b the pilot of section 4. Stage
-box generates the larger boxes of box_protocol.md for the sentinel systems. Each trajectory is
+box generates the larger boxes of box_protocol.md for the sentinel systems. Stage v1 generates
+Dataset v1 of v1_protocol.md, and --shard I/N takes every N-th family of it starting at the
+I-th, so that N processes, each with its own run directory, share the work. Each trajectory is
 propagated in RAM, reduced to densities and diagnostics, and written as one archive through
 the strict writer. No wavefunction reaches the disk. Hartree atomic units.
 
@@ -57,9 +60,15 @@ log = logging.getLogger("e001.run")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BRIEF = Path(__file__).with_name("brief.md")
 PROTOCOL = Path(__file__).with_name("box_protocol.md")
+LW_PROTOCOL = Path(__file__).with_name("lw_protocol.md")
+V1_PROTOCOL = Path(__file__).with_name("v1_protocol.md")
+# The stages that follow a protocol of their own, and the file that states it.
+STAGE_PROTOCOL = {"box": PROTOCOL, "lw": LW_PROTOCOL, "v1": V1_PROTOCOL}
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
-STAGES = ("a", "b", "box")
+STAGES = ("a", "b", "box", "lw", "v1")
 NOMINAL_VARIANT = "nom"
+# The grid on which a failed admission in either sector quarantines the whole matched family.
+MATCHED_VARIANT = {"v1": recipes.V1_VARIANT}
 PREREQUISITE_KEYS = ("run_id", "manifest_sha256", "source_revision")
 
 
@@ -150,11 +159,37 @@ def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case
         return recipes.stage_b_cases(family_filter)
     if stage == "box":
         return recipes.box_cases(family_filter)
+    if stage == "lw":
+        return recipes.lw_cases(family_filter)
+    if stage == "v1":
+        return recipes.v1_cases(family_filter)
     if stage != "a":
         raise ValueError(f"Unknown stage {stage!r}. Expected one of {STAGES}")
     if family_filter:
-        raise ValueError("--families applies to stages b and box only")
+        raise ValueError("--families applies to stages b, box, lw and v1 only")
     return recipes.stage_a_cases()
+
+
+def shard_families(stage: str, family_filter: tuple[str, ...] | None, text: str) -> tuple[str, ...]:
+    """Return the families of shard "I/N": every N-th family the stage plans, from the I-th.
+
+    The families are counted in the order of the plan, after `family_filter`, so the N shards
+    of a stage are disjoint and together hold every family. A shard is then an ordinary
+    partial run for the families returned.
+    """
+    if stage != "v1":
+        raise ValueError("--shard applies to stage v1 only")
+    try:
+        index, count = (int(part) for part in text.split("/"))
+    except ValueError:
+        raise ValueError(f"Not a shard: {text!r}. Expected I/N, for example 0/2") from None
+    if not 0 <= index < count:
+        raise ValueError(f"Not a shard: {text!r}. I must be at least 0 and less than N")
+    ordered = list(dict.fromkeys(case.family_id for case in plan(stage, family_filter)))
+    chosen = tuple(ordered[index::count])
+    if not chosen:
+        raise ValueError(f"Shard {text} of {len(ordered)} families is empty")
+    return chosen
 
 
 def existing_archives(trajectory_dir: Path) -> dict[str, dict]:
@@ -174,12 +209,13 @@ def existing_archives(trajectory_dir: Path) -> dict[str, dict]:
 
 
 def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict,
-             record_path: Path) -> None:
+             record_path: Path, matched_variant: str = NOMINAL_VARIANT) -> None:
     """Propagate and store every case not yet stored, family by family.
 
-    A family whose nominal ground state fails admission in either sector is quarantined whole:
-    none of its trajectories is written and its ID is kept with the reasons. A resolution
-    variant that fails admission loses only its own cases. Updates `record` in place.
+    A family whose ground state on `matched_variant` fails admission in either sector is
+    quarantined whole: none of its trajectories is written and its ID is kept with the
+    reasons. Another variant that fails admission loses only its own cases. Updates `record`
+    in place.
     """
     trajectory_dir = run_dir / "trajectories"
     stored = record["trajectories"]
@@ -207,7 +243,7 @@ def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict
 
         failed_nominal = [schema.make_system_id(family_id, sector, variant)
                           for (sector, variant), (_, _, admission) in prepared.items()
-                          if variant == NOMINAL_VARIANT and not admission["admitted"]]
+                          if variant == matched_variant and not admission["admitted"]]
         if failed_nominal:
             reasons = {system_id: record["admissions"][system_id]["reasons"]
                        for system_id in failed_nominal}
@@ -309,7 +345,7 @@ def build_manifest(cases: list[recipes.Case], record: dict, header: dict) -> dic
         recipe = recipes.recipe(case)
         rows.append(manifest.trajectory_row(
             trajectory_id=trajectory_id, role=case.role,
-            group=families.group_key(recipes.FAMILIES[case.family_id].wells), recipe=recipe,
+            group=families.group_key(recipes.family_of(case.family_id).wells), recipe=recipe,
             # The undriven partner of a driven run. A zero-drive run has none.
             paired_z_id=None if case.drive_id == "Z" else recipe.get("paired_z_trajectory_id"),
             file={key: stored[key] for key in ("file", "sha256", "n_bytes")}))
@@ -383,7 +419,11 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
                    "partial": bool(family_filter), "planned_trajectories": len(cases),
                    "status": "running"})
     if stage == "box":
-        record.update({"pilot": pilot, "protocol_sha256": sha256_file(PROTOCOL)})
+        record["pilot"] = pilot
+    if stage in STAGE_PROTOCOL:
+        record["protocol_sha256"] = sha256_file(STAGE_PROTOCOL[stage])
+    if stage == "v1":
+        record["families_sha256"] = sha256_file(recipes.V1_TABLE)
     # On disk before the first trajectory, and again after each one, so that a session that
     # dies leaves a record of what it was and what it had stored.
     write_record(record_path, record)
@@ -395,7 +435,8 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     try:
         log.info("Stage %s, run %s, code %s, dirty %s, %d cases, %d already stored", stage,
                  run_id, session["code_sha"], code_dirty, len(cases), len(found))
-        generate(cases, run_dir, run_id, record, record_path)
+        generate(cases, run_dir, run_id, record, record_path,
+                 MATCHED_VARIANT.get(stage, NOMINAL_VARIANT))
         header = {
             "manifest_version": manifest.MANIFEST_VERSION, "experiment": manifest.EXPERIMENT,
             "stage": stage, "run_id": run_id, "schema_version": schema.SCHEMA_VERSION,
@@ -419,7 +460,11 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             "quarantined": record["quarantined"], "not_admitted": record["not_admitted"],
         }
         if stage == "box":
-            header.update({"pilot": pilot, "protocol_sha256": record["protocol_sha256"]})
+            header["pilot"] = pilot
+        if stage in STAGE_PROTOCOL:
+            header["protocol_sha256"] = record["protocol_sha256"]
+        if stage == "v1":
+            header["families_sha256"] = record["families_sha256"]
         document = build_manifest(cases, record, header)
         record["manifest_sha256"] = manifest.write(run_dir / "manifest.json", document)
         record["status"] = "complete"
@@ -458,11 +503,12 @@ def write_record(path: Path, record: dict) -> None:
 
 
 def parse_families(text: str | None) -> tuple[str, ...] | None:
-    """Parse a comma-separated family list, rejecting IDs the pilot does not define."""
+    """Parse a comma-separated family list, rejecting IDs no family table defines."""
     if not text:
         return None
     family_ids = tuple(part.strip() for part in text.split(",") if part.strip())
-    unknown = [family_id for family_id in family_ids if family_id not in recipes.FAMILIES]
+    unknown = [family_id for family_id in family_ids
+               if family_id not in recipes.FAMILIES and family_id not in recipes.V1_FAMILIES]
     if unknown:
         raise ValueError(f"Unknown families {unknown}")
     return family_ids
@@ -476,13 +522,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--calibration", type=Path, help="Stage b: run directory of a passed "
                                                          "stage a")
     parser.add_argument("--pilot", type=Path, help="Stage box: run directory of a passed stage b")
-    parser.add_argument("--families", help="Stages b and box: comma-separated family IDs, for a "
-                                           "partial reproduction")
+    parser.add_argument("--families", help="Stages b, box, lw and v1: comma-separated family "
+                                           "IDs, for a partial run")
+    parser.add_argument("--shard", help="Stage v1: I/N, every N-th family starting at the I-th")
     parser.add_argument("--resume", action="store_true", help="Continue an interrupted run")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+    family_filter = parse_families(args.families)
+    if args.shard:
+        family_filter = shard_families(args.stage, family_filter, args.shard)
     record = execute(args.stage, args.run_dir, calibration_dir=args.calibration,
-                     pilot_dir=args.pilot, family_filter=parse_families(args.families),
+                     pilot_dir=args.pilot, family_filter=family_filter,
                      resume=args.resume,
                      command=shlex.join([sys.executable, *sys.argv]))
     stored, quarantined = len(record["trajectories"]), sorted(record["quarantined"])

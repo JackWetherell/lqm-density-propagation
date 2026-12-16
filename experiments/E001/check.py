@@ -52,6 +52,10 @@ try:  # the reviewer's route for the box study, absent from a checkout made befo
     import box_independent
 except ImportError:
     box_independent = None
+try:  # the reviewer's route for the L and W validation, likewise
+    import lw_independent
+except ImportError:
+    lw_independent = None
 
 log = logging.getLogger("e001.check")
 
@@ -59,6 +63,7 @@ BRIEF = Path(__file__).with_name("brief.md")
 PROTOCOL = Path(__file__).with_name("box_protocol.md")
 FROZEN_HASHES = Path(__file__).with_name("review") / "independent_outputs.sha256"
 BOX_FROZEN_HASHES = Path(__file__).with_name("review") / "box_independent_outputs.sha256"
+LW_FROZEN_HASHES = Path(__file__).with_name("review") / "lw_independent_outputs.sha256"
 
 # Grids and time steps of sections 2 to 4, restated from the brief: interior points, wall
 # position in bohr, time step in a.u. and number of intervals. dx = 2 * wall / (points + 1).
@@ -634,20 +639,21 @@ def stage_b(run: Run, family_filter: tuple[str, ...] | None) -> tuple[list[Block
     return result, extra
 
 
-def pilot_symmetry_blocks(run: Run, family: str, sector: str, row: dict) -> list[Block]:
+def pilot_symmetry_blocks(run: Run, family: str, sector: str, row: dict,
+                          variant: str = "nom") -> list[Block]:
     """Zero-drive stationarity for every system, and reflection where v0 is symmetric."""
     result = []
-    zero_id = tid(family, sector, "nom", "Z")
+    zero_id = tid(family, sector, variant, "Z")
     zero = run.trajectory(zero_id)
     if zero is None:
         result.append(absent(zero_id, run, "stationarity"))
     else:
         result.append(blocks.distance_block(zero_id, "stationarity", zero["n"], zero["n"][0], zero))
-    x, _ = expected_grid("nom")
+    x, _ = expected_grid(variant)
     v0 = expected_v0(row["wells"], x)
     if np.abs(v0 - v0[::-1]).max() <= INPUT_ATOL:
-        plus_id = tid(family, sector, "nom", "T+")
-        plus, minus = run.trajectory(plus_id), run.trajectory(tid(family, sector, "nom", "T-"))
+        plus_id = tid(family, sector, variant, "T+")
+        plus, minus = run.trajectory(plus_id), run.trajectory(tid(family, sector, variant, "T-"))
         if plus is None or minus is None:
             result.append(absent(plus_id, run, "reflection"))
         else:
@@ -656,7 +662,8 @@ def pilot_symmetry_blocks(run: Run, family: str, sector: str, row: dict) -> list
     return result
 
 
-def branch_blocks(run: Run, family: str, sector: str, row: dict) -> tuple[list[Block], dict]:
+def branch_blocks(run: Run, family: str, sector: str, row: dict,
+                  variant: str = "nom") -> tuple[list[Block], dict]:
     """Compare each reversal drive B with its tilt T: one past, then different futures.
 
     The drives must be identical before interval q and differ at q, and the densities must
@@ -667,8 +674,8 @@ def branch_blocks(run: Run, family: str, sector: str, row: dict) -> tuple[list[B
     result, separation = [], {}
     q = row["q"]
     for sign in "+-":
-        branch_id, tilt_id = tid(family, sector, "nom", f"B{sign}"), tid(family, sector, "nom",
-                                                                         f"T{sign}")
+        branch_id = tid(family, sector, variant, f"B{sign}")
+        tilt_id = tid(family, sector, variant, f"T{sign}")
         branch, tilt = run.trajectory(branch_id), run.trajectory(tilt_id)
         if branch is None or tilt is None:
             result.append(absent(branch_id, run, "branch.density_through_q"))
@@ -876,6 +883,25 @@ def box_ids(family_filter: tuple[str, ...] | None) -> list[str]:
     return [tid(family, sector, variant, drive)
             for family in SENTINELS if family_filter is None or family in family_filter
             for sector in SECTORS for variant in BOX_NEW for drive in BOX_DRIVES]
+
+
+# L and W on the production box, lw_protocol.md. The production box, the box twice its size,
+# the drives, and the sets of central points on which the restricted distance is reported,
+# each named by the box whose grid they are.
+LW_PROTOCOL = generator.LW_PROTOCOL
+LW_SMALL, LW_LARGE = "g408", "g808"
+LW_VARIANTS = (LW_SMALL, LW_LARGE)
+LW_DRIVES = ("Z", "L", "W")
+LW_DRIVEN = ("L", "W")
+LW_WINDOWS = ("g408", "g208", "wide", "nom")
+LW_PROBED = ("g408", "nom")
+
+
+def lw_ids(family_filter: tuple[str, ...] | None) -> list[str]:
+    """Return the trajectory IDs the L and W stage plans: the sentinels on its two grids."""
+    return [tid(family, sector, variant, drive)
+            for family in SENTINELS if family_filter is None or family in family_filter
+            for sector in SECTORS for variant in LW_VARIANTS for drive in LW_DRIVES]
 
 
 def level_key(level: float) -> str:
@@ -1284,6 +1310,362 @@ def stage_box(run: Run, pilot_dir: Path | None, check_dir: Path,
     return result, extra
 
 
+# --------------------------------------------------------------------------------------------
+# L and W on the production box (lw_protocol.md)
+# --------------------------------------------------------------------------------------------
+
+def lw_frozen_ids(family_ids: list[str]) -> list[str]:
+    """Return the trajectory IDs of the stage that the reviewer froze, for some families.
+
+    Read from the committed list of output hashes, which is the reviewer's own record of what
+    it froze, and not from the list of cases in its module. Every planned trajectory counts
+    when the hash list is not in the checkout.
+    """
+    planned = [tid(family, sector, variant, drive) for family in family_ids for sector in SECTORS
+               for variant in LW_VARIANTS for drive in LW_DRIVES]
+    if not LW_FROZEN_HASHES.exists():
+        return planned
+    names = {line.split()[-1] for line in LW_FROZEN_HASHES.read_text(encoding="utf-8").splitlines()
+             if line.strip()}
+    return [trajectory_id for trajectory_id in planned
+            if box_reference_name(*schema.parse_trajectory_id(trajectory_id)) in names]
+
+
+def lw_independent_blocks(family: str, sector: str, loaded: dict, why: dict,
+                          independent_dir: Path) -> tuple[list[Block], list[str]]:
+    """Compare stored densities with the reviewer's independent route, for the cases it froze.
+
+    Returns the blocks and the IDs of the cases that were compared.
+    """
+    result, compared = [], []
+    for case_family, case_sector, variant, drive in tuple(lw_independent.CASES):
+        if (case_family, case_sector) != (family, sector) or variant not in LW_VARIANTS:
+            continue
+        trajectory_id = tid(family, sector, variant, drive)
+        reference = lw_independent.reference(family, sector, variant, drive)
+        np.savez(independent_dir / box_reference_name(family, sector, variant, drive),
+                 **{key: reference[key] for key in ("x", "t", "v0", "u", "n")})
+        stored = loaded.get((variant, drive))
+        if stored is None:
+            result.append(blocks.missing_block(trajectory_id, "lw.independent", "D", "1", DISTANCE_TOL,
+                                               why.get((variant, drive), "trajectory not available")))
+            continue
+        if stored["n"].shape != reference["n"].shape:
+            result.append(blocks.scope_block(
+                "lw.independent", "D", "1", float("nan"), DISTANCE_TOL, "max",
+                reason=f"shape {stored['n'].shape}, the independent route gives "
+                       f"{reference['n'].shape}", **blocks.ids_of(trajectory_id)))
+            continue
+        result.append(blocks.distance_block(trajectory_id, "lw.independent", stored["n"],
+                                            reference["n"], stored))
+        compared.append(trajectory_id)
+    return result, compared
+
+
+def lw_pair_blocks(family: str, sector: str, loaded: dict, why: dict) -> tuple[list[Block], dict]:
+    """Compare the production box with the box twice its size for one system (lw_protocol.md).
+
+    Mandatory: agreement at sample 0 for every drive, and agreement of the undriven runs at
+    every sample. Measured and deciding nothing here: for L and W, the distance at every
+    sample with its first samples above each level, the restricted distance on each set of
+    central points, the mass the larger box holds beyond ±40.9 and ±12.9 bohr, the population
+    at each box's walls, and the allowance of section 6 with the mass it is read from. One
+    exact relation is shown beside them, as a test of the arithmetic: the distance is the
+    restricted distance on the production grid plus the outside mass over 2N.
+    """
+    result, summary = [], {}
+    n_electrons = schema.N_ELECTRONS[sector]
+    grids = {variant: expected_grid(variant)[0] for variant in (*LW_VARIANTS, *LW_WINDOWS)}
+    x_small, x_large = grids[LW_SMALL], grids[LW_LARGE]
+    t = expected_grid(LW_SMALL)[1]
+    dx_bohr = x_small[1] - x_small[0]
+    pad = box.padding(x_small, x_large)
+    label = f"{LW_SMALL}|{LW_LARGE}"
+    for drive in LW_DRIVES:
+        small, large = loaded.get((LW_SMALL, drive)), loaded.get((LW_LARGE, drive))
+        if small is None or large is None:
+            reason = "; ".join(f"{name}.{drive}: {why.get((name, drive), 'not available')}"
+                               for name, held in ((LW_SMALL, small), (LW_LARGE, large)) if held is None)
+            result += [pair_missing("lw.initial", family, sector, drive, label, "D at sample 0", "1",
+                                    DISTANCE_TOL, reason),
+                       pair_missing("lw.undriven", family, sector, drive, label, "D", "1",
+                                    DISTANCE_TOL, reason) if drive == "Z" else
+                       pair_missing("lw.distance", family, sector, drive, label, "D", "1", None,
+                                    reason, mandatory=False)]
+            continue
+        d = box.pair_distance(small["n"], large["n"], pad, dx_bohr, n_electrons)
+        result.append(pair_block("lw.initial", family, sector, drive, label, "D at sample 0", "1",
+                                 d[:1], t, DISTANCE_TOL, "max"))
+        if drive == "Z":
+            result.append(pair_block("lw.undriven", family, sector, drive, label, "D", "1", d, t,
+                                     DISTANCE_TOL, "max"))
+            summary[drive] = {"max_d": float(d.max())}
+            continue
+        result.append(pair_block("lw.distance", family, sector, drive, label, "D", "1", d, t, None,
+                                 "info", mandatory=False))
+        entry: dict = {"max_d": float(d.max()), "time_of_max_au": float(t[int(d.argmax())]),
+                       "final_d": float(d[-1]), "crossing": {}, "restricted": {}, "outside_mass": {},
+                       "allowance": {}}
+        for level in box.LEVELS:
+            step, time_au = box.first_crossing(d, t, level)
+            entry["crossing"][level_key(level)] = {"step": step, "time_au": time_au}
+        for window in LW_WINDOWS:
+            restricted = box.restricted_distance(
+                small["n"], large["n"], box.padding(grids[window], x_small),
+                box.padding(grids[window], x_large), dx_bohr, n_electrons)
+            result.append(pair_block("lw.restricted", family, sector, drive, f"{label}@{window}",
+                                     "D on the central points", "1", restricted, t, None, "info",
+                                     mandatory=False))
+            entry["restricted"][window] = {
+                "points": int(grids[window].size), "max": float(restricted.max()),
+                "time_of_max_au": float(t[int(restricted.argmax())])}
+            if window == LW_SMALL:
+                outside = box.outside_mass(large["n"], pad, dx_bohr)
+                result.append(pair_block(
+                    "lw.mass_relation", family, sector, drive, label,
+                    "abs(D - D on the production grid - (mass outside) / 2N)", "1",
+                    np.abs(d - restricted - outside / (2 * n_electrons)), t, box.EXACT_SLACK, "max",
+                    mandatory=False))
+        for inner in LW_PROBED:
+            beyond = box.outside_mass(large["n"], box.padding(grids[inner], x_large), dx_bohr)
+            result.append(pair_block("lw.escape", family, sector, drive, f"{LW_LARGE}@{inner}",
+                                     "mass beyond the wall", "electrons", beyond, t, None, "info",
+                                     mandatory=False))
+            entry["outside_mass"][inner] = {"wall_bohr": VARIANTS[inner][1], "max": float(beyond.max()),
+                                            "final": float(beyond[-1])}
+            probe = box.return_probe(VARIANTS[LW_LARGE][1], VARIANTS[inner][1], VARIANTS["nom"][1],
+                                     dx_bohr, float(t[-1]))
+            if probe is None:
+                entry["allowance"][inner] = {"needed": False, "time_au": None, "step": None,
+                                             "from_bohr": None, "mass": 0.0, "bound": 0.0}
+                continue
+            frame = min(int(round(probe[0] / (t[1] - t[0]))), t.size - 1)
+            mass = float(box.mass_beyond(large["n"][frame: frame + 1], x_large, probe[1])[0])
+            entry["allowance"][inner] = {
+                "needed": True, "time_au": float(t[frame]), "step": frame, "from_bohr": probe[1],
+                "mass": mass, "bound": box.return_bound(mass, n_electrons)}
+        entry["edge_population"] = {
+            LW_SMALL: max(edge_population(small["n"], x_small, VARIANTS[LW_SMALL][1])),
+            LW_LARGE: max(edge_population(large["n"], x_large, VARIANTS[LW_LARGE][1]))}
+        summary[drive] = entry
+    return result, summary
+
+
+def stage_lw(run: Run, check_dir: Path,
+             family_filter: tuple[str, ...] | None) -> tuple[list[Block], dict]:
+    """Run every check of lw_protocol.md, section 4, and take the measurements of section 5."""
+    table = pilot_table()
+    family_ids = [family for family in SENTINELS
+                  if family_filter is None or family in family_filter]
+    result, extra = [], {"pairs": {}, "independent_cases": []}
+    storage, tree = storage_blocks(run)
+    result += storage
+    extra["storage"] = tree
+    independent_dir = check_dir / "independent"
+    independent_dir.mkdir()
+
+    for family in family_ids:
+        row = table[family]
+        for sector in SECTORS:
+            loaded, why = {}, {}
+            for variant in LW_VARIANTS:
+                result += admission_blocks(run, schema.make_system_id(family, sector, variant))
+                x, t = expected_grid(variant)
+                for drive in LW_DRIVES:
+                    trajectory_id = tid(family, sector, variant, drive)
+                    stored = run.trajectory(trajectory_id)
+                    loaded[variant, drive] = stored
+                    if stored is None:
+                        missing = absent(trajectory_id, run, "output.number",
+                                         "abs(particle number - N)", "1", blocks.NUMBER_TOL)
+                        why[variant, drive] = missing.reason
+                        result.append(missing)
+                        continue
+                    result += blocks.output_blocks(trajectory_id, stored)
+                    result += input_blocks(trajectory_id, stored, x, t,
+                                           expected_v0(row["wells"], x),
+                                           expected_pilot_drive(row, drive, variant))
+                zero_id = tid(family, sector, variant, "Z")
+                zero = loaded[variant, "Z"]
+                if zero is None:
+                    result.append(absent(zero_id, run, "stationarity"))
+                else:
+                    result.append(blocks.distance_block(zero_id, "stationarity", zero["n"],
+                                                        zero["n"][0], zero))
+            if lw_independent is not None:
+                independent_result, compared = lw_independent_blocks(family, sector, loaded, why,
+                                                                     independent_dir)
+                result += independent_result
+                extra["independent_cases"] += compared
+            pairs, summary = lw_pair_blocks(family, sector, loaded, why)
+            result += pairs
+            extra["pairs"][f"{family}.{sector}"] = summary
+
+    # Every case the reviewer froze has to be compared. One case would not do: a comparison box
+    # that is secretly the smaller one makes the measured distance read zero, and only the
+    # independent route on that box can tell (found by the reviewer with a list cut in half).
+    frozen = lw_frozen_ids(family_ids)
+    left_out = sorted(set(frozen) - set(extra["independent_cases"]))
+    result.append(blocks.scope_block(
+        "lw.independent_cases", "frozen cases compared with the independent route", "cases",
+        len(frozen) - len(left_out), max(len(frozen), 1), "min",
+        reason="lw_independent.py is not in this checkout" if lw_independent is None
+        else ("not compared: " + ", ".join(left_out[:8])) if left_out else ""))
+    extra["independent_frozen"] = frozen
+    if lw_independent is not None:
+        extra["kernels"] = dict(getattr(lw_independent, "KERNELS", {}))
+        extra["independent_planned"] = [tid(*case) for case in lw_independent.CASES
+                                        if case[0] in family_ids]
+    extra["frozen_hashes"] = compare_frozen_hashes(independent_dir, LW_FROZEN_HASHES)
+    return result, extra
+
+
+# --------------------------------------------------------------------------------------------
+# Stage v1
+# --------------------------------------------------------------------------------------------
+
+# Dataset v1, v1_protocol.md. The frozen family table, the production box, and the central
+# points the first model reads, named by the box whose grid they are.
+V1_TABLE = Path(__file__).with_name("v1_families.csv")
+V1_PROTOCOL = generator.V1_PROTOCOL
+V1_VARIANT = "g408"
+V1_WINDOW = "nom"
+V1_COLUMNS = "id,class,A1,c1,w1,A2,c2,w2,F,m,q,split"
+
+
+def v1_table() -> dict[str, dict]:
+    """Parse the frozen family table of Dataset v1, in file order.
+
+    Returns family ID -> class, wells as (depth Ha, centre bohr, width bohr) triples, tilt F in
+    Ha/bohr, pulse length m and second pulse start q in intervals, and the split.
+    """
+    lines = V1_TABLE.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0] != V1_COLUMNS:
+        raise RuntimeError(f"{V1_TABLE.name} does not start with {V1_COLUMNS}")
+    table = {}
+    for line in lines[1:]:
+        cells = line.split(",")
+        wells = [tuple(float(v) for v in cells[2:5])]
+        if cells[5]:
+            wells.append(tuple(float(v) for v in cells[5:8]))
+        table[cells[0]] = {"class": cells[1], "wells": tuple(wells), "tilt": float(cells[8]),
+                           "m": int(cells[9]), "q": int(cells[10]), "split": cells[11]}
+    return table
+
+
+def v1_ids(family_filter: tuple[str, ...] | None) -> list[str]:
+    """Return the trajectory IDs stage v1 plans for the families of the filter, or for all."""
+    return [tid(family, sector, V1_VARIANT, drive)
+            for family in v1_table() if family_filter is None or family in family_filter
+            for sector in SECTORS for drive in PILOT_DRIVES]
+
+
+def v1_reach_blocks(trajectory_id: str, stored: dict) -> tuple[list[Block], dict]:
+    """Measure how far the density of one trajectory spreads. Decides nothing.
+
+    The share of the electrons outside the central points of `V1_WINDOW` at each sample, and
+    the largest population within EDGE_STRIP_BOHR of each wall at any time.
+    """
+    sector = blocks.ids_of(trajectory_id)["sector"]
+    x, n = stored["x"], stored["n"]
+    dx_bohr = x[1] - x[0]
+    window_x, _ = expected_grid(V1_WINDOW)
+    outside = np.abs(x) > np.abs(window_x).max() + 0.5 * dx_bohr
+    share = dx_bohr * n[:, outside].sum(axis=1) / schema.N_ELECTRONS[sector]
+    left, right = edge_population(n, x, VARIANTS[V1_VARIANT][1])
+    result = [
+        blocks.frame_block(trajectory_id, "v1.outside_window",
+                           f"share of the electrons outside the central {window_x.size} points",
+                           "1", share, stored["t"], None, "info", mandatory=False),
+        blocks.value_block(trajectory_id, "v1.edge_population",
+                           f"largest population within {EDGE_STRIP_BOHR:g} bohr of a wall",
+                           "electrons", max(left, right), None, "info", mandatory=False),
+    ]
+    return result, {"max_outside_window": float(share.max()), "final_outside_window": float(share[-1]),
+                    "max_edge_population": max(left, right)}
+
+
+def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str]) -> tuple[list[Block], dict]:
+    """Hold the stored families to their frozen splits: nothing shared, nothing repeated.
+
+    The comparison of section 6 of the brief on the initial densities stored here, each family
+    with the split the table gives it. A pair closer than the duplicate limit is a failure. A
+    pair inside the review band is counted and listed for a person to look at.
+    """
+    entries = []
+    for family in family_ids:
+        for sector in SECTORS:
+            zero_id = tid(family, sector, V1_VARIANT, "Z")
+            stored = run.trajectory(zero_id)
+            if stored is None:
+                continue
+            entries.append({
+                "family_id": family,
+                "system_id": schema.make_system_id(family, sector, V1_VARIANT),
+                "sector": sector, "split": table[family]["split"],
+                "file_sha256": hashlib.sha256(run.archives[zero_id].read_bytes()).hexdigest(),
+                "group": families.group_key(table[family]["wells"]), "x": stored["x"],
+                "n0": stored["n"][0]})
+    report = families.leak_report(entries)
+    result = [
+        blocks.scope_block("dataset.leaks", "overlaps and duplicates across the frozen splits",
+                           "findings", leak_count(report), 0, "max"),
+        blocks.scope_block("dataset.near_duplicates", "pairs for manual near-duplicate review",
+                           "pairs", len(report["review"]), None, "info", mandatory=False),
+    ]
+    return result, {"leak_report": report,
+                    "splits": {family: table[family]["split"] for family in family_ids}}
+
+
+def stage_v1(run: Run, family_filter: tuple[str, ...] | None) -> tuple[list[Block], dict]:
+    """Run the checks of v1_protocol.md, section 5, on a Dataset v1 run or one shard of it."""
+    table = v1_table()
+    family_ids = [family for family in table if family_filter is None or family in family_filter]
+    result, extra = [], {"separation": {}, "reach": {}}
+    storage, tree = storage_blocks(run)
+    result += storage
+    extra["storage"] = tree
+    held = generator.sha256_file(V1_TABLE)
+    named = ((run.manifest or {}).get("header") or {}).get("families_sha256")
+    result.append(blocks.scope_block(
+        "v1.table", "the run names the family table this check reads", "1 = yes",
+        1.0 if named == held else 0.0, 1, "min",
+        reason="" if named == held else f"the run names {named}, the table here is {held}"))
+    extra["families_sha256"] = held
+
+    quarantined = (run.record or {}).get("quarantined", {})
+    x, t = expected_grid(V1_VARIANT)
+    for family in family_ids:
+        row = table[family]
+        for sector in SECTORS:
+            result += admission_blocks(run, schema.make_system_id(family, sector, V1_VARIANT))
+        if family in quarantined:
+            continue  # its admission blocks carry the failure and the coverage keeps its ID
+        for sector in SECTORS:
+            for drive in PILOT_DRIVES:
+                trajectory_id = tid(family, sector, V1_VARIANT, drive)
+                stored = run.trajectory(trajectory_id)
+                if stored is None:
+                    result.append(absent(trajectory_id, run, "output.number",
+                                         "abs(particle number - N)", "1", blocks.NUMBER_TOL))
+                    continue
+                result += blocks.output_blocks(trajectory_id, stored)
+                result += input_blocks(trajectory_id, stored, x, t, expected_v0(row["wells"], x),
+                                       expected_pilot_drive(row, drive, V1_VARIANT))
+                reach, summary = v1_reach_blocks(trajectory_id, stored)
+                result += reach
+                extra["reach"][trajectory_id] = summary
+            result += pilot_symmetry_blocks(run, family, sector, row, V1_VARIANT)
+            prefix, separation = branch_blocks(run, family, sector, row, V1_VARIANT)
+            result += prefix
+            extra["separation"].update(separation)
+
+    dataset, audit = v1_dataset_blocks(run, table, family_ids)
+    result += dataset
+    extra["dataset"] = audit
+    return result, extra
+
+
 def next_check_dir(run_dir: Path) -> Path:
     """Create and return a new checks/check-NNN directory. A check never replaces another."""
     parent = run_dir / "checks"
@@ -1355,6 +1737,14 @@ def check(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             expected = box_ids(family_filter)
             outcome["protocol_sha256"] = generator.sha256_file(PROTOCOL)
             result, extra = stage_box(run, pilot_dir, check_dir, family_filter)
+        elif stage == "lw":
+            expected = lw_ids(family_filter)
+            outcome["protocol_sha256"] = generator.sha256_file(LW_PROTOCOL)
+            result, extra = stage_lw(run, check_dir, family_filter)
+        elif stage == "v1":
+            expected = v1_ids(family_filter)
+            outcome["protocol_sha256"] = generator.sha256_file(V1_PROTOCOL)
+            result, extra = stage_v1(run, family_filter)
         else:
             expected = pilot_ids(family_filter)
             result, extra = stage_b(run, family_filter)
@@ -1433,15 +1823,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--calibration", type=Path, help="Stage b: the passed calibration run")
     parser.add_argument("--pilot", type=Path, help="Stage box: the passed pilot run")
-    parser.add_argument("--families", help="Stages b and box: the families of a partial "
-                                           "reproduction")
+    parser.add_argument("--families", help="Stages b, box, lw and v1: the families of a partial "
+                                           "run")
+    parser.add_argument("--shard", help="Stage v1: I/N, the shard the run was generated as")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
     if not (args.run_dir / "trajectories").is_dir():
         print(f"{args.run_dir} is not a run directory", file=sys.stderr)
         return 2
+    family_filter = generator.parse_families(args.families)
+    if args.shard:
+        family_filter = generator.shard_families(args.stage, family_filter, args.shard)
     outcome = check(args.stage, args.run_dir, calibration_dir=args.calibration,
-                    pilot_dir=args.pilot, family_filter=generator.parse_families(args.families))
+                    pilot_dir=args.pilot, family_filter=family_filter)
     print_summary(outcome)
     return 0 if outcome["verdict"] == "PASS" else 1
 

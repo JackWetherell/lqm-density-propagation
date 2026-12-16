@@ -109,3 +109,45 @@ Stored diagnostics that no check reads (currents, energy components, pair probab
 - A placeholder for missing evidence may be built as mandatory under the ID of a measurement, which then shows among the failures.
 - Tests in RAM cost seconds: build the per-system dictionary of loaded trajectories from the run loaders and call the block builders on changed copies.
 - Size a corruption in RAM on the real arrays before hashing the expectation, and say so.
+
+## Entry of 2026-12-15: freezing before the implementation exists
+
+- **Order that worked.** Predictions with the compute rule, commit. Module and tests, commit. Outputs, hash list, commit. The rule's timing sample is taken after the first commit and through the public entry point.
+- **Seal my own measures.** Once my densities exist I can compute the study's own quantities. Write them to scratch as one JSON of scalars and one uncompressed archive of series, print only round-off floors and residuals of exact relations, put the two hashes in the commit message of the output freeze, and do not read the files until the candidate's run exists. The return then carries derived concerns only, and the rule of the protocol stays fixed before anything was measured by anyone who can change it.
+- Time full trajectories for a compute rule, one per class. The driven cases cost no more than the undriven ones in the stepping route, so a multiplier above one was only margin.
+- Even the head of a fixture file, opened to see how tables are shrunk, has to be disclosed. It carried sizes and no values.
+- A test of positivity of a Gaussian drive fails on its own underflow far from the centre. Test non-negativity everywhere and strict positivity near the centre.
+- When a foreground wait is moved to the background, a second wait started in the same breath is a duplicate. Wait for the notification.
+
+## Entry of 2026-12-15: the second part, after the run exists
+
+**Opening.** Before opening the run or my sealed files, write a short record in scratch: head and cleanliness of the checkout, that my frozen files are unchanged in it, the sealed hashes against the commit message, and what the task itself already told me. Hash the record.
+
+**A checker that recomputes my references makes a full check expensive.** When the official check recorded every recomputed reference as equal to my committed hashes, serve the references from my frozen archives by replacing the module's `reference` in the process, and call the checker's own entry function. One check then costs seconds.
+
+- Validate the wiring twice: an unmodified control whose records and stored summaries equal the official outcome value for value, and one corruption run through the real command whose failed checks and first failure equal the in-process result.
+- One working copy, restored from the official run after every corruption, in place of one copy per corruption.
+- Keep the manifest honest with the implementation's own build and write functions, and update the run record, so that only a content check can see the change. Plant one stale-manifest variant to show that row too.
+- Write the expected failing checks twice: as frozen before the implementation existed, and again after reading the checker and before the first check. Hash the second. Score both.
+- Missing evidence fails every check that needs the trajectory, not coverage alone. Predict the rows.
+
+**Faults worth planting on a two-box comparison.**
+
+- The larger box replaced by the smaller one extended with zeros (the measured distance reads zero), for one system and for a whole drive.
+- The smaller box replaced by the central block of the larger one (the number check sees the missing mass).
+- Opposite pair moves on both boxes, each under the limit and together over it, to isolate a between-boxes check from the per-trajectory ones.
+- The same fault with my list of frozen cases cut, in RAM. It shows what a threshold of "at least one case compared" lets through.
+
+**The reader.** Rebuild the report's metrics in one process on a copy holding the official outcome and table. Then ask, in writing, before each call:
+
+- Is the decision still printed when the check failed?
+- Does the reader parse values from a table printed to fewer digits than the level needs? Feed it a value just above the level as the writer would print it.
+- What does it take from the outcome file alone, which nothing hashes?
+- Which guard fires for a missing row: the recorded row count or the whole-series test?
+- When my label and the report's differ, look for a tie first. A dictionary read back from sorted JSON breaks ties in another order than the code.
+
+**Writing the scorecard.**
+
+- Build it by script from the measured files. A patch script that asserts before it writes leaves the builder unchanged when one pattern fails: read its exit before regenerating.
+- State what was found, and give a reason only after measuring it. I wrote a cause for a missed range, measured it, and it was wrong.
+- A correction of my own earlier statement goes in the disclosures and in the text, in plain words.

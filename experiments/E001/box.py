@@ -297,6 +297,33 @@ def first_return_time(outer_wall_bohr: float, inner_wall_bohr: float, source_wal
     return path_bohr * dx_bohr
 
 
+def return_probe(outer_wall_bohr: float, inner_wall_bohr: float, source_wall_bohr: float,
+                 dx_bohr: float, run_end_au: float) -> tuple[float, float] | None:
+    """Return the time and the radius at which to read what an outer box's walls can send back.
+
+    From the lattice's largest group velocity alone, v = 1 / dx. What a drive sheds starts
+    within ±source_wall at t >= 0, so it cannot reach the outer wall before
+    t_e = (outer - source) / v. To be back inside ±inner_wall by the end of the run it has to
+    reach that wall by t_l = run_end - (outer - inner) / v. At the time t_p = (t_e + t_l) / 2,
+    a part that has not yet reached the wall lies within v (t_l - t_p) of it, and a part that
+    has already turned round has come back at most v (t_p - t_e). Both distances are
+    v (t_l - t_e) / 2, so everything that can return in time is at or beyond
+    r_p = outer - v (t_l - t_e) / 2 at t_p, whichever way it is moving.
+
+    Returns (t_p in a.u., r_p in bohr), or None when t_l <= t_e: nothing can return in time,
+    and no probe is needed. An estimate, not a strict limit: the lattice propagator has a
+    small tail ahead of the fastest wave packet.
+    """
+    if not outer_wall_bohr > inner_wall_bohr >= source_wall_bohr > 0 or dx_bohr <= 0:
+        raise ValueError("Need outer > inner >= source > 0 and a positive dx")
+    speed = 1.0 / dx_bohr
+    earliest = (outer_wall_bohr - source_wall_bohr) / speed
+    latest = run_end_au - (outer_wall_bohr - inner_wall_bohr) / speed
+    if latest <= earliest:
+        return None
+    return 0.5 * (earliest + latest), outer_wall_bohr - 0.5 * speed * (latest - earliest)
+
+
 def return_bound(returning_mass: float, n_electrons: int) -> float:
     """Return a limit on the D that a returning mass M can cause inside: 2 sqrt(M / N).
 
