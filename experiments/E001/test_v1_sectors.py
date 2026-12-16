@@ -242,3 +242,61 @@ def test_the_index_is_written_once(tiny_v1_phased, tiny_v1_tables, tmp_path, cap
     assert json.loads(out.read_text(encoding="utf-8"))["counts"]["trajectories"] == 21
     with pytest.raises(FileExistsError):
         v1_index.main([str(tiny_v1_phased["1e"]["run_dir"]), "--out", str(out)])
+
+
+# ---- the reviewer's route and its two relations in the check
+
+def test_every_one_electron_trajectory_is_compared_with_the_independent_route(tiny_v1_phased):
+    outcome = tiny_v1_phased["1e"]["outcome"]
+    checks = {item["id"]: item for item in outcome["checks"]}
+    assert checks["v1.independent"]["cases"] == 21 and checks["v1.independent"]["status"] == "PASS"
+    assert checks["v1.independent"]["worst"]["value"] < 1e-10
+    assert outcome["independent_frozen"] == 21 and len(outcome["independent_cases"]) == 21
+    assert checks["v1.independent_cases"]["worst"]["value"] == 21
+    assert checks["v1.sum_rule"]["cases"] == 3 * 4 and not checks["v1.sum_rule"]["mandatory"]
+    assert checks["v1.sum_rule"]["worst"]["value"] < 1e-2
+    assert checks["reflection.reversal"]["cases"] == 1
+    # The two-electron phase has no independent route of its own, and says so by comparing none.
+    two = {item["id"]: item for item in tiny_v1_phased["2e"]["outcome"]["checks"]}
+    assert "v1.independent" not in two and "v1.sum_rule" not in two
+    assert tiny_v1_phased["2e"]["outcome"]["independent_frozen"] == 0
+
+
+def test_a_drive_applied_one_interval_late_is_caught_by_the_route_alone(
+        tiny_v1_phased, tiny_v1_tables, copy_run, rewrite_archive):
+    # Stored drive right, density delayed by one sample: number, inputs and stationarity pass.
+    copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
+
+    def delay(fields: dict) -> None:
+        fields["n"] = np.concatenate([fields["n"][:1], fields["n"][:-1]])
+        fields["X"] = np.concatenate([fields["X"][:1], fields["X"][:-1]])
+
+    rewrite_archive(copy, "V1S001.1e.g408.T+", delay)
+    outcome = check.check("v1", copy, sectors=("1e",))
+    # The edited bytes no longer match the manifest, and the branch B+ no longer follows it.
+    assert set(outcome["failed_checks"]) == {"storage.manifest", "branch.density_through_q",
+                                             "v1.independent"}
+    checks = {item["id"]: item for item in outcome["checks"]}
+    assert checks["v1.independent"]["worst"]["case"] == "V1S001.1e.g408.T+"
+    for passed in ("output.number", "output.norm", "input.u", "input.v0", "stationarity"):
+        assert checks[passed]["status"] == "PASS"
+    assert checks["v1.sum_rule"]["worst"]["value"] == pytest.approx(1.0)  # no response at sample 1
+
+
+def test_a_reversal_that_is_not_mirrored_fails(tiny_v1_phased, tiny_v1_tables, copy_run,
+                                               rewrite_archive):
+    copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
+    donor = check.load_run(tiny_v1_phased["1e"]["run_dir"]).trajectory("V1D001.1e.g408.B+")["n"]
+    rewrite_archive(copy, "V1D001.1e.g408.B-", lambda fields: fields.update(n=donor.copy()))
+    outcome = check.check("v1", copy, sectors=("1e",))
+    assert {"reflection.reversal", "v1.independent"} <= set(outcome["failed_checks"])
+
+
+def test_a_frozen_case_left_uncompared_fails(tiny_v1_phased, tiny_v1_tables, copy_run, monkeypatch):
+    copy = copy_run(tiny_v1_phased["1e"]["run_dir"], "v1-t1e")
+    real = check.v1_independent.cases
+    monkeypatch.setattr(check.v1_independent, "cases", lambda: real()[:-7])
+    outcome = check.check("v1", copy, sectors=("1e",))
+    assert outcome["failed_checks"] == ["v1.independent_cases"]
+    assert "V1A002.1e.g408.W" in next(item for item in outcome["checks"]
+                                      if item["id"] == "v1.independent_cases")["worst"]["reason"]

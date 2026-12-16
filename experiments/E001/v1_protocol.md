@@ -89,7 +89,7 @@ Each has the limit the brief gives it. One failure makes the verdict of the chec
 | Smallest density | ≥ −10⁻¹² bohr⁻¹ |
 | Stored grid, times, static potential and drive equal the table's recipe | to 10⁻¹² |
 | Undriven run of every system: D to its own first sample | ≤ 10⁻⁶ |
-| Symmetric families: T+ against reflected T− | D ≤ 10⁻⁶ |
+| Symmetric families: T+ against reflected T−, and B+ against reflected B− | D ≤ 10⁻⁶ |
 | B against its T: same drive before q, different at q, same density through sample q | exactly, D ≤ 10⁻⁶ |
 | One electron: D between each stored density and the reviewer's independent route, at every sample, for every case the reviewer froze | ≤ 10⁻⁶ |
 | Every case the reviewer froze is compared | all of them |
@@ -101,7 +101,7 @@ The reviewer's route for the one-electron sector is [v1_independent.py](v1_indep
 
 ## 6. Measured, deciding nothing
 
-For every trajectory: the share of the electrons outside the central 128 points at each sample, and the largest population within 1 bohr of a wall. For the stored families: the pairs of initial densities from different splits with 10⁻⁶ < D ≤ 10⁻³, for a person to review.
+For every trajectory: the share of the electrons outside the central 128 points at each sample, and the largest population within 1 bohr of a wall. For every one-electron tilt and reversal: the departure of the first driven step of the first moment from the lattice sum rule, `(X[1] − X[0]) / (∓F dt²/2) = 1 − dx² E_kin[0]`, which the reviewer derived and which needs no reference. For the stored families: the pairs of initial densities from different splits with 10⁻⁶ < D ≤ 10⁻³, for a person to review.
 
 ## 7. What was done before the generation
 

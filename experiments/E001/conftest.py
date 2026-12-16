@@ -187,6 +187,12 @@ def apply_tiny_v1(patch: pytest.MonkeyPatch, tmp_path: Path,
     patch.setattr(recipes, "V1_TABLE", table)
     patch.setattr(recipes, "V1_FAMILIES", recipes.read_family_table(table))
     patch.setattr(check, "V1_TABLE", table)
+    try:  # the reviewer's route reads the table itself
+        import v1_independent
+    except ImportError:
+        pass
+    else:
+        patch.setattr(v1_independent, "TABLE", table)
     return table
 
 

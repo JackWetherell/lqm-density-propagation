@@ -1644,6 +1644,44 @@ def v1_reach_blocks(trajectory_id: str, stored: dict) -> tuple[list[Block], dict
                     "max_edge_population": max(left, right)}
 
 
+def v1_guard_blocks(run: Run, family: str, sector: str, row: dict) -> list[Block]:
+    """Two relations the reviewer derived that need no reference (review/v1_predictions.md).
+
+    Reflection of the reversal drive, for a symmetric potential: B+ against reflected B-, an
+    exact relation held to the density limit like T+ against T-. And, for one electron, the
+    lattice sum rule at the first driven sample of each tilt: with s the sign of the tilt,
+    (X[1] - X[0]) / (-s F dt^2 / 2) equals 1 - dx^2 E_kin[0] up to a term of order dt^2. It
+    fixes the sign, the amplitude, the time step and the stencil from the stored arrays
+    alone. The reviewer predicted agreement to 1e-3, which is its prediction and not a limit
+    of the brief, so the measured departure is recorded and decides nothing.
+    """
+    result = []
+    x, t = expected_grid(V1_VARIANT)
+    v0 = expected_v0(row["wells"], x)
+    if np.abs(v0 - v0[::-1]).max() <= INPUT_ATOL:
+        plus_id = tid(family, sector, V1_VARIANT, "B+")
+        plus, minus = run.trajectory(plus_id), run.trajectory(tid(family, sector, V1_VARIANT, "B-"))
+        if plus is None or minus is None:
+            result.append(absent(plus_id, run, "reflection.reversal"))
+        else:
+            result.append(blocks.distance_block(plus_id, "reflection.reversal", plus["n"],
+                                                minus["n"][:, ::-1], plus))
+    if sector != "1e":
+        return result
+    dx_bohr, dt_au = x[1] - x[0], t[1] - t[0]
+    for drive, sign in (("T+", 1.0), ("T-", -1.0), ("B+", 1.0), ("B-", -1.0)):
+        trajectory_id = tid(family, sector, V1_VARIANT, drive)
+        stored = run.trajectory(trajectory_id)
+        if stored is None:
+            continue
+        ratio = (stored["X"][1] - stored["X"][0]) / (-sign * row["tilt"] * dt_au**2 / 2)
+        expected = 1 - dx_bohr**2 * stored["E_kin"][0]
+        result.append(blocks.value_block(
+            trajectory_id, "v1.sum_rule", "abs(first-step response / lattice sum rule - 1)", "1",
+            abs(ratio / expected - 1), None, "info", mandatory=False))
+    return result
+
+
 def v1_dataset_blocks(run: Run, table: dict, family_ids: list[str],
                       sectors: tuple[str, ...] = SECTORS) -> tuple[list[Block], dict]:
     """Hold the stored families to their frozen splits: nothing shared, nothing repeated.
@@ -1735,6 +1773,7 @@ def stage_v1(run: Run, family_filter: tuple[str, ...] | None,
                     extra["independent_cases"].append(trajectory_id)
                     extra["independent_hashes"][trajectory_id] = digest
             result += pilot_symmetry_blocks(run, family, sector, row, V1_VARIANT)
+            result += v1_guard_blocks(run, family, sector, row)
             prefix, separation = branch_blocks(run, family, sector, row, V1_VARIANT)
             result += prefix
             extra["separation"].update(separation)
