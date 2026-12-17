@@ -5,12 +5,13 @@ Run from the project root, from a clean tree, with a fresh run directory:
     python experiments/E001/run.py --stage a --run-dir runs/E001/cal-001
     python experiments/E001/run.py --stage b --run-dir runs/E001/pilot-001 --calibration runs/E001/cal-001
     python experiments/E001/run.py --stage box --run-dir runs/E001/box-001 --pilot runs/E001/pilot-001
-    python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-001-a --shard 0/2
+    python experiments/E001/run.py --stage v1 --run-dir runs/E001/v1-1e-001 --sectors 1e
 
 Stage a is the calibration of section 3 of brief.md and stage b the pilot of section 4. Stage
 box generates the larger boxes of box_protocol.md for the sentinel systems. Stage v1 generates
-Dataset v1 of v1_protocol.md, and --shard I/N takes every N-th family of it starting at the
-I-th, so that N processes, each with its own run directory, share the work. Each trajectory is
+Dataset v1 of v1_protocol.md in phases: --sectors names the electron sectors a run holds, and
+--shard I/N takes every N-th family starting at the I-th, so that N processes, each with its
+own run directory, share the work. Each trajectory is
 propagated in RAM, reduced to densities and diagnostics, and written as one archive through
 the strict writer. No wavefunction reaches the disk. Hartree atomic units.
 
@@ -68,7 +69,9 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 STAGES = ("a", "b", "box", "lw", "v1")
 NOMINAL_VARIANT = "nom"
 # The grid on which a failed admission in either sector quarantines the whole matched family.
-MATCHED_VARIANT = {"v1": recipes.V1_VARIANT}
+# Dataset v1 is generated sector by sector, so there a failed admission costs only its own
+# sector, and the other sector of the family stands (v1_protocol.md, section 4).
+MATCHED_VARIANT = {"v1": None}
 PREREQUISITE_KEYS = ("run_id", "manifest_sha256", "source_revision")
 
 
@@ -153,8 +156,14 @@ def passed_pilot(pilot_dir: Path, family_ids: Sequence[str]) -> dict:
             "source_revision": outcome["run_code_sha"], "partial": bool(outcome.get("partial"))}
 
 
-def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case]:
-    """Return the cases of a stage, restricted to some families when a filter is given."""
+def plan(stage: str, family_filter: tuple[str, ...] | None,
+         sectors: tuple[str, ...] | None = None) -> list[recipes.Case]:
+    """Return the cases of a stage, restricted to some families when a filter is given.
+
+    `sectors` restricts stage v1 to some electron sectors. No other stage takes it.
+    """
+    if sectors is not None and stage != "v1":
+        raise ValueError("--sectors applies to stage v1 only")
     if stage == "b":
         return recipes.stage_b_cases(family_filter)
     if stage == "box":
@@ -162,7 +171,7 @@ def plan(stage: str, family_filter: tuple[str, ...] | None) -> list[recipes.Case
     if stage == "lw":
         return recipes.lw_cases(family_filter)
     if stage == "v1":
-        return recipes.v1_cases(family_filter)
+        return recipes.v1_cases(family_filter, sectors)
     if stage != "a":
         raise ValueError(f"Unknown stage {stage!r}. Expected one of {STAGES}")
     if family_filter:
@@ -209,13 +218,13 @@ def existing_archives(trajectory_dir: Path) -> dict[str, dict]:
 
 
 def generate(cases: list[recipes.Case], run_dir: Path, run_id: str, record: dict,
-             record_path: Path, matched_variant: str = NOMINAL_VARIANT) -> None:
+             record_path: Path, matched_variant: str | None = NOMINAL_VARIANT) -> None:
     """Propagate and store every case not yet stored, family by family.
 
     A family whose ground state on `matched_variant` fails admission in either sector is
     quarantined whole: none of its trajectories is written and its ID is kept with the
-    reasons. Another variant that fails admission loses only its own cases. Updates `record`
-    in place.
+    reasons. Another variant that fails admission loses only its own cases, and with
+    `matched_variant` None that is the rule for every system. Updates `record` in place.
     """
     trajectory_dir = run_dir / "trajectories"
     stored = record["trajectories"]
@@ -294,7 +303,7 @@ def _prerequisite_identity(provenance: dict | None) -> dict | None:
 def resumable_record(record_path: Path, *, stage: str, run_id: str, code_sha: str | None,
                      family_filter: tuple[str, ...] | None, brief_sha256: str,
                      calibration: dict | None, found: dict[str, dict],
-                     pilot: dict | None = None) -> dict:
+                     pilot: dict | None = None, sectors: tuple[str, ...] | None = None) -> dict:
     """Return the record of an interrupted run, or raise if this session may not continue it.
 
     A resumed run must be the same run: the same stage, run ID, family filter, brief,
@@ -316,6 +325,7 @@ def resumable_record(record_path: Path, *, stage: str, run_id: str, code_sha: st
         ("calibration", _prerequisite_identity(record.get("calibration")),
          _prerequisite_identity(calibration)),
         ("pilot", _prerequisite_identity(record.get("pilot")), _prerequisite_identity(pilot)),
+        ("sectors", record.get("sectors"), list(sectors) if sectors else None),
         ("source revision", first.get("code_sha"), code_sha),
     ]
     for name, recorded, now in expected:
@@ -354,8 +364,11 @@ def build_manifest(cases: list[recipes.Case], record: dict, header: dict) -> dic
 
 def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             pilot_dir: Path | None = None, family_filter: tuple[str, ...] | None = None,
-            resume: bool = False, allow_dirty: bool = False, command: str = "") -> dict:
+            resume: bool = False, allow_dirty: bool = False, command: str = "",
+            sectors: tuple[str, ...] | None = None) -> dict:
     """Run one stage into `run_dir` and return the run record.
+
+    `sectors` names the electron sectors of a phase of stage v1. None means both.
 
     Raises before creating anything if the tree is dirty, the run ID is malformed, the
     calibration or the pilot has not passed, or the directory exists without `resume`.
@@ -372,7 +385,9 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
         if calibration_dir is None:
             raise ValueError("Stage b needs --calibration, the run directory of a passed stage a")
         calibration = passed_calibration(calibration_dir)
-    cases = plan(stage, family_filter)
+    if stage == "v1":
+        sectors = recipes.v1_sectors(sectors)
+    cases = plan(stage, family_filter, sectors)
     pilot = None
     if stage == "box":
         if pilot_dir is None:
@@ -392,22 +407,27 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
     if resume:
         record = resumable_record(record_path, stage=stage, run_id=run_id, code_sha=code_sha,
                                   family_filter=family_filter, brief_sha256=brief_sha256,
-                                  calibration=calibration, found=found, pilot=pilot)
+                                  calibration=calibration, found=found, pilot=pilot,
+                                  sectors=sectors)
     else:
         record = {"experiment": "E001", "stage": stage, "run_id": run_id, "sessions": [],
                   "admissions": {}, "quarantined": {}, "not_admitted": {}, "trajectories": {}}
     record["not_admitted"] = {}
 
     unknown = sorted(set(found) - set(record["trajectories"]))
+    planned_roles = {schema.make_trajectory_id(schema.make_system_id(
+        c.family_id, c.sector, c.variant), c.drive_id): c.role for c in cases}
+    foreign = sorted(set(unknown) - set(planned_roles))
+    if foreign:
+        raise RuntimeError(f"{run_dir} holds archives this run does not plan, so it cannot "
+                           f"resume: {foreign[:6]}")
     for trajectory_id in unknown:
         # Written by a session that died between storing the archive and saving its record.
         # The check above has already held this session to that session's source revision.
         audit = found[trajectory_id]
         record["trajectories"][trajectory_id] = {
             "file": audit["file"], "sha256": audit["sha256"], "n_bytes": audit["n_bytes"],
-            "role": next(c.role for c in cases if schema.make_trajectory_id(
-                schema.make_system_id(c.family_id, c.sector, c.variant), c.drive_id)
-                == trajectory_id),
+            "role": planned_roles[trajectory_id],
             "recovered_on_resume": True}
 
     session = {"command": command, "started_utc": utc_now(), "code_sha": code_sha,
@@ -424,6 +444,7 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
         record["protocol_sha256"] = sha256_file(STAGE_PROTOCOL[stage])
     if stage == "v1":
         record["families_sha256"] = sha256_file(recipes.V1_TABLE)
+        record["sectors"] = list(sectors)
     # On disk before the first trajectory, and again after each one, so that a session that
     # dies leaves a record of what it was and what it had stored.
     write_record(record_path, record)
@@ -465,6 +486,7 @@ def execute(stage: str, run_dir: Path, *, calibration_dir: Path | None = None,
             header["protocol_sha256"] = record["protocol_sha256"]
         if stage == "v1":
             header["families_sha256"] = record["families_sha256"]
+            header["sectors"] = record["sectors"]
         document = build_manifest(cases, record, header)
         record["manifest_sha256"] = manifest.write(run_dir / "manifest.json", document)
         record["status"] = "complete"
@@ -514,6 +536,13 @@ def parse_families(text: str | None) -> tuple[str, ...] | None:
     return family_ids
 
 
+def parse_sectors(text: str | None) -> tuple[str, ...] | None:
+    """Parse a comma-separated list of electron sectors. None when nothing is given."""
+    if not text:
+        return None
+    return recipes.v1_sectors([part.strip() for part in text.split(",") if part.strip()])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -525,6 +554,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--families", help="Stages b, box, lw and v1: comma-separated family "
                                            "IDs, for a partial run")
     parser.add_argument("--shard", help="Stage v1: I/N, every N-th family starting at the I-th")
+    parser.add_argument("--sectors", help="Stage v1: comma-separated electron sectors of this "
+                                          "phase, 1e, 2e or both. Default both")
     parser.add_argument("--resume", action="store_true", help="Continue an interrupted run")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
@@ -533,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
         family_filter = shard_families(args.stage, family_filter, args.shard)
     record = execute(args.stage, args.run_dir, calibration_dir=args.calibration,
                      pilot_dir=args.pilot, family_filter=family_filter,
-                     resume=args.resume,
+                     sectors=parse_sectors(args.sectors), resume=args.resume,
                      command=shlex.join([sys.executable, *sys.argv]))
     stored, quarantined = len(record["trajectories"]), sorted(record["quarantined"])
     print(f"Run {record['run_id']}: {stored} of {record['planned_trajectories']} trajectories "

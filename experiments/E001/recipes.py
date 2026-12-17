@@ -281,13 +281,30 @@ def lw_cases(families: Sequence[str] | None = None) -> list[Case]:
             for drive_id in LW_DRIVES]
 
 
-def v1_cases(families: Sequence[str] | None = None) -> list[Case]:
+def v1_sectors(sectors: Sequence[str] | None = None) -> tuple[str, ...]:
+    """Return the sectors a phase of Dataset v1 holds, in the order of `SECTORS`.
+
+    None means both. Raises ValueError for an unknown sector, a repeated one or an empty list.
+    """
+    if sectors is None:
+        return SECTORS
+    chosen = tuple(sectors)
+    unknown = sorted(set(chosen) - set(SECTORS))
+    if unknown or not chosen or len(set(chosen)) != len(chosen):
+        raise ValueError(f"Not a selection of sectors: {list(chosen)}. Expected one or more of "
+                         f"{SECTORS}, each once")
+    return tuple(sector for sector in SECTORS if sector in chosen)
+
+
+def v1_cases(families: Sequence[str] | None = None,
+             sectors: Sequence[str] | None = None) -> list[Case]:
     """Return the cases of Dataset v1 (v1_protocol.md, section 4).
 
-    Every family of the frozen table runs the seven drives in both sectors on the production
-    box: 3,360 cases for the 240 families. With `families` given, only those families' cases
-    are returned. The order is that of the table whatever the order of `families`, and cases
-    sharing a ground state are adjacent.
+    Every family of the frozen table runs the seven drives in each sector on the production
+    box: 1,680 cases a sector for the 240 families. With `families` given, only those
+    families' cases are returned, and with `sectors` only those sectors'. The order is that of
+    the table whatever the order of `families`, and cases sharing a ground state are adjacent.
+    A sector's cases are the same whether it is planned alone or with the other.
     """
     if not V1_FAMILIES:
         raise ValueError(f"{V1_TABLE.name} is missing or empty, so Dataset v1 has no family")
@@ -297,7 +314,7 @@ def v1_cases(families: Sequence[str] | None = None) -> list[Case]:
         raise ValueError(f"Not Dataset v1 families: {unknown}")
     return [Case(family_id, sector, V1_VARIANT, drive_id, "dataset")
             for family_id in V1_FAMILIES if family_id in chosen
-            for sector in SECTORS
+            for sector in v1_sectors(sectors)
             for drive_id in V1_DRIVES]
 
 

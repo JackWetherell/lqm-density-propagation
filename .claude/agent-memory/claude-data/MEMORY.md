@@ -8,3 +8,4 @@ Index only, one line per note. Entries are dated inside each note. Methods and p
 - [Storage audits and deterministic manifests](audits-and-manifests.md) — auditing by allowlist, counting files that could hold a state, run manifest versus run record
 - [Pitfalls](pitfalls.md) — reflection and families, duplicates that hashes miss, leak checks and split assignment, manifest screens, shared-checkout traps
 - [Repeats by content, and multi-horizon examples](repeats-by-content.md) — tolerance from two measured populations, leader clustering, safe pre-filter, off-centre mirrors, pair windows
+- [Checking a dataset against a training scheme](window-compatibility-checks.md) — alignment by the fourth difference of the first moment, a structural seal, slice and mutation-harness traps, costs

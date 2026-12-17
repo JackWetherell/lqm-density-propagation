@@ -1,0 +1,9 @@
+{
+ "what": "stored X, X2 and N_left against the same sums over the stored density, all archives, read only",
+ "run_id": "v1-1e-001",
+ "checker_function": "check.v1_moment_blocks (protocol Revision 3)",
+ "archives": 1680,
+ "worst": 0.0,
+ "limit": 1e-10,
+ "within_limit": true
+}

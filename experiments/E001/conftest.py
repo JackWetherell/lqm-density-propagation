@@ -187,6 +187,12 @@ def apply_tiny_v1(patch: pytest.MonkeyPatch, tmp_path: Path,
     patch.setattr(recipes, "V1_TABLE", table)
     patch.setattr(recipes, "V1_FAMILIES", recipes.read_family_table(table))
     patch.setattr(check, "V1_TABLE", table)
+    try:  # the reviewer's route reads the table itself
+        import v1_independent
+    except ImportError:
+        pass
+    else:
+        patch.setattr(v1_independent, "TABLE", table)
     return table
 
 
@@ -212,6 +218,29 @@ def tiny_v1(tmp_path_factory: pytest.TempPathFactory) -> dict:
         record = run.execute("v1", run_dir, allow_dirty=True, command="test")
         outcome = check.check("v1", run_dir)
     return {"root": root, "run_dir": run_dir, "record": record, "outcome": outcome}
+
+
+@pytest.fixture(scope="session")
+def tiny_v1_phased(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    """Generate the tiny Dataset v1 in two phases, one electron first, each run checked.
+
+    Returns the root of the tiny tables and, for each sector, its run directory, record and
+    outcome under the keys `1e` and `2e`.
+    """
+    import check
+    import run
+
+    root = tmp_path_factory.mktemp("e001-tiny-v1-phased")
+    phases = {}
+    with pytest.MonkeyPatch.context() as patch:
+        apply_tiny_v1(patch, root)
+        for sector in ("1e", "2e"):
+            run_dir = root / "runs" / f"v1-t{sector}"
+            record = run.execute("v1", run_dir, sectors=(sector,), allow_dirty=True,
+                                 command="test")
+            outcome = check.check("v1", run_dir, sectors=(sector,))
+            phases[sector] = {"run_dir": run_dir, "record": record, "outcome": outcome}
+    return {"root": root, **phases}
 
 
 @pytest.fixture

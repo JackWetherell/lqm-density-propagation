@@ -212,14 +212,14 @@ def test_a_reflection_that_does_not_hold_fails(tiny_v1, tiny_v1_tables, copy_run
 
 
 def test_a_missing_or_unplanned_trajectory_fails_coverage(tiny_v1, tiny_v1_tables, copy_run):
-    copy = copy_run(tiny_v1["run_dir"], "v1-t01")
+    copy = copy_run(tiny_v1["run_dir"], "v1-t01")  # a check is added to the run it reads
+    # A run checked as a shard it was not generated as holds trajectories the shard does not plan.
+    outcome = recheck(copy, family_filter=("V1S001",))
+    assert "coverage.unexpected" in outcome["failed_checks"]
     (copy / "trajectories" / "V1A002.2e.g408.W.npz").unlink()
     outcome = recheck(copy)
     assert outcome["coverage"]["missing"] == ["V1A002.2e.g408.W"]
     assert "coverage.missing" in outcome["failed_checks"]
-    # A run checked as a shard it was not generated as holds trajectories the shard does not plan.
-    outcome = recheck(tiny_v1["run_dir"], family_filter=("V1S001",))
-    assert "coverage.unexpected" in outcome["failed_checks"]
 
 
 def test_a_family_in_two_splits_is_a_leak(tiny_v1, tiny_v1_tables, copy_run, rewrite_archive):
@@ -277,8 +277,9 @@ def test_an_interrupted_shard_resumes_and_passes(tiny_v1_tables, tmp_path, monke
     assert outcome["coverage"]["expected"] == 28
 
 
-def test_a_family_that_fails_admission_in_one_sector_stores_nothing(tiny_v1_tables, tmp_path,
-                                                                    monkeypatch):
+def test_a_sector_that_fails_admission_leaves_the_other_sector_stored(tiny_v1_tables, tmp_path,
+                                                                     monkeypatch):
+    # Dataset v1 is generated sector by sector, so a failed admission costs only its own sector.
     real = solver_idea.ground_state
 
     def ground(system):
@@ -291,10 +292,13 @@ def test_a_family_that_fails_admission_in_one_sector_stores_nothing(tiny_v1_tabl
     monkeypatch.setattr(solver_idea, "ground_state", ground)
     run_dir = tmp_path / "runs" / "v1-t03"
     record = run.execute("v1", run_dir, allow_dirty=True)
-    assert record["status"] == "complete" and list(record["quarantined"]) == ["V1D001"]
-    assert len(record["trajectories"]) == 28
-    assert not any(name.startswith("V1D001") for name in record["trajectories"])
+    assert record["status"] == "complete" and record["quarantined"] == {}
+    assert len(record["trajectories"]) == 35
+    assert sorted(record["not_admitted"]) == sorted(
+        f"V1D001.2e.g408.{drive}" for drive in recipes.V1_DRIVES)
+    assert sum(name.startswith("V1D001.1e") for name in record["trajectories"]) == 7
+    assert not any(name.startswith("V1D001.2e") for name in record["trajectories"])
     outcome = check.check("v1", run_dir)
     assert outcome["verdict"] == "REVIEW" and "admission.admitted" in outcome["failed_checks"]
-    assert outcome["coverage"]["quarantined_families"] == ["V1D001"]
-    assert outcome["coverage"]["missing"] == []
+    assert sorted(outcome["coverage"]["missing"]) == sorted(record["not_admitted"])
+    assert blocks_of(outcome, "admission.admitted")["worst"]["case"] == "V1D001.2e.g408"
