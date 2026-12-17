@@ -919,6 +919,28 @@ def compact(value, dropped: tuple[str, ...] = ("trajectories", "by_trajectory", 
     return value
 
 
+# Measures of the first check that describe the physics. It took them for test families too.
+DESCRIPTIVE = ("v1.outside_window", "v1.edge_population", "branch.separation_after_q")
+
+
+def portable(metrics: dict) -> dict:
+    """Return the metrics as they may leave the machine: compact, and with nothing that
+    describes the physics of a test family.
+
+    The check of this run recorded its descriptive measures for every family. The copy that is
+    committed leaves those rows and the per-family separations out. The full outcome stays
+    with the run.
+    """
+    slim = compact(blocks.strict_json(metrics))
+    slim["run"] = {key: item for key, item in slim["run"].items() if key != "admissions"}
+    checked = slim["run"].get("check")
+    if isinstance(checked, dict):
+        checked.pop("separation", None)
+        checked["checks"] = [row for row in checked.get("checks") or [] if row["id"] not in DESCRIPTIVE]
+        checked["left_out_of_this_copy"] = list(DESCRIPTIVE) + ["separation"]
+    return slim
+
+
 def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] = (),
              review_path: Path | None = REVIEW, skip_tests: bool = False, command: str = "",
              moments_path: Path | None = None) -> dict:
@@ -947,8 +969,7 @@ def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] =
         (out / "index.json").write_text(arrays["index_text"], encoding="utf-8")
     (out / "metrics.json").write_text(json.dumps(blocks.strict_json(metrics), indent=1, sort_keys=True,
                                                  allow_nan=False) + "\n", encoding="utf-8")
-    slim = compact(blocks.strict_json(metrics))
-    slim["run"] = {key: item for key, item in slim["run"].items() if key != "admissions"}
+    slim = portable(metrics)
     (out / "metrics_compact.json").write_text(json.dumps(slim, indent=1, sort_keys=True,
                                                          allow_nan=False) + "\n", encoding="utf-8")
     return metrics

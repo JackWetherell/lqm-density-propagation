@@ -75,3 +75,15 @@ def test_without_a_run_the_report_says_so(tmp_path):
     metrics = v1_report.generate(None, out, review_path=None, skip_tests=True, command="test")
     assert metrics["verdict"] == "BLOCKED" and metrics["figures"] == {}
     assert "has not been made" in (out / "report.md").read_text(encoding="utf-8")
+
+
+def test_the_portable_metrics_hold_no_descriptive_measure_of_the_check(tiny_report):
+    out, metrics = tiny_report
+    slim = json.loads((out / "metrics_compact.json").read_text(encoding="utf-8"))
+    kept = {row["id"] for row in slim["run"]["check"]["checks"]}
+    assert not kept & set(v1_report.DESCRIPTIVE) and "separation" not in slim["run"]["check"]
+    assert {"output.number", "v1.independent", "stationarity"} <= kept
+    assert "admissions" not in slim["run"]
+    assert slim["index"]["counts"]["trajectories"] == 21  # a count is kept, a long table is not
+    long_table = {"trajectories": {str(i): i for i in range(60)}, "counts": {"trajectories": 60}}
+    assert v1_report.compact(long_table) == {"counts": {"trajectories": 60}}
