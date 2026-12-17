@@ -667,7 +667,7 @@ def pilot_symmetry_blocks(run: Run, family: str, sector: str, row: dict,
 
 
 def branch_blocks(run: Run, family: str, sector: str, row: dict,
-                  variant: str = "nom") -> tuple[list[Block], dict]:
+                  variant: str = "nom", explored: bool = True) -> tuple[list[Block], dict]:
     """Compare each reversal drive B with its tilt T: one past, then different futures.
 
     The drives must be identical before interval q and differ at q, and the densities must
@@ -694,6 +694,8 @@ def branch_blocks(run: Run, family: str, sector: str, row: dict,
             blocks.distance_block(branch_id, "branch.density_through_q", branch["n"][: q + 1],
                                   tilt["n"][: q + 1], branch),
         ]
+        if not explored:
+            continue  # the separation describes the physics: not computed for a sealed family
         after = blocks.distance_block(branch_id, "branch.separation_after_q", branch["n"][q + 1:],
                                       tilt["n"][q + 1:], branch, mandatory=False, threshold=None,
                                       first_step=q + 1)
@@ -1802,12 +1804,11 @@ def stage_v1(run: Run, family_filter: tuple[str, ...] | None,
                     extra["independent_hashes"][trajectory_id] = digest
             result += pilot_symmetry_blocks(run, family, sector, row, V1_VARIANT)
             result += v1_guard_blocks(run, family, sector, row, explored)
-            prefix, separation = branch_blocks(run, family, sector, row, V1_VARIANT)
-            # How far B moves from its T afterwards is a measure of the physics: not for test.
-            result += [block for block in prefix
-                       if explored or block.comparison_id != "branch.separation_after_q"]
-            if explored:
-                extra["separation"].update(separation)
+            # How far B moves from its T afterwards is a measure of the physics: for a test
+            # family it is not computed at all. The shared-history checks are.
+            prefix, separation = branch_blocks(run, family, sector, row, V1_VARIANT, explored)
+            result += prefix
+            extra["separation"].update(separation)
 
     # Every stored trajectory of a sector that has an independent route has to be compared,
     # and has to be one the reviewer froze. The list of what to compare is the plan, not the

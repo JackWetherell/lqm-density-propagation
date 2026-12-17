@@ -52,6 +52,7 @@ def test_without_review_and_reproduction_the_evidence_is_incomplete(tiny_report)
     assert status["index over the phase built for this table"] == "MET"
     assert status["window pipeline compatible with eight in, eight out"] == "MET"
     assert status["test split left out of every exploratory analysis"] == "MET"
+    assert status["stored moments equal the same sums over the stored density"] == "NOT RUN"
 
 
 def test_the_exploratory_parts_hold_no_test_family(tiny_report, tiny_v1_tables):
@@ -87,3 +88,57 @@ def test_the_portable_metrics_hold_no_descriptive_measure_of_the_check(tiny_repo
     assert slim["index"]["counts"]["trajectories"] == 21  # a count is kept, a long table is not
     long_table = {"trajectories": {str(i): i for i in range(60)}, "counts": {"trajectories": 60}}
     assert v1_report.compact(long_table) == {"counts": {"trajectories": 60}}
+
+
+STAGE = {"status": "RUN", "run_id": "v1-1e-001", "stored_trajectories": 1680}
+GOOD = {"run_id": "v1-1e-001", "archives": 1680, "worst": 0.0, "limit": 1e-10, "within_limit": True}
+
+
+@pytest.mark.parametrize("change, status, note", [
+    ({}, "MET", "1680 archives"),
+    ({"worst": 9.9e-11}, "MET", "1680 archives"),
+    ({"run_id": "v1-1e-r01"}, "NOT MET", "it is about run 'v1-1e-r01'"),
+    ({"archives": 1}, "NOT MET", "it covers 1 archives, not 1680"),
+    ({"worst": 1.0, "within_limit": False}, "NOT MET", "above the limit"),
+    ({"worst": 1.0, "within_limit": True}, "NOT MET", "above the limit"),  # its own flag is not trusted
+    ({"worst": float("nan")}, "NOT MET", "not a finite number"),
+    ({"worst": None}, "NOT MET", "not a finite number"),
+    ({"worst": True}, "NOT MET", "not a finite number"),
+])
+def test_moments_evidence_counts_only_for_this_run_count_and_tolerance(change, status, note):
+    found, said = v1_report.moments_evidence({**GOOD, **change}, STAGE)
+    assert found == status and note in said
+
+
+def test_no_moments_record_is_missing_evidence_and_not_a_pass():
+    assert v1_report.moments_evidence(None, STAGE)[0] == "NOT RUN"
+    assert v1_report.moments_evidence(GOOD, {"status": "NOT RUN"})[0] == "NOT RUN"
+
+
+def test_an_unrelated_or_failed_moments_record_withholds_the_recommendation(
+        tiny_v1_phased, tiny_v1_tables, tmp_path, monkeypatch):
+    # Athena replayed the report with a record of another run, one archive and a failed
+    # measurement, and it still recommended training.
+    monkeypatch.setattr(v1_report, "CENTRAL_POINTS", 32)
+    monkeypatch.setattr(v1_report, "HORIZONS_AU", (0.5, 1.0))
+    record = tmp_path / "moments.json"
+    record.write_text(json.dumps({"run_id": "another-run", "archives": 1, "worst": 1.0,
+                                  "limit": 1e-10, "within_limit": False}), encoding="utf-8")
+    out = tmp_path / "readout"
+    metrics = v1_report.generate(tiny_v1_phased["1e"]["run_dir"], out, review_path=None,
+                                 skip_tests=True, command="test", moments_path=record)
+    held = next(row for row in metrics["conditions"] if row["id"].startswith("stored moments"))
+    assert held["status"] == "NOT MET" and "another-run" in held["note"]
+    assert metrics["verdict"] == "REVISE"
+    assert v1_report.recommendation(metrics)[0].startswith("Not yet")
+    text = (out / "report.md").read_text(encoding="utf-8")
+    assert "does not count" in text and "recommends starting" not in text
+
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps({"run_id": "v1-t1e", "archives": 21, "worst": 0.0, "limit": 1e-10,
+                                "within_limit": True}), encoding="utf-8")
+    metrics = v1_report.generate(tiny_v1_phased["1e"]["run_dir"], tmp_path / "readout-2",
+                                 review_path=None, skip_tests=True, command="test",
+                                 moments_path=good)
+    held = next(row for row in metrics["conditions"] if row["id"].startswith("stored moments"))
+    assert held["status"] == "MET"

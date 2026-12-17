@@ -170,8 +170,37 @@ def reproduction_counts(comparison: dict, stage: dict) -> tuple[bool, str]:
     return agrees, "counts" if agrees else "the comparison failed"
 
 
+def moments_evidence(moments: dict | None, stage: dict) -> tuple[str, str]:
+    """Say whether a record of the moments verification is evidence about the run shown.
+
+    The first check of this run did not hold the stored moments to the density, so a separate
+    record supplies it. To count, the record must name this run, cover every stored archive,
+    and report a finite worst difference inside `check.MOMENT_ATOL`. Returns the status, MET,
+    NOT MET or NOT RUN, and a note. A record of another run, of fewer archives or of a failed
+    measurement is NOT MET: it is not silently read as support (found by Athena's review).
+    """
+    if moments is None:
+        return "NOT RUN", "no record of the moments verification was given"
+    if stage.get("status") != "RUN":
+        return "NOT RUN", "there is no run to match the record to"
+    worst = moments.get("worst")
+    problems = []
+    if moments.get("run_id") != stage["run_id"]:
+        problems.append(f"it is about run {moments.get('run_id')!r}, not {stage['run_id']!r}")
+    if moments.get("archives") != stage["stored_trajectories"]:
+        problems.append(f"it covers {moments.get('archives')} archives, not "
+                        f"{stage['stored_trajectories']}")
+    if not isinstance(worst, (int, float)) or isinstance(worst, bool) or not np.isfinite(worst):
+        problems.append("its worst difference is not a finite number")
+    elif worst > check.MOMENT_ATOL:
+        problems.append(f"its worst difference {worst:.3e} is above the limit {check.MOMENT_ATOL:.0e}")
+    if problems:
+        return "NOT MET", "; ".join(problems)
+    return "MET", f"{moments['archives']} archives, worst difference {worst:.1e}"
+
+
 def conditions(stage: dict, windows: dict, analysis: dict, index: dict, reproductions: list[dict],
-               review: dict, tests: dict) -> list[dict]:
+               review: dict, tests: dict, moments: dict | None = None) -> list[dict]:
     """Return the conditions on the evidence, each MET, NOT MET or NOT RUN, with a note."""
     def row(name: str, status: str, note: str = "") -> dict:
         return {"id": name, "status": status, "note": note}
@@ -207,6 +236,8 @@ def conditions(stage: dict, windows: dict, analysis: dict, index: dict, reproduc
             "" if not ran else f"{checked.get('independent_compared')} compared, "
                                f"{checked.get('independent_frozen')} frozen"),
     ]
+    rows.append(row("stored moments equal the same sums over the stored density",
+                    *moments_evidence(moments, stage)))
     rows.append(row("window pipeline compatible with eight in, eight out",
                     "NOT RUN" if windows.get("status") == "NOT RUN" else
                     "MET" if windows["verdict"] == "PASS" else "NOT MET",
@@ -253,7 +284,7 @@ def verdict(rows: list[dict]) -> tuple[str, list[str]]:
 
 
 def build(run_dir: Path | None, reproduction_dirs: list[Path], review_path: Path | None,
-          tests: dict) -> tuple[dict, dict]:
+          tests: dict, moments: dict | None = None) -> tuple[dict, dict]:
     """Compute everything the report shows. Returns the metrics and the arrays for figures."""
     stage = stage_of(run_dir)
     ran = stage.get("status") == "RUN"
@@ -288,7 +319,7 @@ def build(run_dir: Path | None, reproduction_dirs: list[Path], review_path: Path
     elif review_path is not None:
         review = readout.load_review(review_path, stage)
 
-    rows = conditions(stage, windows, analysis, index, reproductions, review, tests)
+    rows = conditions(stage, windows, analysis, index, reproductions, review, tests, moments)
     decided, reasons = verdict(rows)
     table_rows, split_of = v1_sampling.read_table(recipes.V1_TABLE)
     metrics = {
@@ -889,7 +920,10 @@ def evidence_pages(document: Document, metrics: dict, captions: dict[str, str]) 
                 for number, item in enumerate(defects, start=1)], [0.05, 0.25, 0.70])
             document.p(AFTER_REVIEW)
     moments = metrics.get("moments")
-    if moments:
+    held = next((row for row in metrics["conditions"] if row["id"].startswith("stored moments")), None)
+    if moments and held and held["status"] != "MET":
+        document.p(f"The record of the moments verification does not count: {held['note']}.")
+    elif moments:
         document.p(f"Stored X, X2 and N_left against the same sums over the stored density, on all "
                    f"{moments['archives']} archives, read only, after the review: largest difference "
                    f"{sci(moments['worst']) if moments['worst'] else 'exactly zero'} "
@@ -949,11 +983,12 @@ def generate(run_dir: Path | None, out: Path, *, reproduction_dirs: list[Path] =
     figure_dir = out / "figures"
     figure_dir.mkdir()
     tests = not_run("skipped by --skip-tests") if skip_tests else report.run_tests(out)
-    metrics, arrays = build(run_dir, list(reproduction_dirs), review_path, tests)
+    moments = None if moments_path is None else json.loads(moments_path.read_text(encoding="utf-8"))
+    metrics, arrays = build(run_dir, list(reproduction_dirs), review_path, tests, moments)
     generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     metrics.update({"generated_utc": generated_utc, "command": command})
-    if moments_path is not None:
-        metrics["moments"] = json.loads(moments_path.read_text(encoding="utf-8"))
+    if moments is not None:
+        metrics["moments"] = moments
     captions = make_figures(metrics, arrays, run_dir, figure_dir)
     metrics["figures"] = captions
     metrics["findings"] = findings(metrics)

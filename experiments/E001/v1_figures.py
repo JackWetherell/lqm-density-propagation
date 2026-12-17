@@ -60,9 +60,21 @@ def load_archives(run_dirs: list[Path]) -> dict[str, Path]:
     return archives
 
 
+def sealed_families() -> set[str]:
+    """Return the families of the test split, read from the frozen table at call time."""
+    _, split_of = v1_sampling.read_table(recipes.V1_TABLE)
+    return {family for family, split in split_of.items() if split == "test"}
+
+
 def read(archives: dict[str, Path], family: str, sector: str, drive: str,
          *fields: str) -> list[np.ndarray]:
-    """Read fields of one stored trajectory on the production box."""
+    """Read fields of one stored trajectory on the production box.
+
+    A family of the test split is refused before its archive is opened: the test split is
+    sealed, and nothing here may draw it (v1_protocol.md, section 9).
+    """
+    if family in sealed_families():
+        raise ValueError(f"{family} is in the sealed test split and is not drawn")
     trajectory_id = schema.make_trajectory_id(
         schema.make_system_id(family, sector, recipes.V1_VARIANT), drive)
     with np.load(archives[trajectory_id], allow_pickle=False) as archive:
@@ -70,9 +82,13 @@ def read(archives: dict[str, Path], family: str, sector: str, drive: str,
 
 
 def stored_families(archives: dict[str, Path]) -> list[str]:
-    """Return the families with at least one archive, in the order of the table."""
+    """Return the training and validation families with an archive, in the order of the table.
+
+    Families of the sealed test split are left out, so no figure is offered one.
+    """
     present = {schema.parse_trajectory_id(trajectory_id)[0] for trajectory_id in archives}
-    return [family for family in recipes.V1_FAMILIES if family in present]
+    sealed = sealed_families()
+    return [family for family in recipes.V1_FAMILIES if family in present and family not in sealed]
 
 
 def describe(family: recipes.Family) -> str:

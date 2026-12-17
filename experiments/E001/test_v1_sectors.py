@@ -335,7 +335,7 @@ def test_stored_moments_are_held_to_the_stored_density(tiny_v1_phased, tiny_v1_t
 
 
 def test_a_test_family_gets_every_mandatory_check_and_no_measure_of_its_physics(
-        tiny_v1_tables, tmp_path):
+        tiny_v1_tables, tmp_path, monkeypatch):
     text = tiny_v1_tables.read_text(encoding="utf-8")
     row = next(line for line in text.splitlines() if line.startswith("V1D001"))
     tiny_v1_tables.write_text(text.replace(row, row[: -len("train")] + "test"), encoding="utf-8")
@@ -343,8 +343,20 @@ def test_a_test_family_gets_every_mandatory_check_and_no_measure_of_its_physics(
     assert list(recipes_table) == list(FAMILIES)
     run_dir = tmp_path / "runs" / "v1-t05"
     run.execute("v1", run_dir, sectors=("1e",), allow_dirty=True)
+    computed, real = [], check.blocks.distance_block
+
+    def spy(trajectory_id, comparison_id, *args, **kwargs):
+        computed.append((trajectory_id.split(".")[0], comparison_id))
+        return real(trajectory_id, comparison_id, *args, **kwargs)
+
+    monkeypatch.setattr(check.blocks, "distance_block", spy)
     outcome = check.check("v1", run_dir, sectors=("1e",))
     assert outcome["verdict"] == "PASS", outcome["failed_checks"]
+    # The separation of B from its T is not even computed for the sealed family (Athena's
+    # review), while its shared-history check is.
+    assert ("V1D001", "branch.separation_after_q") not in computed
+    assert computed.count(("V1D001", "branch.density_through_q")) == 2
+    assert computed.count(("V1S001", "branch.separation_after_q")) == 2
     checks = {item["id"]: item for item in outcome["checks"]}
     assert checks["v1.independent"]["cases"] == 21 and checks["output.moments"]["cases"] == 21
     assert checks["reflection"]["cases"] == 1 and checks["branch.density_through_q"]["cases"] == 6
