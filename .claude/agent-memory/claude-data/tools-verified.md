@@ -69,3 +69,8 @@ metadata:
 - `pytest.approx(dict)` cannot be combined with `|`. Pop the non-numeric keys first.
 - Mutation check that worked: copy the modules and tests to scratch, replace one line (assert the old text occurs exactly once), run the tests with `-x`, and expect a failure. About one mutant in fifteen survived on the first pass, each pointing at a behaviour with no test. Two survivors were equivalent: a second guard behind an earlier one, and a pre-filter that only saves time.
 - Timings on synthetic arrays, one BLAS thread: auditing a 2 MB archive took about 6 ms, building several hundred eight-frame windows about 7 ms, and a pairwise mirror comparison of a few hundred systems about 30 ms. None of this needs optimising.
+
+## Added 2026-12-19 (E003, Python 3.11.4)
+
+- The audit `open` event fires before the system call, so failed opens are recorded too. `os.stat` and `os.listdir` raise no `open` event. Mode 000 does not stop root. A fixture's own planted writes are recorded, so clear the record after planting.
+- `str()` of a 0-d bytes array is `"b'...'"`, never the plain ID.

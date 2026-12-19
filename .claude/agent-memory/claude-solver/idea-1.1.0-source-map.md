@@ -47,3 +47,7 @@ Checked 2026-12-13 against the installed `iDEA-latest` 1.1.0 with SciPy 1.17.1 a
 - The gap inside the symmetric sector can be large while the singlet-triplet splitting is tiny (two wells far apart). Record both. They answer different questions.
 - **`antisymmetrize` duplicate filter** (`interacting.py:216-230`) drops state n when `np.allclose(|full_n|, |full_n+1|)`. Two states that differ only by a sign change in a region of negligible amplitude would trip it, and then `state.energy` belongs to the next state while `state.space` stays the first. I read this and did not see it fire. An eigenpair residual computed with the returned energy would expose it.
 - `ManyBodyEvolution.__init__` deep-copies `space`, `spin` and `full`, and `propagate` fills frame 0 from that copy. The caller's state is not modified (tested bitwise). Passing a `copy.deepcopy` anyway costs nothing and removes the dependence on that detail.
+
+## Added 2026-12-19 (E003)
+
+- The one-electron ground state from `interacting.solve` is a real float64 vector, so its initial link current is exactly zero. Verified with iDEA 1.1.0.

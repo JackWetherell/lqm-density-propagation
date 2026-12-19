@@ -36,3 +36,8 @@ A check such as "latest input index < target index" passes when the bookkeeping 
 - **Switch detector, as used.** Extend the first moment by one frame of stationary past, m[−1] = m[0]. The second difference at frame j is then proportional to (on[j] + on[j − 1]) / 2: full inside the pulse and half at each end. The first frame above a quarter of the maximum is the first driven interval, and the last such frame minus one is the last driven interval. The pulse must end before the final interval. Compare that span with the rows where the newest cell of each window carries a drive. A drive array shifted by one row either way then disagrees by exactly one.
 - **Scaling sums.** Accumulate one partial sum per array and combine them with `math.fsum`. The result is then bit-identical under any order of the trajectories, which a manifest hash needs.
 - **Held-out data in a fit.** The strongest test is a held-out mapping whose arrays raise when read, next to the extreme-value test.
+
+## Added 2026-12-19 (E003)
+
+- Markers of the form `i/1024` keep sums and differences exact for `array_equal` contracts; markers `k**2` make rate alignment visible, since linear markers give every difference the same value.
+- A row builder that accepts F = R or R + 1 frames serves both training and rollout. Test it against every prefix, with everything after k poisoned with NaN.
