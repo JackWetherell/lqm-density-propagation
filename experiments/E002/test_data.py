@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 import data
+import sampler
 import schema
 import v1_sampling
 import windows
@@ -786,6 +787,16 @@ def test_the_stored_run(official_paths, opened):
         if split == "train":
             scales = data.fit_scales(stack)
             assert all(math.isfinite(value) and value > 0 for value in scales.values())
+            # the sampler holds every stored drive to the table and every reversal to its tilt
+            schedule = sampler.Sampler(stack)
+            description = schedule.describe(schedule.epoch(0, 42))
+            assert description["pairs"] == 131_712 and description["batches_of_128"] == 1029
+            assert description["pairs_per_family"] == {"min": 784, "max": 784}
+            assert description["eligible_starts"] == 743_232
+            assert schedule.reversals == 336
+        else:
+            with pytest.raises(ValueError, match="training split only"):
+                data.fit_scales(stack)
         del stack
     with pytest.raises(data.Sealed):
         source.stack("test")
