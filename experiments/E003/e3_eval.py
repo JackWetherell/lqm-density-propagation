@@ -124,14 +124,18 @@ def interval(values: Sequence[float], strata: Sequence[str], seed: int = BOOTSTR
     """Median over families with a 95 % interval from e3_score.bootstrap, one value per family.
 
     `values` and `strata` must have one entry per family (the class of that family). The interval
-    resamples whole families within each class.
+    resamples whole families within each class. When infinite values reach a quantile,
+    e3_score.bootstrap interpolates inf - inf and returns NaN for that end; it is kept as returned,
+    and `nonfinite` counts the infinite family values so that a reader can see why.
     """
     values, strata = np.asarray(values, np.float64), np.asarray(strata)
     if values.ndim != 1 or values.shape != strata.shape:
         raise ValueError(f"One value and one class per family, got {values.shape} and {strata.shape}")
-    low, high = S.bootstrap(values, strata, np.median, resamples, seed)
+    with np.errstate(invalid="ignore"):
+        low, high = S.bootstrap(values, strata, np.median, resamples, seed)
     return {"median": float(np.median(values)), "low": low, "high": high, "families": int(values.size),
-            "per_class": {c: int((strata == c).sum()) for c in dict.fromkeys(strata.tolist())}}
+            "per_class": {c: int((strata == c).sum()) for c in dict.fromkeys(strata.tolist())},
+            "nonfinite": int(np.isinf(values).sum())}
 
 
 def verdict(n: dict, j: dict) -> dict:
@@ -300,13 +304,21 @@ def local_predictions(model: Model, split: T.Split, stack: dict, scales: dict, h
 
 # ---- 4: field change
 
+PREFIX_TOLERANCE = 1e-10   # the dataset's two-route tolerance for n and j (review of Dataset v2)
+
+
 def field_change(model: Model, stack: dict, split: T.Split, n_prefix: torch.Tensor | None = None,
-                 j_prefix: torch.Tensor | None = None, *, null: bool = False) -> tuple[dict, dict]:
+                 j_prefix: torch.Tensor | None = None, *, null: bool = False,
+                 branch: T.Branches | None = None) -> tuple[dict, dict]:
     """Branch test at b = J of every P and D trajectory. The prefix is the solver's unless given.
 
-    With `null`, both branches receive the actual drive, so the predicted difference must be zero.
+    The inputs are `run_e003.branch_inputs` unless `branch` is given. The reference under the
+    alternative drive must equal the actual reference through frame b (the branch point) within
+    PREFIX_TOLERANCE, or the test is refused. Both model branches receive the same prefix states,
+    and `e3_rollout.branches` refuses drives that differ before b. With `null`, both branches
+    receive the actual drive, so the predicted difference must be zero.
     """
-    branch = run_e003.branch_inputs(stack, split)
+    branch = run_e003.branch_inputs(stack, split) if branch is None else branch
     index = branch.index
     n_src = split.n if n_prefix is None else n_prefix
     j_src = split.j if j_prefix is None else j_prefix
@@ -329,6 +341,9 @@ def field_change(model: Model, stack: dict, split: T.Split, n_prefix: torch.Tens
         errors = S.branch_errors(model_actual, model_alt, ref_actual, ref_alt, BRANCH_STEPS)
         prefix = max(float(np.abs(alternative[t, : b[t] + 1].cpu().numpy() - ref[index][t, : b[t] + 1].cpu().numpy()).max())
                      for t in range(len(b)))
+        if not prefix <= PREFIX_TOLERANCE:
+            raise RuntimeError(f"The alternative reference of {q} differs from the actual one by {prefix:.3g} "
+                               f"before or at the branch point")
         summary[q] = {"reference_prefix_max_difference": prefix,
                       "model_difference_max": float(np.abs(model_actual - model_alt).max())}
         if null:
@@ -405,7 +420,9 @@ def stability(model: Model, stack: dict, split: T.Split, *, offset: int = STABIL
     with np.errstate(divide="ignore", invalid="ignore"):
         growth = {q: (separation[q][np.arange(rows.size), steps] / separation[q][:, 0]) ** (1.0 / steps)
                   for q in FIELDS}
-        ratio_max = {q: np.nanmax(separation[q] / separation[q][:, :1], axis=1) for q in FIELDS}
+        # NaN pads the steps beyond a trajectory's last frame; an infinite separation is kept.
+        ratio_max = {q: np.array([np.max(r[~np.isnan(r)]) if (~np.isnan(r)).any() else np.nan
+                                  for r in separation[q] / separation[q][:, :1]]) for q in FIELDS}
     ids = [stack["trajectory_ids"][t] for t in rows]
     sub_drives = drives[rows]
     strata = np.asarray(stack["class"])[rows]
@@ -448,7 +465,8 @@ def physical_summary(n_hat: np.ndarray, j_hat: np.ndarray, stack: dict, h_au: fl
     assert_partition(~links, links)
     model = S.physical(n_hat, j_hat, stack["n"], h_au, dx_bohr, level)
     ref = S.physical(stack["n"], stack["j"], stack["n"], h_au, dx_bohr, level)
-    ratio = {part: model[f"continuity_rms_{part}"] / ref[f"continuity_rms_{part}"] for part in ("bulk", "tail")}
+    with np.errstate(divide="ignore", invalid="ignore"):   # a solver residual of exactly 0 gives inf or NaN
+        ratio = {part: model[f"continuity_rms_{part}"] / ref[f"continuity_rms_{part}"] for part in ("bulk", "tail")}
     flags = {
         "number_error": model["number_error"] > thresholds["number_error"],
         "negative_mass_bulk": model["negative_mass_bulk"] > thresholds["negative_mass"],
