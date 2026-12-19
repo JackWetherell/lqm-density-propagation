@@ -219,6 +219,8 @@ def test_the_scores_are_those_of_the_rows_by_class_and_region():
 
 
 def test_the_bootstrap_resamples_families_and_is_deterministic():
+    assert (probe.BOOTSTRAP_RESAMPLES, probe.PERCENTILES, probe.PENALTY, probe.WELL_RADIUS_BOHR) == (
+        200, (5.0, 95.0), 0.001, 4.0)                         # the brief's numbers
     counts = probe.bootstrap_counts(12, 0)
     assert counts.shape == (200, 12) and (counts.sum(axis=1) == 12).all()
     assert np.array_equal(counts, probe.bootstrap_counts(12, 0))
@@ -470,6 +472,17 @@ def test_capturing_activations_leaves_the_forecasts_unchanged(examples):
     _, difference = probe.extract(small_model(), examples)
     assert 0.0 <= difference < 1e-4                            # float32, scaled units
 
+    class Moved(Model):
+        """Broken on purpose: its forecasts move by a half when activations are captured."""
+
+        def forward(self, *args):
+            out = super().forward(*args)
+            return out + 0.5 if len(args) == 5 and args[4] is not None else out
+
+    torch.manual_seed(0)
+    moved = Moved(SMALL, SCALES, torch.as_tensor(examples.x_bohr))
+    assert probe.extract(moved, examples)[1] == pytest.approx(0.5, abs=1e-4)
+
 
 def test_the_features_are_the_tokens_of_the_patch_on_the_newest_and_the_oldest_row(examples):
     model = small_model()
@@ -576,7 +589,7 @@ def test_a_checkpoint_that_is_not_finite_is_refused(examples, tmp_path):
     model = small_model()
     with torch.no_grad():
         model.blocks[0].mlp_out.weight[0, 0] = float("nan")
-    with pytest.raises(ValueError, match="not finite"):
+    with pytest.raises(ValueError, match="The features at .* not finite"):
         probe.run(save_checkpoint(tmp_path / "broken.pt", model), None, None, FAMILIES, examples=examples)
 
 
