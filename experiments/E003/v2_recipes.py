@@ -354,11 +354,11 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"Regenerate {DRIVE_TABLE.name} in memory and compare byte for byte")
     args = parser.parse_args(argv)
     if args.freeze:
-        freeze()
+        freeze(DRIVE_TABLE)
         print(f"Wrote {DRIVE_TABLE.name}, SHA-256 "
               f"{hashlib.sha256(DRIVE_TABLE.read_bytes()).hexdigest()}")
         return 0
-    problems = verify()
+    problems = verify(DRIVE_TABLE)
     for problem in problems:
         print(problem, file=sys.stderr)
     if not problems:
