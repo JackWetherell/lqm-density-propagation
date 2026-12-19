@@ -256,17 +256,18 @@ def distributions(path: Path, pooled: dict, values: dict) -> None:
         ax.set_yscale("log")
         _unity(ax)
         _title(ax, f"{FIELD[q]}: R by drive (dot per family)")
-        _labels(ax, "Drive" if row else None, "R, mean over five seeds")
+        _labels(ax, "Drive" if row else None, f"R, mean over {pooled['seeds']} seeds")
         ax = axes[row, 1]
         _style(ax)
-        for i, c in enumerate(CLASS_COLOUR):
+        present = [c for c in CLASS_COLOUR if c in pooled["by_class"]]
+        for i, c in enumerate(present):
             members = values["family_class"] == c
             ax.scatter(i + rng.uniform(-0.18, 0.18, members.sum()), values[f"family_R_{q}"][members], s=11,
                        color=CLASS_COLOUR[c], alpha=0.85, linewidths=0)
             ci = pooled["by_class"][c][q]["interval"]
             m, lo, hi = num(ci["median"]), num(ci["low"]), num(ci["high"])
             ax.errorbar(i + 0.32, m, yerr=[[m - lo], [hi - m]], fmt="_", color=INK, markersize=10, elinewidth=1.4)
-        ax.set_xticks(range(3), list(CLASS_COLOUR))
+        ax.set_xticks(range(len(present)), present)
         _unity(ax, None)
         _title(ax, f"{FIELD[q]}: family mean over C, P, L, D by class")
         _labels(ax, "Well class" if row else None, None)
