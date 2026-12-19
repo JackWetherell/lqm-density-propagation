@@ -33,7 +33,7 @@
 
 <section>
   <h2>Input → model → output <small id="example"></small></h2>
-  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units except the one-step density change, which is scaled by the solver's largest step.</p>
+  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units.</p>
   <p id="live-note" class="hint note" hidden>This run was written before the live view became a film (commit cca4720), so this panel stays empty for it. Pick a later run in the menu above.</p>
   <div class="io3">
     <div class="panel">
@@ -64,7 +64,7 @@
       <h4>Output · two rates, then the physical update</h4>
       <figure><figcaption>Density rate zₙ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zn" class="plot"></canvas></figure>
       <figure><figcaption>Current rate zⱼ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zj" class="plot"></canvas></figure>
-      <figure><figcaption>Next density change n<sub>k+1</sub> − n<sub>k</sub> and next current j<sub>k+1</sub>: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption>
+      <figure><figcaption>Next density n<sub>k+1</sub> and next current j<sub>k+1</sub>: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption>
         <div class="two"><canvas id="o-dn" class="plot"></canvas><canvas id="o-j" class="plot"></canvas></div></figure>
       <small id="s-out"></small>
     </div>

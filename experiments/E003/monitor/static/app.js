@@ -145,7 +145,6 @@ function liveExample(index) {
     for (let i = 0; i < m._fn.length; i++) nTop = Math.max(nTop, m._fn[i]);
     m._nTop = Math.max(nTop, F); m._sj = Math.max(maxAbs(m._fj), F); m._vTop = Math.max(maxAbs(m._fv), F);
     m._rzn = 1.1 * Math.max(zn, F); m._rzj = 1.1 * Math.max(zj, F);
-    m._rdn = 1.1 * Math.max(sc.h_au * sc.s_n * zn, 1e-12);   // one fixed scale per trajectory, set by the solver's largest step
     m._rj = 1.1 * m._sj;
     m._row = row;
   }
@@ -180,7 +179,9 @@ function drawLive(live, index, k) {
   drawLines($("o-zn"), xs, [{ y: tn, colour: C.ink }, { y: zn, colour: C.orange, dash: [5, 3] }], { range: m._rzn, ticks: [-12, 0, 12] });
   drawLines($("o-zj"), xl, [{ y: tj, colour: C.ink }, { y: zj, colour: C.orange, dash: [5, 3] }], { range: m._rzj, ticks: [-12, 0, 12] });
   const hn = sc.h_au * sc.s_n, hj = sc.h_au * sc.s_j;
-  drawLines($("o-dn"), xs, [{ y: tn.map((v) => hn * v), colour: C.ink }, { y: zn.map((v) => hn * v), colour: C.orange, dash: [5, 3] }], { range: m._rdn, ticks: [-12, 0, 12] });
+  // next density in full, on the same axis as the cuts below: 0 to the trajectory's peak
+  drawLines($("o-dn"), xs, [{ y: tn.map((v, i) => rn[i] + hn * v), colour: C.ink }, { y: zn.map((v, i) => rn[i] + hn * v), colour: C.orange, dash: [5, 3] }],
+    { range: [-0.05 * m._nTop, 1.1 * m._nTop], ticks: [-12, 0, 12] });
   drawLines($("o-j"), xl, [{ y: tj.map((v, i) => rj[i] + hj * v), colour: C.ink }, { y: zj.map((v, i) => rj[i] + hj * v), colour: C.orange, dash: [5, 3] }], { range: m._rj, ticks: [-12, 0, 12] });
   let en = 0, ej = 0, cn = 0, cj = 0;
   for (let i = 0; i < 128; i++) { en += Math.abs(hn * (zn[i] - tn[i])); cn += Math.abs(hn * tn[i]); }
