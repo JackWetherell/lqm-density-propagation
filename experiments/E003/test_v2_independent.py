@@ -367,7 +367,22 @@ def test_link_feasibility(training_stats):
 # --------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("family_id", TRAIN_BY_CLASS["symmetric"])
+# Frozen predictions that missed when this file first ran (commit 57de292). Kept as strict xfails
+# so that the record stays visible and an unexpected pass is flagged.
+MIRROR_MISSED = {
+    "V1D054": (
+        "Frozen bound 1e-12 missed by 1.3e-12 in every drive: the frame-0 asymmetry of a nearly "
+        "degenerate tunnelling pair (gap 0.024 Ha). See test_ground_state_asymmetry_scales_as_"
+        "inverse_gap, added after the miss."
+    ),
+}
+
+
+@pytest.mark.parametrize("family_id", [
+    pytest.param(fid, marks=pytest.mark.xfail(strict=True, reason=MIRROR_MISSED[fid]))
+    if fid in MIRROR_MISSED else fid
+    for fid in TRAIN_BY_CLASS["symmetric"]
+])
 def test_mirror_relations_for_symmetric_wells(family_id):
     params = v2.drive_parameters(family_id)
     x = v2.grid()
@@ -385,6 +400,24 @@ def test_mirror_relations_for_symmetric_wells(family_id):
         assert np.abs(j_m + ref["j_link"][:, ::-1]).max() <= 1e-12, drive_id
         if drive_id == "Z":
             assert np.abs(ref["n"] - ref["n"][:, ::-1]).max() <= 1e-12
+
+
+def test_ground_state_asymmetry_scales_as_inverse_gap():
+    """Added after the mirror miss above, so not blind.
+
+    The computed ground vector of a symmetric double well mixes in the antisymmetric partner at
+    about eps ||H|| / gap, so the mirror floor is set by the tunnelling gap and not by eps alone.
+    Bound: asymmetry of n[0] times the gap within 1e-13 Ha / bohr (eps ||H|| is about 1.1e-14).
+    """
+    for family_id in TRAIN_BY_CLASS["symmetric"]:
+        x = v2.grid()
+        v0 = v2.inputs(family_id, "Z")["v0"]
+        levels = scipy.linalg.eigh_tridiagonal(
+            1.0 / DX**2 + v0, np.full(127, -0.5 / DX**2), eigvals_only=True,
+            select="i", select_range=(0, 1))
+        gap = float(levels[1] - levels[0])
+        n0 = v2.propagate(x, v0, np.zeros((1, 128)), H)[0][0]
+        assert np.abs(n0 - n0[::-1]).max() * gap <= 1e-13, (family_id, gap)
 
 
 @pytest.mark.parametrize("family_id", TRAIN_BY_CLASS["single"])
@@ -416,7 +449,8 @@ def test_refined_trajectories_agree_at_common_times(family_id):
         for h_au, factor in ((0.05, 2), (0.025, 4)):
             fine = trajectory(family_id, drive_id, h_au)
             assert np.abs(fine["n"][::factor] - base["n"]).max() <= 1e-13, (drive_id, h_au)
-            assert np.abs(fine["j_link"][::factor] - base["j_link"]).max() <= 1e-13, (drive_id, h_au)
+            assert np.abs(fine["j_link"][::factor] - base["j_link"]).max() <= 1e-13, (
+                drive_id, h_au)
 
 
 @pytest.mark.parametrize("family_id", SAMPLE)
