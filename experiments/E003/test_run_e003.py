@@ -89,3 +89,12 @@ def test_a_short_training_runs_end_to_end_on_the_synthetic_dataset(loaded, tmp_p
                     branches=run_e003.branch_inputs(stacks["validation"], validation))
     assert state["stopped"] == "the planned epochs are complete" and state["update"] == 2 * 3
     assert asdict(settings)["max_epochs"] == 2
+
+
+def test_baseline_summary_gives_each_split_method_and_field(loaded):
+    scales = scales_of(loaded)
+    summary = run_e003.baseline_summary(loaded["stacks"], scales, loaded["h"])
+    assert set(summary) == {"train", "validation"}
+    for split in summary.values():
+        assert set(split) == {"copy", "linear", "quadratic"}
+        assert all(np.isfinite(split[m][q]) and split[m][q] >= 0 for m in split for q in ("n", "j"))
