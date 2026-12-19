@@ -357,6 +357,24 @@ def test_energy_inequalities_hold_and_bite(training_stats):
         assert min(st["G_min"][name] for st in training_stats.values()) < -1e-6, name
 
 
+def test_bond_real_part_recovers_re_conj_psi_psi_from_n_and_j():
+    """Added after the mutation run, where dropping the current term survived (not a prediction).
+
+    A seeded complex state with phase steps below pi / 2 on every link: the helper must return
+    Re(conj(psi_l) psi_{l+1}) to rounding, and the current term must matter at this phase step.
+    """
+    rng = np.random.default_rng(20261219)
+    amplitude = rng.uniform(0.2, 1.0, 128)
+    phase = np.cumsum(rng.uniform(-1.2, 1.2, 128))
+    psi = amplitude * np.exp(1j * phase)
+    n = np.abs(psi) ** 2
+    j_link = (psi[:-1].conj() * psi[1:]).imag / DX
+    exact = (psi[:-1].conj() * psi[1:]).real
+    assert exact.min() > 0.0
+    assert np.abs(v2.bond_real_part(n, j_link, DX) - exact).max() <= 1e-14
+    assert np.abs(np.sqrt(n[:-1] * n[1:]) - exact).max() > 1e-2
+
+
 def test_link_feasibility(training_stats):
     worst, family_id = _worst(training_stats, "feasibility")
     assert worst <= 1e-15, (worst, family_id)
