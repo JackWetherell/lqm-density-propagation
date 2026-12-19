@@ -65,6 +65,24 @@ def test_an_epoch_has_the_counts_of_the_schedule(stack, schedule, epoch):
             assert counts == [4, 12, 16, 96, 0]
 
 
+def test_the_ranges_of_the_draws_over_many_epochs(stack, schedule):
+    """A range that is one too wide shows up in a few thousand draws: 150 epochs here."""
+    undriven = np.array([drive_id == "Z" for drive_id in stack["drives"]])
+    seen = {name: set() for name in sampler.GROUPS}
+    for number in range(150):
+        trajectory_index, k, _, group = schedule.epoch(number, 7)
+        mine = undriven[trajectory_index]
+        assert (k[mine] == 0).sum() == undriven.sum()  # k = 0 once for each Z and never drawn
+        for position, name in enumerate(sampler.GROUPS):
+            seen[name].update(np.unique(k[group == position]).tolist())
+    assert seen["rest"] == {0} and seen["padded"] == set(range(1, 7))
+    assert seen["general"] == set(range(7, 632))
+    assert seen["undriven"] == set(range(0, 632))
+    eligible = set().union(*(schedule.starts_approaching_a_switch(index).tolist()
+                             for index in range(len(stack["drives"]))))
+    assert seen["switch"] == eligible
+
+
 def test_every_group_holds_what_its_name_says(stack, epoch):
     """By content: the rows of the stack decide whether a start belongs to its group."""
     trajectory_index, k, _, group = epoch
