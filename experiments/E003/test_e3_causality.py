@@ -170,6 +170,61 @@ def test_rotary_positions_are_zero_zero_one_and_shared_by_model_rollout_and_data
         assert not torch.equal(net(rows, torch.arange(13)), given)
 
 
+def assert_relative_positions(model: M.Model, rows: torch.Tensor) -> None:
+    """Rotating queries and keys alike makes every score, so every output, depend on position
+    differences only: a common shift of all positions changes nothing beyond rounding."""
+    positions = M.default_positions(rows.shape[1])
+    base = model(rows, positions)
+    for shift in (1, 37, 1000):
+        worst = float((model(rows, positions + shift) - base).abs().max())
+        assert worst <= 1e-9, f"a common shift of {shift} changes the output by {worst:.3g}"
+
+
+def test_outputs_depend_on_position_differences_only(net64, monkeypatch):
+    n, j, v0, u = trajectory(seed=15)
+    rows = rows_of(n, j, v0, u)
+    with torch.no_grad():
+        assert_relative_positions(net64, rows)
+        real = M.apply_rope
+        calls = [0]
+
+        def queries_only(x, cos, sin):     # broken: Attention rotates q, then k; leave k alone
+            calls[0] += 1
+            return real(x, cos, sin) if calls[0] % 2 else x
+
+        monkeypatch.setattr(M, "apply_rope", queries_only)
+        with pytest.raises(AssertionError, match="common shift of 1 changes"):
+            assert_relative_positions(net64, rows)
+
+
+def assert_input_scaling(model: M.Model, rows: torch.Tensor, scales: dict) -> None:
+    """Interval rows reach the network as [n / sigma_n, j / sigma_j, v / sigma_v], then the projection.
+
+    The rows are handed over in float64 so the division inside the model is compared alone; the
+    lead's callers cast rows to float32 first, which rounds each physical value once more.
+    """
+    assert rows.dtype == torch.float64
+    scaled = rows.clone()
+    for field, name in (("density", "sigma_n"), ("current", "sigma_j"), ("potential", "sigma_v")):
+        scaled[..., SLICES[field]] = rows[..., SLICES[field]] / scales[name]
+    capture = {}
+    model(rows, capture=capture)
+    expected = model.embed(scaled.to(model.embed.weight.dtype))
+    assert torch.equal(capture["embed"][:, 1:], expected[:, 1:]), "the input rows are not scaled field by field"
+
+
+def test_each_field_is_divided_by_its_own_training_rms_before_the_projection(net):
+    n, j, v0, u = trajectory(seed=16)
+    rows = rows_of(n, j, v0, u)
+    with torch.no_grad():
+        assert_input_scaling(net, rows, SCALES)
+        swapped = copy.deepcopy(net)
+        swapped.sigma_n.fill_(SCALES["sigma_j"])
+        swapped.sigma_j.fill_(SCALES["sigma_n"])
+        with pytest.raises(AssertionError, match="not scaled field by field"):
+            assert_input_scaling(swapped, rows, SCALES)
+
+
 def assert_rows_are_tokens(rows: torch.Tensor, n, j, v0, u, what: str) -> None:
     assert torch.equal(rows, tokens(n, j, v0, u)), f"{what} differ from e3_data.tokens"
 
@@ -203,6 +258,11 @@ def test_exact_history_aligns_each_forecast_with_its_interval_row(net):
     increment = H * SCALES["s_n"] * out["z"][..., M.DENSITY].double()
     torch.testing.assert_close(out["n"], n[:, :-1] + increment, rtol=0, atol=1e-16)
     assert not torch.allclose(out["n"], n[:, 1:] + increment, rtol=0, atol=1e-6)
+    # the outputs e3_train scores every epoch are these, row for row
+    split = T.make_split(n.numpy(), j.numpy(), v0.numpy(), u.numpy(), ["F", "F"], ["single"] * 2,
+                         ["C", "P"], SCALES, H, "cpu")
+    assert np.array_equal(T.exact_outputs(net, split), out["z"].double().numpy())
+    assert not np.array_equal(T.exact_outputs(net, split), z[:, :-1].double().numpy())  # broken: one row early
 
 
 # ---- check 2: prefixes, perturbations, rollout
