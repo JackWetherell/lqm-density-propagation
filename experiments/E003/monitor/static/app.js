@@ -9,7 +9,7 @@ const PHASES = ["quiet", "onset", "switch", "free"];
 const $ = (id) => document.getElementById(id);
 const state = { run: null, meta: null, offset: 0, scalars: [], moved: {}, showChange: true, selected: null,
                 follow: true, shownEpoch: null, shown: null, charts: {}, lastUpdateSeen: 0, lastChange: Date.now(),
-                weights: null, history: [], cursor: 1, attBlock: null };
+                weights: null, history: [], cursor: 1, selectedBlock: null, contrib: null, sens: null };
 
 // ---- helpers
 
@@ -192,46 +192,82 @@ function drawLive(live, index, k) {
     if (!o._d) o._d = decode(o).data; return [id, o._d[k + 1]]; }));
   const reference = Math.max(...Object.values(levels), 1e-12);
   Object.entries(levels).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
-  drawAttention(film.attention, k + 1);
-  drawAttentionOverInput(m, film.attention, k + 1);
+  drawContributions(index, k + 1);
+  drawSources(m, index, k + 1);
+  drawSensitivity(index, k + 1);
 }
-function drawAttention(attention, query) {
-  const host = $("attention");
-  if (!host.children.length) attention.forEach((_, i) => {
-    const div = document.createElement("div"); div.className = "attrow"; div.id = "att-block" + i;
-    div.innerHTML = `<b>Block ${i + 1}</b><canvas></canvas>`; host.appendChild(div);
-    div.addEventListener("click", () => { state.attBlock = state.attBlock === i ? null : i; markAttBlock(); });
-  });
-  markAttBlock();
-  // one column per head, rows running down from the preparation row like the input maps
-  attention.forEach((item, b) => {
-    if (!item._d) item._d = decode(item).data;
-    const [heads, L] = item.shape, strip = new Float32Array(101 * heads);
-    for (let h = 0; h < heads; h++) for (let r = 0; r <= query; r++) strip[r * heads + h] = item._d[(h * L + query) * L + r];
-    drawMap($("att-block" + b).querySelector("canvas"), strip, 101, heads, 255, heatColour, query + 1);
-  });
+// B and C share one fixed log colour scale: 1e-4 is dark, 1 is white.
+const LOG_FLOOR = -4;
+const logLevel = (v) => (v > 0 ? Math.max(0, Math.min(1, (Math.log10(v) - LOG_FLOOR) / -LOG_FLOOR)) : 0);
+const logHeat = (v) => heatColour(logLevel(v));
+const rowName = (r) => (r === 0 ? "preparation row" : `row ${r} (frame ${r - 1})`);
+// B: one triangle per block, rows changed (down) by the rows they read (across), from contributions.json.
+function contributionFilm(index) {
+  const c = state.contrib; if (!c || !c.films[index]) return null;
+  const film = c.films[index];
+  if (!film._p) { film._p = decode(film.parts); film._w = decode(film.whole).data; }
+  return film;
 }
-function markAttBlock() {
-  document.querySelectorAll(".attrow").forEach((div, i) => div.classList.toggle("selected", state.attBlock === i));
-}
-// Attention of the newest row summed over heads, one weight per visible row. The film stores each head's
-// weights divided by their largest, as uint8; a softmax row sums to one, so dividing a stored row by its
-// sum recovers the weights (checked against a checkpoint: off by at most 0.4 % of the brightest row).
-function attentionOverRows(attention, query) {
-  const total = new Float64Array(101); let heads = 0;
-  attention.forEach((item, b) => {
-    if (state.attBlock !== null && state.attBlock !== b) return;
-    if (!item._d) item._d = decode(item).data;
-    const [H, L] = item.shape;
-    for (let h = 0; h < H; h++) {
-      const base = (h * L + query) * L; let sum = 0;
-      for (let r = 0; r <= query; r++) sum += item._d[base + r];
-      if (sum > 0) { for (let r = 0; r <= query; r++) total[r] += item._d[base + r] / sum; heads += 1; }
+function drawContributions(index, query) {
+  const host = $("contrib"), film = contributionFilm(index);
+  $("contrib-note").hidden = !!film;
+  if (!film) { host.innerHTML = ""; return; }
+  const [blocks, L] = film._p.shape;
+  if (host.children.length !== blocks) {
+    host.innerHTML = "";
+    for (let b = 0; b < blocks; b++) {
+      const div = document.createElement("div"); div.className = "attrow"; div.id = "contrib-block" + b;
+      div.innerHTML = `<b>Block ${b + 1}</b><canvas></canvas><small></small>`; host.appendChild(div);
+      div.addEventListener("click", () => { state.selectedBlock = state.selectedBlock === b ? null : b; markBlock(); });
     }
-  });
-  return { total, heads };
+  }
+  markBlock();
+  for (let b = 0; b < blocks; b++) {
+    const div = $("contrib-block" + b);
+    drawMap(div.querySelector("canvas"), film._p.data.subarray(b * L * L, (b + 1) * L * L), L, L, 1, logHeat, query + 1);
+    div.querySelector("small").textContent = `newest: ${fix(film._w[b * L + query], 2)}`;
+  }
 }
-// The input map dimmed, each row blended towards the attention colour by its share of the brightest row.
+function markBlock() {
+  document.querySelectorAll("#contrib .attrow").forEach((div, i) => div.classList.toggle("selected", state.selectedBlock === i));
+}
+// The newest row's line of B, added over the blocks (or the block clicked), laid over the input maps.
+function drawSources(m, index, query) {
+  const film = contributionFilm(index);
+  const total = new Float64Array(101);
+  if (film) {
+    const [blocks, L] = film._p.shape;
+    for (let b = 0; b < blocks; b++) {
+      if (state.selectedBlock !== null && state.selectedBlock !== b) continue;
+      for (let r = 0; r <= query; r++) total[r] += film._p.data[(b * L + query) * L + r];
+    }
+  }
+  const lit = Array.from(total, logLevel);
+  drawOverlay($("a-n"), m._fn, 128, m._nTop, heatColour, query + 1, lit);
+  drawOverlay($("a-j"), m._fj, 127, m._sj, signedColour, query + 1, lit);
+  drawOverlay($("a-v"), m._fv, 128, m._vTop, signedColour, query + 1, lit);
+  if (!film) { $("s-att").textContent = ""; return; }
+  let best = 0;
+  for (let r = 0; r < query; r++) if (total[r] > total[best]) best = r;
+  const which = state.selectedBlock === null ? `all ${film._p.shape[0]} blocks added` : `block ${state.selectedBlock + 1}`;
+  $("s-att").textContent = `${which} · largest earlier source: ${rowName(best)}, ${fix(total[best], 3)} · the newest row itself ${fix(total[query], 3)} · preparation row ${sci(total[0])}`;
+}
+// C: share of each forecast's dependence on each input row, end to end, from sensitivity.json.
+function drawSensitivity(index, query) {
+  const s = state.sens, film = s && s.films[index];
+  $("sens-note").hidden = !!film;
+  const canvas = $("sens");
+  if (!film) { drawMap(canvas, [], 101, 101, 1, logHeat, 0); $("s-sens").textContent = ""; return; }
+  if (!film._s) film._s = decode(film.shares);
+  const L = film._s.shape[0], row = film._s.data.subarray(query * L, (query + 1) * L);
+  drawMap(canvas, film._s.data, L, L, 1, logHeat, query + 1);
+  let near = 0, far = 0;
+  for (let r = 0; r < query; r++) { if (r >= query - 4) near += row[r]; else far += row[r]; }
+  const pct = (v) => fix(100 * v, 1) + " %";
+  const stale = state.live && s.update !== state.live.update ? ` (the film shows update ${state.live.update})` : "";
+  $("s-sens").textContent = `weights at update ${s.update}, epoch ${s.epoch}${stale} · newest forecast: ${pct(row[query])} from its own row, ${pct(near)} from the 4 rows before, ${pct(far)} from further back`;
+}
+// The input map dimmed, each row blended towards the highlight colour by its level from 0 to 1.
 function drawOverlay(canvas, values, columns, scale, colour, filled, lit) {
   canvas.width = columns; canvas.height = 101;
   const g = canvas.getContext("2d"), image = g.createImageData(columns, 101), DIM = 0.4;
@@ -244,19 +280,6 @@ function drawOverlay(canvas, values, columns, scale, colour, filled, lit) {
     }
   }
   g.putImageData(image, 0, 0);
-}
-function drawAttentionOverInput(m, attention, query) {
-  const { total, heads } = attentionOverRows(attention, query);
-  let bright = 0, sum = 0;
-  for (let r = 0; r <= query; r++) { sum += total[r]; if (total[r] > total[bright]) bright = r; }
-  const top = Math.max(total[bright], 1e-12), lit = Array.from(total, (v) => v / top);
-  drawOverlay($("a-n"), m._fn, 128, m._nTop, heatColour, query + 1, lit);
-  drawOverlay($("a-j"), m._fj, 127, m._sj, signedColour, query + 1, lit);
-  drawOverlay($("a-v"), m._fv, 128, m._vTop, signedColour, query + 1, lit);
-  const share = (r) => fix(100 * total[r] / Math.max(sum, 1e-12), 1) + " %";
-  const which = state.attBlock === null ? `all ${attention.length} blocks` : `block ${state.attBlock + 1}`;
-  const name = (r) => r === 0 ? "preparation row" : `row ${r} (frame ${r - 1})`;
-  $("s-att").textContent = `${heads} heads, ${which} · brightest ${name(bright)}: ${share(bright)} of the total · preparation row ${share(0)} · newest row ${share(query)}`;
 }
 
 // ---- exact history beside autonomous
@@ -423,8 +446,8 @@ function updateCharts() {
 // ---- polling
 
 async function loadRun(run) {
-  state.run = run; state.live = null; state.liveIndex = undefined; state.liveK = null; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = [];
-  $("weights").innerHTML = ""; $("attention").innerHTML = ""; $("showcase").innerHTML = "";
+  state.run = run; state.live = null; state.liveIndex = undefined; state.liveK = null; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = []; state.contrib = null; state.sens = null;
+  $("weights").innerHTML = ""; $("contrib").innerHTML = ""; $("showcase").innerHTML = "";
   state.meta = await getJSON(`/data/${run}/meta.json`);
   state.xs = Array.from(decode(state.meta.x_sites).data); state.xl = Array.from(decode(state.meta.x_links).data);
   buildDiagram(state.meta); buildCharts(state.meta);
@@ -442,9 +465,13 @@ async function poll() {
       await loadRun(listed[0]); select.value = state.run;
     }
     const run = state.run;
-    const [status, live, weights, index] = await Promise.all([
+    const [status, live, weights, index, contrib, sens] = await Promise.all([
       getJSON(`/data/${run}/status.json`).catch(() => null), getJSON(`/data/${run}/live.json`).catch(() => null),
-      getJSON(`/data/${run}/weights.json`).catch(() => null), getJSON(`/data/${run}/evaluation/index.json`).catch(() => null)]);
+      getJSON(`/data/${run}/weights.json`).catch(() => null), getJSON(`/data/${run}/evaluation/index.json`).catch(() => null),
+      getJSON(`/data/${run}/contributions.json`).catch(() => null), getJSON(`/data/${run}/sensitivity.json`).catch(() => null)]);
+    if (run !== state.run) return;                // the run changed while these were loading
+    state.contrib = contrib;                      // B, rewritten with every film
+    if (sens && (!state.sens || sens.update !== state.sens.update)) state.sens = sens;   // C, every 10 epochs
     const tail = await fetch(`/api/scalars/${run}?from=${state.offset}`, { cache: "no-store" });
     if (tail.ok) {
       state.offset = Number(tail.headers.get("X-Next-Offset") || state.offset);

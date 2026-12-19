@@ -48,11 +48,12 @@
       <small id="s-row"></small>
     </div>
     <div class="panel middle">
-      <h4>Attention of the newest row</h4>
-      <div id="attention"></div>
-      <p class="hint small attnote">Each column is one head; rows run down from the preparation row to the newest row, level with the input. Brighter means more weight on that row, scaled per head to its largest weight. Click a block to show only its heads in the overlay below; click it again for all blocks.</p>
-      <h4 class="overlay-head">Total attention over the input</h4>
-      <p class="hint small">The input maps again, dimmed, with each row lit by the attention the newest row pays to it, summed over heads and scaled to the brightest row. Attention picks whole rows, so a row is lit across all three fields.</p>
+      <h4>B · Inside the model: what each row takes from earlier rows</h4>
+      <div id="contrib"></div>
+      <p id="contrib-note" class="hint note" hidden>No contributions file for this run: it was trained before view B existed. Write one with monitor/inspect_run.py.</p>
+      <p class="hint small attnote">One triangle per block. Down: the row being updated, level with the input. Across: the row it reads, from the preparation row on the left to itself on the diagonal. Brightness: how much that block's attention changes the row's internal vector using what it reads from that row (attention weight × value, the four heads added together), as a fraction of the vector's length. Black above the diagonal: no row can read a later one. Log scale, 10⁻⁴ dark to 1 white. Under each block: how much its attention changes the newest row, from all rows together. Click a block to show it alone below.</p>
+      <h4 class="overlay-head">B for the newest row, laid over the input</h4>
+      <p class="hint small">The input maps again, dimmed. Each row is lit by how much it changes the newest row: the bottom row of the triangles above, added over the blocks (or only the block you clicked), on the same log scale.</p>
       <div class="maps3">
         <figure><figcaption>n</figcaption><canvas id="a-n"></canvas></figure>
         <figure><figcaption>j</figcaption><canvas id="a-j"></canvas></figure>
@@ -70,6 +71,11 @@
         <figure><figcaption>Next current j<sub>k+1</sub> (a.u.)</figcaption><canvas id="o-j" class="plot"></canvas></figure>
       </div>
       <small id="s-out"></small>
+      <h4 class="overlay-head">C · End to end: what each forecast depends on</h4>
+      <canvas id="sens"></canvas>
+      <small id="s-sens"></small>
+      <p id="sens-note" class="hint note" hidden>No sensitivity file for this run yet. Training writes one at epoch 0, every 10 epochs and at the end; for runs trained before view C existed, write one with monitor/inspect_run.py.</p>
+      <p class="hint small attnote">Down: the forecast made on each row, level in time with the input. Across: the input row it depends on. Brightness: that row's share of how sensitive the forecast is to its inputs, |∂z<sub>i</sub>/∂x<sub>r</sub>|², with every input in the model's own scaled units. Each row's shares add up to one. B shows what happens inside each block; C shows what actually reaches the output, through all four blocks and their MLPs. Same log scale as B. C is exact but slow, so it is recomputed every 10 epochs and may lag the film's weights.</p>
     </div>
   </div>
 </section>
