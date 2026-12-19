@@ -131,8 +131,9 @@ def test_physical_reports_bulk_and_tail_violations_apart():
     result = S.physical(n, j, n_ref, 0.1, 0.2, 1e-3)
     assert result["negative_mass_tail"][0] == pytest.approx(2e-4)
     assert result["negative_mass_bulk"][0] == pytest.approx(4e-4)
-    # a negative density also breaks feasibility on its two links: dx^2 j^2 >= 0 > n_i n_i+1
-    assert result["feasibility_violations_tail"][0] == 1 + 2 and result["feasibility_violations_bulk"][0] == 2
+    # a negative density also breaks feasibility on its two links, dx^2 j^2 >= 0 > n_i n_i+1:
+    # links 1 and 2 in the tail (link 1 also carries the planted current), 59 and 60 in the bulk
+    assert result["feasibility_violations_tail"][0] == 2 and result["feasibility_violations_bulk"][0] == 2
     clean = S.physical(n_ref, j, n_ref, 0.1, 0.2, 1e-3)
     assert clean["feasibility_violations_tail"][0] == 1 and clean["feasibility_violations_bulk"][0] == 0
     assert clean["negative_mass_bulk"][0] == 0.0 and clean["negative_mass_tail"][0] == 0.0
