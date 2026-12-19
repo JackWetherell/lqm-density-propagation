@@ -39,16 +39,20 @@ CHECKS = ("integrity", "grid_and_drive", "two_routes", "number", "initial_state"
 TABLE_COLUMNS = ("ordinal", "id", "class", "split", "s", "A", "J", "a_au", "b_au",
                  "slope_ha_per_bohr", "c_right_bohr", "c_left_bohr")
 
-# Frozen by the reviewer in review/v2_predictions.md before any trajectory existed. The check
-# refuses to run while any is None.
+# Frozen by the reviewer (claude-numerics) in review/v2_predictions.md, SHA-256
+# a08b788b2d609859ff5bfc091708599731a55816fd4df04a6f2091ad9f4e1703, before any trajectory of
+# Dataset v2 existed. All absolute, float64. The check refuses to run while any is None.
 TOLERANCES: dict[str, float | None] = {
-    "grid_abs": None,          # x, t, v0, u against the independent construction, absolute
-    "density_abs": None,       # max |n - n_ref|, bohr^-1
-    "current_abs": None,       # max |j - j_ref|, a.u.
-    "number_abs": None,        # max_k |dx sum n_k - 1|
-    "initial_current_abs": None,  # max |j_0|
-    "z_drift_abs": None,       # max_k max_i |n_k - n_0| under Z
-    "onset_min": None,         # first changed frame: max |j_{A+1} - j^Z_{A+1}| must exceed this
+    "grid_abs": 1e-12,           # x, t, v0, u against the independent construction
+    "density_abs": 1e-10,        # max |n - n_ref|, bohr^-1
+    "current_abs": 1e-10,        # max |j - j_ref|, a.u.
+    "number_abs": 1e-10,         # max_k |dx sum n_k - 1|
+    "initial_current_abs": 1e-14,  # max |j_0|, and frame 0 common to the five drives
+    "z_drift_abs": 1e-10,        # max_k max_i |n_k - n_0| under Z
+    "identity_abs": 1e-10,       # delay identities on the run's own arrays
+    # The lead's, not the reviewer's: the first frame after a switch must differ from Z by more
+    # than 100 times the two-route current tolerance, so a departure is never rounding.
+    "onset_min": 1e-8,
 }
 
 
@@ -102,7 +106,7 @@ def family_checks(family: str, archives: dict[str, dict], reference: Callable, r
 
     A, J = int(row["A"]), int(row["J"])
     for drive, a in archives.items():
-        ref = reference(family, drive)
+        ref = reference(family, drive, allow_held_out=True)  # integrity of every split is mandatory
         grid = max(float(np.abs(a[key] - ref[key]).max()) for key in ("x", "t", "v0", "u"))
         measures[f"{drive}.grid_abs"] = grid
         if not grid <= tolerances["grid_abs"]:
@@ -146,7 +150,7 @@ def family_checks(family: str, archives: dict[str, dict], reference: Callable, r
         dn = float(np.abs(a["n"][span] - s["n"][: J + 1 - A]).max())
         dj = float(np.abs(a["j_link"][span] - s["j_link"][: J + 1 - A]).max())
         measures[f"{drive}.delay_density_abs"], measures[f"{drive}.delay_current_abs"] = dn, dj
-        if not (dn <= 2 * tol_n and dj <= 2 * tol_j):
+        if not (dn <= tolerances["identity_abs"] and dj <= tolerances["identity_abs"]):
             fail("delay_identities", f"{drive} differs from {sustained} delayed by {A} frames ({dn:.3e}, {dj:.3e})")
     return ok, measures, reasons
 

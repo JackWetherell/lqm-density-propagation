@@ -1,6 +1,6 @@
 # Dataset v2 protocol
 
-Revision 0, draft, written by Claude (lead developer) from the E003 brief ([brief.md](brief.md), SHA-256 `d7d82702ed8b1011bc1bb15b9efd5fbb72d5408dfed82d68b938b47b680be3df`) and the plan Jack approved on 18 December 2026 ([plan.md](plan.md)). It becomes Revision 1 when the reviewer's tolerances are frozen and recorded in section 6, and it is fixed before any trajectory of Dataset v2 is stored. Hartree atomic units throughout.
+Revision 1, written by Claude (lead developer) from the E003 brief ([brief.md](brief.md), SHA-256 `d7d82702ed8b1011bc1bb15b9efd5fbb72d5408dfed82d68b938b47b680be3df`) and the plan Jack approved on 18 December 2026 ([plan.md](plan.md)). Revision 1 records the reviewer's frozen tolerances in section 6 and the drive table's hash in section 3. The generation (`v2-h100-001`) ran under Revision 0 with the same recipe; no number of the recipe changed between the revisions. Hartree atomic units throughout.
 
 ## 1. Purpose
 
@@ -34,7 +34,7 @@ With `V = s · 2F · x`, `G(x, c) = 0.16 exp(-(x - c)² / (2 · 0.55²))` Ha, `G
 | L | G_R | G_R | G_R |
 | D | 0 | G_R | G_R + G_L |
 
-The switch times a = 0.1 A and b = 0.1 J a.u. are physical. At a finer step the indices are recomputed from them. The realised table is frozen in `v2_drives.csv` (columns `ordinal,id,class,split,s,A,J,a_au,b_au,slope_ha_per_bohr,c_right_bohr,c_left_bohr`), regenerated bit for bit by `v2_recipes.py --verify` and compared with the reviewer's independently drawn table. Its SHA-256 is recorded here when frozen.
+The switch times a = 0.1 A and b = 0.1 J a.u. are physical. At a finer step the indices are recomputed from them. The realised table is frozen in `v2_drives.csv` (columns `ordinal,id,class,split,s,A,J,a_au,b_au,slope_ha_per_bohr,c_right_bohr,c_left_bohr`), regenerated bit for bit by `v2_recipes.py --verify` and compared by value with the reviewer's independently drawn table, which agrees on all 240 families. SHA-256 `423bb51a4d13ebb6028ffe49da0873d6dddef506be910db760572b12314ae402`.
 
 ## 4. Storage
 
@@ -70,6 +70,19 @@ Every check is run on all 1,200 trajectories. Test families receive pass or fail
 | No state on disk | Every array in every archive is real; the run directory holds only the expected files | |
 | Recorded, not judged | Trapezoid continuity residual of the reference, `(n_{k+1} - n_k)/h + D_x((j_k + j_{k+1})/2)`, as the level a model is compared with | |
 
-**Tolerances.** Proposed by `claude-numerics` from the equations before any trajectory existed, and frozen in `review/v2_predictions.md`. They are copied here at Revision 1.
+**Tolerances.** Frozen by `claude-numerics` from the equations before any trajectory existed, in [review/v2_predictions.md](review/v2_predictions.md) (SHA-256 `a08b788b2d609859ff5bfc091708599731a55816fd4df04a6f2091ad9f4e1703`). All absolute, float64.
+
+| Quantity | Tolerance |
+| --- | --- |
+| `x`, `t`, `v0`, `u` against the independent construction | 1e-12 |
+| `n` against the reviewer's spectral route, every frame and site | 1e-10 bohr⁻¹ |
+| `j_link` against the reviewer's spectral route, every frame and link | 1e-10 a.u. |
+| Particle number, `max_k |dx Σ n_k - 1|` | 1e-10 |
+| Z drift, `max |n_k - n_0|` | 1e-10 |
+| Initial current, and frame 0 common to the five drives | 1e-14 |
+| Delay identities on the run's own arrays (A ≤ k ≤ J only) | 1e-10 |
+| First frame after a switch must differ from Z in the current by more than | 1e-8 (the lead's, 100 times the current tolerance) |
+
+The reviewer's further guards (first-step and second-switch response ratios, continuity ratio, energy inequalities) are part of its review, not of this check.
 
 **Finite-box sensitivity.** Reported by drive and field as the distance to the wider boxes as a share of the response. The closed box at ±12.9 bohr is the system by design, so this is context for the model error and decides nothing.
