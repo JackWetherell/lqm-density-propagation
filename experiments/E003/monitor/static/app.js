@@ -119,54 +119,77 @@ function buildDiagram(meta) {
 }
 const STAGE_OF = (name) => name.startsWith("blocks.") ? "block" + name.split(".")[1] : (name === "marker" ? "embed" : name.split(".")[0]);
 
-// ---- input -> model -> output
+// ---- input -> model -> output: the page plays a film of all 100 forecasts at its own pace
 
-function drawLive(live) {
-  const k = live.k, rows = k + 2, xs = state.xs, xl = state.xl;
-  const hn = decode(live.history_dn), hj = decode(live.history_j), hu = decode(live.history_u);
-  const sn = Math.max(maxAbs(hn.data), 1e-12), sj = Math.max(maxAbs(hj.data), 1e-12), su = Math.max(maxAbs(hu.data), 1e-12);
-  drawMap($("h-n"), hn.data, 101, 128, sn, signedColour, k + 1);
-  drawMap($("h-j"), hj.data, 101, 127, sj, signedColour, k + 1);
-  drawMap($("h-u"), hu.data, 101, 128, su, signedColour, k + 1);
-  $("s-hn").textContent = `±${sci(sn)} bohr⁻¹`; $("s-hj").textContent = `±${sci(sj)} a.u.`; $("s-hu").textContent = `±${sci(su)} Ha`;
-  const row = decode(live.row).data;
-  const rn = row.subarray(0, 128), rj = row.subarray(128, 255), rv = row.subarray(255, 383);
+const LIVE_FRAME_MS = 80, CURSOR_FRAME_MS = 100;
+function liveExample(index) {
+  const m = state.meta.live[index];
+  if (!m._rows) {
+    m._rows = decode(m.rows).data; m._targets = decode(m.targets).data;
+    const R = 383, row = (r) => m._rows.subarray(r * R, (r + 1) * R), n0 = row(1).subarray(0, 128), v0 = row(0).subarray(255, 383);
+    m._hn = new Float32Array(101 * 128); m._hj = new Float32Array(101 * 127); m._hu = new Float32Array(101 * 128);
+    for (let f = 0; f < 100; f++) {   // interval row f + 1 holds frame f
+      const r = row(f + 1);
+      for (let i = 0; i < 128; i++) { m._hn[f * 128 + i] = r[i] - n0[i]; m._hu[f * 128 + i] = r[255 + i] - v0[i]; }
+      for (let i = 0; i < 127; i++) m._hj[f * 127 + i] = r[128 + i];
+    }
+    m._sn = Math.max(maxAbs(m._hn), 1e-12); m._sj = Math.max(maxAbs(m._hj), 1e-12); m._su = Math.max(maxAbs(m._hu), 1e-12);
+    m._row = row;
+  }
+  return m;
+}
+function tickLive() {
+  const live = state.live;
+  if (!live || !live.films || !state.meta || !state.meta.live || !state.meta.live.length) return;
+  if (state.liveIndex === undefined || state.liveIndex >= state.meta.live.length) { state.liveIndex = 0; state.liveK = null; }
+  const m = liveExample(state.liveIndex);
+  if (state.liveK === null || state.liveK === undefined) state.liveK = m.start;
+  try { drawLive(live, state.liveIndex, state.liveK); } catch (error) { console.warn(error); }
+  state.liveK += 1;
+  if (state.liveK >= 100) { state.liveIndex = (state.liveIndex + 1) % state.meta.live.length; state.liveK = null; }
+}
+function drawLive(live, index, k) {
+  const m = liveExample(index), film = live.films[index], xs = state.xs, xl = state.xl, sc = state.meta.scales;
+  if (!film._z) film._z = decode(film.z).data;
+  drawMap($("h-n"), m._hn, 101, 128, m._sn, signedColour, k + 1);
+  drawMap($("h-j"), m._hj, 101, 127, m._sj, signedColour, k + 1);
+  drawMap($("h-u"), m._hu, 101, 128, m._su, signedColour, k + 1);
+  $("s-hn").textContent = `±${sci(m._sn)} bohr⁻¹`; $("s-hj").textContent = `±${sci(m._sj)} a.u.`; $("s-hu").textContent = `±${sci(m._su)} Ha`;
+  const row = m._row(k + 1), rn = row.subarray(0, 128), rj = row.subarray(128, 255), rv = row.subarray(255, 383);
   drawMap($("r-n"), rn, 1, 128, Math.max(maxAbs(rn), 1e-12), heatColour);
   drawMap($("r-j"), rj, 1, 127, Math.max(maxAbs(rj), 1e-12), signedColour);
   drawMap($("r-v"), rv, 1, 128, Math.max(maxAbs(rv), 1e-12), signedColour);
-  $("s-row").textContent = `row ${rows - 1}, position ${k}: max n ${fix(maxAbs(rn), 3)} bohr⁻¹ · max |j| ${sci(maxAbs(rj))} a.u. · min v ${fix(Math.min(...rv), 2)} Ha`;
-  const phase = PHASES[live.phase]; $("phase").textContent = phase; $("phase").className = "tag " + phase;
-  const z = decode(live.z).data, target = decode(live.target).data;
-  drawLines($("o-zn"), xs, [{ y: Array.from(target.subarray(0, 128)), colour: C.ink }, { y: Array.from(z.subarray(0, 128)), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
-  drawLines($("o-zj"), xl, [{ y: Array.from(target.subarray(128)), colour: C.ink }, { y: Array.from(z.subarray(128)), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
-  const nk = decode(live.n_k).data, nn = decode(live.n_next).data, nt = decode(live.n_true).data;
-  drawLines($("o-dn"), xs, [{ y: Array.from(nt, (v, i) => v - nk[i]), colour: C.ink }, { y: Array.from(nn, (v, i) => v - nk[i]), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
-  const jn = decode(live.j_next).data, jt = decode(live.j_true).data;
-  drawLines($("o-j"), xl, [{ y: Array.from(jt), colour: C.ink }, { y: Array.from(jn), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  $("s-row").textContent = `row ${k + 1}, position ${k}: max n ${fix(maxAbs(rn), 3)} bohr⁻¹ · max |j| ${sci(maxAbs(rj))} a.u. · min v ${fix(Math.min(...rv), 2)} Ha`;
+  const phase = PHASES[m.phase[k]]; $("phase").textContent = phase; $("phase").className = "tag " + phase;
+  const z = film._z.subarray(k * 255, (k + 1) * 255), t = m._targets.subarray(k * 255, (k + 1) * 255);
+  const zn = Array.from(z.subarray(0, 128)), zj = Array.from(z.subarray(128)), tn = Array.from(t.subarray(0, 128)), tj = Array.from(t.subarray(128));
+  drawLines($("o-zn"), xs, [{ y: tn, colour: C.ink }, { y: zn, colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  drawLines($("o-zj"), xl, [{ y: tj, colour: C.ink }, { y: zj, colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  const hn = sc.h_au * sc.s_n, hj = sc.h_au * sc.s_j;
+  drawLines($("o-dn"), xs, [{ y: tn.map((v) => hn * v), colour: C.ink }, { y: zn.map((v) => hn * v), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  drawLines($("o-j"), xl, [{ y: tj.map((v, i) => rj[i] + hj * v), colour: C.ink }, { y: zj.map((v, i) => rj[i] + hj * v), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
   let en = 0, ej = 0, cn = 0, cj = 0;
-  for (let i = 0; i < 128; i++) { en += Math.abs(nn[i] - nt[i]); cn += Math.abs(nt[i] - nk[i]); }
-  const jk = decode(live.j_k).data; for (let i = 0; i < 127; i++) { ej += Math.abs(jn[i] - jt[i]); cj += Math.abs(jt[i] - jk[i]); }
+  for (let i = 0; i < 128; i++) { en += Math.abs(hn * (zn[i] - tn[i])); cn += Math.abs(hn * tn[i]); }
+  for (let i = 0; i < 127; i++) { ej += Math.abs(hj * (zj[i] - tj[i])); cj += Math.abs(hj * tj[i]); }
   $("s-out").textContent = `one-step error ‖n̂ − n‖₁ ${sci(en)} against the true change ${sci(cn)} · ‖ĵ − j‖₁ ${sci(ej)} against ${sci(cj)}`;
-  const e = live.example;
-  $("example").textContent = `${e.label} · ${e.cls} · drive ${e.drive} · ${e.split} · interval k = ${k} (t = ${fix(live.t_au, 1)} a.u.) · weights at update ${live.update}`;
-  const reference = Math.max(...Object.values(live.activation_rms), 1e-12);
-  Object.entries(live.activation_rms).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
-  drawAttention(live.attention, rows);
+  $("example").textContent = `${m.label} · ${m.cls} · drive ${m.drive} · ${m.split} · interval k = ${k} (t = ${fix(k * sc.h_au, 1)} a.u.) · weights at update ${live.update}`;
+  const levels = Object.fromEntries(Object.entries(film.activation_rms).map(([id, o]) => {
+    if (!o._d) o._d = decode(o).data; return [id, o._d[k + 1]]; }));
+  const reference = Math.max(...Object.values(levels), 1e-12);
+  Object.entries(levels).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
+  drawAttention(film.attention, k + 1);
 }
-function drawAttention(attention, rows) {
+function drawAttention(attention, query) {
   const host = $("attention");
-  if (!host.children.length) {
-    Object.keys(attention).forEach((name, i) => {
-      const div = document.createElement("div"); div.className = "attrow"; div.id = "att-" + name;
-      div.innerHTML = `<b>Block ${i + 1}</b><canvas></canvas>`; host.appendChild(div);
-    });
-  }
-  Object.entries(attention).forEach(([name, item]) => {
-    const weights = decode(item), heads = weights.shape[0], length = weights.shape[1];
-    const padded = new Float32Array(heads * 101);
-    for (let h = 0; h < heads; h++) for (let r = 0; r < length; r++) padded[h * 101 + r] = weights.data[h * length + r];
-    let top = 0; for (const v of weights.data) top = Math.max(top, v);
-    drawMap($("att-" + name).querySelector("canvas"), padded, heads, 101, top || 1, heatColour);
+  if (!host.children.length) attention.forEach((_, i) => {
+    const div = document.createElement("div"); div.className = "attrow"; div.id = "att-block" + i;
+    div.innerHTML = `<b>Block ${i + 1}</b><canvas></canvas>`; host.appendChild(div);
+  });
+  attention.forEach((item, b) => {
+    if (!item._d) item._d = decode(item).data;
+    const [heads, L] = item.shape, strip = new Float32Array(heads * 101);
+    for (let h = 0; h < heads; h++) for (let r = 0; r <= query; r++) strip[h * 101 + r] = item._d[(h * L + query) * L + r];
+    drawMap($("att-block" + b).querySelector("canvas"), strip, heads, 101, 255, heatColour);
   });
 }
 
@@ -330,7 +353,7 @@ function updateCharts() {
 // ---- polling
 
 async function loadRun(run) {
-  state.run = run; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = [];
+  state.run = run; state.live = null; state.liveIndex = undefined; state.liveK = null; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = [];
   $("weights").innerHTML = ""; $("attention").innerHTML = ""; $("showcase").innerHTML = "";
   state.meta = await getJSON(`/data/${run}/meta.json`);
   state.xs = Array.from(decode(state.meta.x_sites).data); state.xl = Array.from(decode(state.meta.x_links).data);
@@ -369,7 +392,7 @@ async function poll() {
       $("eta").textContent = status.state === "finished" ? "done" : (status.updates_per_s ? "≤ " + duration((planned - status.update) / status.updates_per_s) : "unknown");
       const lastRow = state.scalars[state.scalars.length - 1]; if (lastRow) $("loss").textContent = sci(lastRow.loss);
     }
-    if (live) drawLive(live);
+    if (live && live.films) state.live = live;   // the film; tickLive plays it
     if (weights) { state.weights = weights; state.moved = weights.moved || {}; drawWeights(); }
     if (index) {
       state.history = index.history;
@@ -393,5 +416,6 @@ $("show-w").addEventListener("click", () => { state.showChange = false; $("show-
 $("epoch-slider").addEventListener("input", (e) => { state.follow = false; $("follow").classList.remove("on"); drawShowcase(Number(e.target.value)); });
 $("follow").addEventListener("click", () => { state.follow = true; $("follow").classList.add("on"); });
 window.addEventListener("resize", () => Object.entries(state.charts).forEach(([id, plot]) => plot.setSize({ width: $(id).clientWidth, height: 220 })));
-setInterval(() => { state.cursor = state.cursor >= 100 ? 1 : state.cursor + 1; drawCuts(); }, 1000);
+setInterval(() => { state.cursor = state.cursor >= 100 ? 1 : state.cursor + 1; drawCuts(); }, CURSOR_FRAME_MS);
+setInterval(tickLive, LIVE_FRAME_MS);
 poll(); setInterval(poll, 1000);

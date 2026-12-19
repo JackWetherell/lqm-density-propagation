@@ -13,7 +13,8 @@ Files, each replaced atomically except the append-only log:
                      and exact-history baselines
     status.json      about once a second
     scalars.jsonl    one line per update: losses by field, switch shares, learning rate, gradients
-    live.json        about once a second: one row of one trajectory through the model
+    live.json        about once a second: every interval row of each live trajectory through the
+                     current weights in one causal pass (a film the page plays by itself)
     weights.json     every few seconds: weight thumbnails and their change since the start
     evaluation/epoch-NNN.json, evaluation/index.json
                      after each evaluation: exact-history and autonomous states of the
@@ -132,7 +133,6 @@ class Monitor:
         self.identity = identity or {}
         self.clock = clock
         self.tick = 0
-        self.example_index, self.walk_k = 0, None    # the live walk: which example, which interval next
         self.last_live = self.last_weights = float("-inf")
         self.initial: dict[str, torch.Tensor] = {}
         self.previous: dict[str, torch.Tensor] = {}
@@ -169,7 +169,7 @@ class Monitor:
             "parameters": described["parameters"], "stages": stages(model), "settings": state["settings"],
             "planned_updates": state["planned_updates"], "updates_per_epoch": state["updates_per_epoch"],
             "x_sites": encode((np.arange(N_SITES) - 63.5) * 0.2), "x_links": encode((np.arange(N_LINKS) - 63.0) * 0.2),
-            "live": [{key: e[key] for key in ("label", "family", "cls", "drive", "split")} for e in self.live_examples],
+            "live": self.live_meta(),
             "showcase": showcase})
         (self.directory / "scalars.jsonl").touch()
         self.live(model, state["update"], state["epoch"])
@@ -277,50 +277,55 @@ class Monitor:
             "elapsed_s": self.clock() - self.started, "best": state.get("best"),
             "stopped": state.get("stopped"), "planned_updates": state.get("planned_updates")})
 
+    def live_meta(self) -> list[dict]:
+        """The live trajectories' fixed arrays, written once: physical rows, target rates, phases."""
+        out = []
+        for example in self.live_examples:
+            split = self.splits[example["split"]]
+            i = example["index"]
+            labels = split.labels[i]
+            driven = np.flatnonzero(labels != e3_score.PHASES.index("quiet"))
+            out.append({key: example[key] for key in ("label", "family", "cls", "drive", "split")} | {
+                "rows": encode(split.rows[i]), "targets": encode(split.targets[i]), "phase": labels.tolist(),
+                "start": max(0, int(driven[0]) - 3) if driven.size else 0})
+        return out
+
     @torch.no_grad()
     def live(self, model, update: int, epoch: int) -> None:
-        """One interval row of one trajectory through the model: what it reads and what it writes."""
+        """Every interval row of each live trajectory through the current weights, in one causal pass.
+
+        Row k + 1 of one pass over the whole exact history is the forecast from the prefix that ends
+        at interval k, because of the causal mask, so one pass gives the film of all 100 forecasts.
+        The page plays it at its own pace and swaps in newer weights when they arrive.
+        """
         if not self.live_examples:
             return
-        example = self.live_examples[self.example_index % len(self.live_examples)]
-        split = self.splits[example["split"]]
-        i = example["index"]
-        if self.walk_k is None:   # start three intervals before the drive first changes, not in quiet frames
-            driven = np.flatnonzero(split.labels[i] != e3_score.PHASES.index("quiet"))
-            self.walk_k = max(0, int(driven[0]) - 3) if driven.size else 0
-        k = self.walk_k
-        self.walk_k += 1
-        if self.walk_k >= split.u.shape[1]:
-            self.walk_k, self.example_index = None, self.example_index + 1
         self.tick += 1
-        rows = split.rows[i:i + 1, : k + 2]                                  # preparation + T_0 ... T_k
         was_training = model.training
         model.eval()
-        kept: dict = {}
-        z = model(rows.to(model.embed.weight.dtype), capture=kept)[0, -1]
+        films = []
+        for example in self.live_examples:
+            split = self.splits[example["split"]]
+            i = example["index"]
+            rows = split.rows[i:i + 1]
+            kept: dict = {}
+            z = model(rows.to(model.embed.weight.dtype), capture=kept)[0, 1:]
+            attention = []
+            for block in range(model.config.blocks):
+                weights = kept[f"block{block}.attention"][0]                       # (heads, L, L)
+                top = weights.amax(dim=-1, keepdim=True).clamp_min(1e-12)
+                attention.append(encode((weights / top * 255).round().to(torch.uint8), "uint8"))
+            last = kept[f"block{model.config.blocks - 1}.after_mlp"]
+            stages = {"rows": (rows.to(torch.float64) / model.input_scale().to(rows.device)).to(torch.float32),
+                      "embed": kept["embed"], "final_norm": model.final_norm(last), "readout": kept["output"],
+                      "update": kept["output"], **{f"block{b}": kept[f"block{b}.after_mlp"]
+                                                   for b in range(model.config.blocks)}}
+            films.append({"z": encode(z), "attention": attention,
+                          "activation_rms": {name: encode(v[0].to(torch.float32).pow(2).mean(dim=-1).sqrt())
+                                             for name, v in stages.items()}})
         model.train(was_training)
-        n, j = split.n[i].cpu().numpy(), split.j[i].cpu().numpy()
-        n_next, j_next = model.next_state(split.n[i, k], split.j[i, k], z)
-        target = split.targets[i, k].cpu().numpy()
-        attention = {}
-        for block in range(model.config.blocks):
-            weights = kept[f"block{block}.attention"][0, :, -1]               # (heads, k + 2)
-            attention[f"block{block}"] = encode(weights)
-        activations = {"rows": rows, "embed": kept["embed"], "final_norm": kept[f"block{model.config.blocks - 1}.after_mlp"],
-                       "readout": kept["output"], "update": kept["output"][..., -1:, :],
-                       **{f"block{b}": kept[f"block{b}.after_mlp"] for b in range(model.config.blocks)}}
-        write_json(self.directory / "live.json", {
-            "update": update, "epoch": epoch, "tick": self.tick, "k": k, "t_au": k * float(model.h_au),
-            "example": {key: example[key] for key in ("label", "family", "cls", "drive", "split")},
-            "phase": int(split.labels[i, k]),
-            "history_dn": encode(n[: k + 1] - n[0]), "history_j": encode(j[: k + 1]),
-            "history_u": encode(split.u[i, : k + 1]), "v0": encode(split.v0[i]),
-            "row": encode(rows[0, -1]), "z": encode(z), "target": encode(target),
-            "n_k": encode(n[k]), "n_next": encode(n_next), "n_true": encode(n[k + 1]),
-            "j_k": encode(j[k]), "j_next": encode(j_next), "j_true": encode(j[k + 1]),
-            "activation_rms": {name: float(value.to(torch.float32).pow(2).mean().sqrt())
-                               for name, value in activations.items()},
-            "attention": attention})
+        write_json(self.directory / "live.json", {"update": update, "epoch": epoch, "tick": self.tick,
+                                                   "films": films})
 
     @torch.no_grad()
     def weights(self, model, update: int) -> None:

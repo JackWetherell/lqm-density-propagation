@@ -33,7 +33,7 @@
 
 <section>
   <h2>Input → model → output <small id="example"></small></h2>
-  <p class="hint">One interval row of a fixed trajectory, about once a second, walking from interval 0 to 99 with the current weights. The model reads every visible row (time runs down) and predicts two rates on the last one. History maps show the change of density from the ground state, the current and the drive u; the model itself reads absolute density, current and total potential v₀ + u. Blue is negative, red positive.</p>
+  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. History maps show the change of density from the ground state, the current and the drive u; the model itself reads absolute density, current and total potential v₀ + u. Blue is negative, red positive.</p>
   <div class="io3">
     <div class="panel">
       <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>
@@ -64,7 +64,7 @@
 
 <section>
   <h2>Exact history beside autonomous propagation <small id="show-at"></small></h2>
-  <p class="hint">Fixed training and validation trajectories after each evaluation. Exact history: every step starts from the solver's state. Autonomous: from rest on the model's own states, the only new input being the potential. Maps run time down and space across, one colour scale per field set by the solver. The line cuts follow a cursor that moves each second. The step-error charts are logarithmic, with copying, linear and quadratic extrapolation on exact histories as references.</p>
+  <p class="hint">Fixed training and validation trajectories after each evaluation. Exact history: every step starts from the solver's state. Autonomous: from rest on the model's own states, the only new input being the potential. Maps run time down and space across, one colour scale per field set by the solver. The line cuts follow a cursor that moves ten frames a second. The step-error charts are logarithmic, with copying, linear and quadratic extrapolation on exact histories as references.</p>
   <label class="slider">Evaluation <input type="range" id="epoch-slider" min="0" max="0" value="0"> <b id="epoch-shown">none</b> <button id="follow" class="on">follow latest</button> <span id="cursor-at"></span></label>
   <div id="showcase"></div>
 </section>

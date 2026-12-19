@@ -68,8 +68,11 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     lines = (folder / "scalars.jsonl").read_text().splitlines()
     assert len(lines) == state["update"] and {"ln", "lj", "sn", "sj"} <= set(json.loads(lines[0]))
     live = json.loads((folder / "live.json").read_text())
-    assert live["row"]["shape"] == [383] and live["z"]["shape"] == [255]
-    assert live["attention"]["block0"]["shape"][1] == live["k"] + 2
+    film = live["films"][0]
+    assert len(live["films"]) == 2 and film["z"]["shape"] == [toy.K, 255]
+    assert film["attention"][0]["shape"] == [toy.SMALL.heads, toy.K + 1, toy.K + 1]
+    assert film["activation_rms"]["embed"]["shape"] == [toy.K + 1]
+    assert meta["live"][0]["rows"]["shape"] == [toy.K + 1, 383] and meta["live"][0]["targets"]["shape"] == [toy.K, 255]
     index = json.loads((folder / "evaluation" / "index.json").read_text())
     assert [h["epoch"] for h in index["history"]] == [0, 1, 2, 3]
     entry = index["history"][-1]
