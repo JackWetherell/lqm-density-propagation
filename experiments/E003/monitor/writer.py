@@ -3,8 +3,9 @@
 The trainer calls `start`, `update` after every optimiser step, `evaluated` after every
 evaluation (epoch 0 included) and `finish`. Each call only reads the model and the data the
 trainer already holds, and writes files under `<run>/monitor/`. It draws no random number,
-takes no gradient and returns the model in the mode it found it in, so a run is bit for bit
-the same with the monitor on or off. A separate server process serves the files.
+takes no gradient of the parameters (the sensitivity view differentiates with respect to the
+inputs only) and returns the model in the mode it found it in, so a run is bit for bit the same
+with the monitor on or off. A separate server process serves the files.
 
 Files, each replaced atomically except the append-only log:
 
@@ -15,6 +16,13 @@ Files, each replaced atomically except the append-only log:
     scalars.jsonl    one line per update: losses by field, switch shares, learning rate, gradients
     live.json        about once a second: every interval row of each live trajectory through the
                      current weights in one causal pass (a film the page plays by itself)
+    contributions.json
+                     with live.json, from the same weights: for each live trajectory and block,
+                     how much each row changes each later row inside that block (view B of
+                     e3_inspect)
+    sensitivity.json every SENSITIVITY_EVERY_EPOCHS evaluations and at the end: for each live
+                     trajectory, each forecast's share of dependence on each input row, end to
+                     end (view C of e3_inspect, exact and so slower: about 3 s a trajectory)
     weights.json     every few seconds: weight thumbnails and their change since the start
     evaluation/epoch-NNN.json, evaluation/index.json
                      after each evaluation: exact-history and autonomous states of the
@@ -34,12 +42,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+import e3_inspect
 import e3_rollout as rollout
 import e3_score
 from e3_model import N_FEATURES, N_LINKS, N_RATES, N_SITES
 
 LIVE_PERIOD_S = 1.0
 WEIGHTS_PERIOD_S = 5.0
+SENSITIVITY_EVERY_EPOCHS = 10
 THUMBNAIL = 64
 
 
@@ -74,6 +84,21 @@ def write_json(path: Path, content: dict) -> None:
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(clean(content), allow_nan=False, separators=(",", ":")), encoding="utf-8")
     temporary.replace(path)
+
+
+def write_contributions(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
+    """View B for each sequence (1, L, 383): (blocks, L, L) and the whole update (blocks, L)."""
+    films = []
+    for rows in sequences:
+        parts, whole = e3_inspect.contributions(model, rows)
+        films.append({"parts": encode(parts), "whole": encode(whole)})
+    write_json(directory / "contributions.json", {"update": update, "epoch": epoch, "films": films})
+
+
+def write_sensitivity(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
+    """View C for each sequence (1, L, 383): (L, L) shares, rows adding to one."""
+    films = [{"shares": encode(e3_inspect.sensitivity(model, rows))} for rows in sequences]
+    write_json(directory / "sensitivity.json", {"update": update, "epoch": epoch, "films": films})
 
 
 def stages(model) -> list[dict]:
@@ -141,6 +166,7 @@ class Monitor:
         self.recent: list[tuple[float, int]] = []
         self.moved: dict[str, list] = {"updates": []}
         self.splits: dict = {}
+        self.sensitivity_update: int | None = None
 
     # ---- the trainer's calls
 
@@ -228,11 +254,15 @@ class Monitor:
                    {"history": [self.curve(e) for e in state["history"]], "best": state["best"]})
         self.weights(model, state["update"])
         self.live(model, state["update"], epoch)      # a second live frame per epoch, after the evaluation
+        if epoch % SENSITIVITY_EVERY_EPOCHS == 0:
+            self.sensitivity(model, state["update"], epoch)
         self.status(state, "running", state["update"], epoch)
 
     def finish(self, model, state: dict) -> None:
         self.flush()
         self.live(model, state["update"], state["epoch"])
+        if self.sensitivity_update != state["update"]:
+            self.sensitivity(model, state["update"], state["epoch"])
         self.weights(model, state["update"])
         self.status(state, "finished", state["update"], state["epoch"])
 
@@ -326,6 +356,18 @@ class Monitor:
         model.train(was_training)
         write_json(self.directory / "live.json", {"update": update, "epoch": epoch, "tick": self.tick,
                                                    "films": films})
+        write_contributions(self.directory, model, self.live_sequences(model), update, epoch)
+
+    def live_sequences(self, model) -> list[torch.Tensor]:
+        """Each live trajectory's rows (1, L, 383) as the live pass reads them."""
+        return [self.splits[e["split"]].rows[e["index"]:e["index"] + 1].to(model.embed.weight.dtype)
+                for e in self.live_examples]
+
+    def sensitivity(self, model, update: int, epoch: int) -> None:
+        if not self.live_examples:
+            return
+        write_sensitivity(self.directory, model, self.live_sequences(model), update, epoch)
+        self.sensitivity_update = update
 
     @torch.no_grad()
     def weights(self, model, update: int) -> None:

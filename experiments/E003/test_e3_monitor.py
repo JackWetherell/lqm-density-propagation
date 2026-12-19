@@ -73,6 +73,15 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     assert film["attention"][0]["shape"] == [toy.SMALL.heads, toy.K + 1, toy.K + 1]
     assert film["activation_rms"]["embed"]["shape"] == [toy.K + 1]
     assert meta["live"][0]["rows"]["shape"] == [toy.K + 1, 383] and meta["live"][0]["targets"]["shape"] == [toy.K, 255]
+    contributions = json.loads((folder / "contributions.json").read_text())
+    assert contributions["update"] == live["update"] and len(contributions["films"]) == 2
+    assert contributions["films"][0]["parts"]["shape"] == [toy.SMALL.blocks, toy.K + 1, toy.K + 1]
+    assert contributions["films"][0]["whole"]["shape"] == [toy.SMALL.blocks, toy.K + 1]
+    sensitivity = json.loads((folder / "sensitivity.json").read_text())
+    assert sensitivity["update"] == state["update"] and len(sensitivity["films"]) == 2   # written again at the end
+    shares = np.frombuffer(base64.b64decode(sensitivity["films"][0]["shares"]["b64"]), dtype="<f4").reshape(toy.K + 1, toy.K + 1)
+    np.testing.assert_allclose(shares[1:].sum(axis=1), 1.0, atol=1e-5)
+    assert np.all(np.triu(shares, 1) == 0) and np.all(shares[0] == 0)
     index = json.loads((folder / "evaluation" / "index.json").read_text())
     assert [h["epoch"] for h in index["history"]] == [0, 1, 2, 3]
     entry = index["history"][-1]
