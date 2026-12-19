@@ -123,7 +123,8 @@ class Family:
     """One row of the family table, with its draw ordinal.
 
     ``wells`` holds (depth in hartree, centre in bohr, standard deviation in bohr) for each
-    populated well, in column order. ``F_ha_per_bohr`` is the tabulated amplitude F (the slope is 2 s F).
+    populated well, in column order. ``F_ha_per_bohr`` is the tabulated amplitude F (the slope
+    is 2 s F).
     """
 
     ordinal: int
