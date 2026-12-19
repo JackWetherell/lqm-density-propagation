@@ -1,0 +1,121 @@
+{
+ "author": "claude-numerics-model",
+ "continuity_ratio": 10.0,
+ "feasibility": 0,
+ "feasibility_rule": "flag when the count of (frame, link) with dx^2 j^2 > n_i n_{i+1} (strict) exceeds this value",
+ "flags_from": "plan section 2, unchanged",
+ "negative_mass": 0.001,
+ "norm_convention": "plain sum of absolute values over the 128 sites (n) or 127 links (j), no dx factor; multiply thresholds by dx = 0.2 for a dx-weighted norm",
+ "number_error": 0.01,
+ "reference_predictions": {
+  "Z_denominator_j_range": [
+   1e-14,
+   1e-09
+  ],
+  "Z_denominator_n_range": [
+   1e-13,
+   1e-08
+  ],
+  "all_driven_resolved_all_Z_unresolved": true,
+  "continuity_rms_over_s_n_median_range": [
+   0.0003,
+   0.01
+  ],
+  "feasibility_violations": 0,
+  "min_driven_denominator_j_range": [
+   0.3,
+   15.0
+  ],
+  "min_driven_denominator_n_range": [
+   0.5,
+   20.0
+  ],
+  "negative_mass": 0.0,
+  "number_error_max": 1e-13,
+  "phase_counts_train": {
+   "free": 60516,
+   "onset": 672,
+   "quiet": 22476,
+   "switch": 336
+  },
+  "phase_counts_validation": {
+   "free": 13088,
+   "onset": 144,
+   "quiet": 4696,
+   "switch": 72
+  }
+ },
+ "resolved_inclusive": true,
+ "resolved_min": 0.0001,
+ "resolved_min_dx_weighted": 2e-05,
+ "resolved_min_reasoning": "one value for both fields; > 1e4 above the pessimistic Z denominators (6.5e-9 n, 1e-9 j); reference error bound 1.28e-8 is <= 1.3e-4 of it; > 5e3 below the lowest hand estimate of a driven denominator (0.3)",
+ "tail_level": 0.001,
+ "tail_rule": "site tail if n_ref[k,i] < tail_level * max_i n_ref[k,i]; link tail if either site is tail; continuity site tail if tail at frame k or k+1",
+ "untrained_predictions": {
+  "R_exact_bitwise": true,
+  "R_j_resolved_driven": 1.0,
+  "R_n_resolved_driven": 1.0,
+  "Z_abs_error_j_range": [
+   1e-16,
+   1e-11
+  ],
+  "Z_abs_error_n_range": [
+   1e-15,
+   1e-10
+  ],
+  "Z_drift_j": 0.0,
+  "Z_drift_n": 0.0,
+  "branch_predicted_difference": 0.0,
+  "branch_relative_error": 1.0,
+  "checkpoint_score": 1.0,
+  "continuity_residual": 0.0,
+  "feasibility_violations": 0,
+  "flags_raised": 0,
+  "negative_mass": 0.0,
+  "number_error_max": 1e-13,
+  "ref_branch_diff_1step_P_j_range": [
+   0.02,
+   0.05
+  ],
+  "ref_branch_diff_1step_P_n_range": [
+   0.001,
+   0.004
+  ],
+  "train_free_loss_identity": "1.388062661114416 * (1 - share_q)",
+  "train_loss_each_field": 1.0,
+  "train_loss_tolerance_float64_scales": 1e-12,
+  "train_onset_loss_j_range": [
+   1.0,
+   5.0
+  ],
+  "train_onset_loss_n_range": [
+   0.002,
+   0.1
+  ],
+  "train_quiet_loss_max": 1e-18,
+  "train_share_j_range": [
+   0.008,
+   0.06
+  ],
+  "train_share_n_range": [
+   0.001,
+   0.015
+  ],
+  "train_switch_loss_j_range": [
+   0.2,
+   4.0
+  ],
+  "train_switch_loss_n_range": [
+   0.2,
+   3.0
+  ],
+  "validation_loss_each_field_likely": [
+   0.8,
+   1.25
+  ],
+  "validation_loss_each_field_range": [
+   0.5,
+   2.0
+  ]
+ }
+}
