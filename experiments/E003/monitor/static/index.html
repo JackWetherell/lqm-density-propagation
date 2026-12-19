@@ -48,18 +48,18 @@
       <small id="s-row"></small>
     </div>
     <div class="panel middle">
-      <h4>B · Inside the model: what each row takes from earlier rows</h4>
-      <div id="contrib"></div>
-      <p id="contrib-note" class="hint note" hidden>No contributions file for this run: it was trained before view B existed. Write one with monitor/inspect_run.py.</p>
-      <p class="hint small attnote">One triangle per block. Down: the row being updated, level with the input. Across: the row it reads, from the preparation row on the left to itself on the diagonal. Brightness: how much that block's attention changes the row's internal vector using what it reads from that row (attention weight × value, the four heads added together), as a fraction of the vector's length. Black above the diagonal: no row can read a later one. Log scale, 10⁻⁴ dark to 1 white. Under each block: how much its attention changes the newest row, from all rows together. Click a block to show it alone below.</p>
-      <h4 class="overlay-head">B for the newest row, laid over the input</h4>
-      <p class="hint small">The input maps again, dimmed. Each row is lit by how much it changes the newest row: the bottom row of the triangles above, added over the blocks (or only the block you clicked), on the same log scale.</p>
+      <h4>B for the newest row, laid over the input</h4>
       <div class="maps3">
         <figure><figcaption>n</figcaption><canvas id="a-n"></canvas></figure>
         <figure><figcaption>j</figcaption><canvas id="a-j"></canvas></figure>
         <figure><figcaption>v₀ + u</figcaption><canvas id="a-v"></canvas></figure>
       </div>
       <small id="s-att"></small>
+      <p class="hint small attnote">The input maps again, dimmed, level with the input. Each row is lit by how much it changes the newest row inside the model: the newest row of the block matrices below, added over the blocks (or only the block you clicked), on the same log scale.</p>
+      <h4 class="overlay-head">B · Inside the model: what each row takes from earlier rows</h4>
+      <div id="contrib"></div>
+      <p id="contrib-note" class="hint note" hidden>No contributions file for this run: it was trained before view B existed. Write one with monitor/inspect_run.py.</p>
+      <p class="hint small attnote">One square matrix per block, rows by rows. Down: the row being updated, from the preparation row at the top. Across: the row it reads, from the preparation row on the left to itself on the diagonal. Brightness: how much that block's attention changes the row's internal vector using what it reads from that row (attention weight × value, the four heads added together), as a fraction of the vector's length. Black above the diagonal: no row can read a later one, so only the lower triangle can light up. Rows fill in as the film plays; the lowest lit row is the newest. Log scale, 10⁻⁴ dark to 1 white. Under each block: how much its attention changes the newest row, from all rows together. Click a block to show it alone above.</p>
     </div>
     <div class="panel">
       <h4>Output · two rates, then the physical update</h4>
