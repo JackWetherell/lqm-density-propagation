@@ -304,6 +304,55 @@ def test_evaluation_of_a_trained_checkpoint_matches_the_training_record_and_repe
         E.load_model(tmp_path / "run" / "checkpoints" / "best.pt", wrong, world["h"], "cpu")
 
 
+def test_the_command_evaluates_two_seeds_writes_compact_metrics_and_draws_every_figure(world, base_run, tmp_path):
+    import e3_figures
+
+    fitted = e3_data.fit_scales(world["stacks"]["train"], world["h"])
+    fitted.save(tmp_path / "scales.json")
+    settings = T.Settings(model=TINY, batch_trajectories=5, max_epochs=2, warmup_updates=2, train_rollout_every=1)
+    runs = []
+    for seed in (1, 2):
+        run_dir = tmp_path / "train" / f"tiny-s{seed}"
+        state = T.train(replace(settings, seed=seed), world["scales"], world["h"], world["splits"]["train"],
+                        world["splits"]["validation"], run_dir,
+                        branches=run_e003.branch_inputs(world["stacks"]["validation"], world["splits"]["validation"]))
+        (run_dir / "history.json").write_text(json.dumps(state["history"], default=float), encoding="utf-8")
+        record = {"run_id": run_dir.name, "source_revision": "0" * 40, "dirty": False, "data_run": "syn-v2-001",
+                  "thresholds_sha256": E.sha256(run_e003.THRESHOLDS), "scales": world["scales"],
+                  "settings": {"seed": seed, "learning_rate": settings.learning_rate}, "best": state["best"]}
+        (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+        runs.append(str(run_dir))
+    out = tmp_path / "eval"
+    tables = base_run.tables
+    common = ["--data-run", str(base_run.run_dir), "--index", str(base_run.index_path), "--scales",
+              str(tmp_path / "scales.json"), "--family-table", str(tables["family_table"]), "--drive-table",
+              str(tables["drive_table"]), "--family-table-sha256", tables["family_table_sha256"], "--device", "cpu",
+              "--resamples", "200"]
+    assert E.main(["--runs", *runs, "--sweep", *runs, "--out", str(out), *common]) == 0
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert set(metrics["seeds"]) == {"tiny-s1", "tiny-s2"} and metrics["pooled"]["seeds"] == 2
+    for run in metrics["seeds"].values():
+        assert run["best"]["matches_training_history"] and run["final"]["matches_training_history"]
+    # Compact: no list as long as the validation split, so no per-trajectory array.
+    def longest(value):
+        if isinstance(value, dict):
+            return max([0] + [longest(v) for v in value.values()])
+        if isinstance(value, list):
+            return max([len(value)] + [longest(v) for v in value])
+        return 0
+    assert longest(metrics) < len(world["stacks"]["validation"]["trajectory_ids"])
+    assert "/" not in metrics["record"]["command"].split("e3_eval.py", 1)[1]      # no absolute path recorded
+    # Planted: an evaluation directory is written once.
+    with pytest.raises(FileExistsError):
+        E.main(["--runs", *runs, "--out", str(out), *common])
+    assert e3_figures.main(["--eval", str(out), "--figures", str(tmp_path / "figures")]) == 0
+    drawn = sorted(p.name for p in (tmp_path / "figures").iterdir())
+    for name in ("seeds", "learning_curves", "learning_extras", "sweep", "r_distributions", "local_predictions",
+                 "branch_test", "stability", "physical"):
+        assert f"{name}.png" in drawn
+    assert sum(name.startswith("spacetime_") for name in drawn) >= 4
+
+
 def test_local_predictions_score_copying_at_one_and_the_model_against_the_same_targets(world):
     stack, split = world["stacks"]["validation"], world["splits"]["validation"]
     copying = Model(TINY, world["scales"], world["h"]).eval()
