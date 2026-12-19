@@ -26,18 +26,21 @@ import torch
 from e3_model import N_FEATURES, N_RATES, Model
 
 
-def contribution_vectors(model: Model, rows: torch.Tensor) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
+def contribution_vectors(model: Model, rows: torch.Tensor, kept: dict | None = None
+                         ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
     """The vectors c_{i←r} (L, L, width) of every block, its input x (L, width) and its attention update Δx (L, width).
 
-    `rows` (1, L, 383) are physical rows whose row 0 is the preparation.
+    `rows` (1, L, 383) are physical rows whose row 0 is the preparation. `kept` may hold the capture of
+    an eval-mode forward pass over the same rows, to save running it again.
     """
     was_training = model.training
     model.eval()
     heads, width = model.config.heads, model.config.head_width
     vectors, inputs, updates = [], [], []
-    kept: dict = {}
     with torch.no_grad():
-        model(rows.to(model.embed.weight.dtype), capture=kept)
+        if kept is None:
+            kept = {}
+            model(rows.to(model.embed.weight.dtype), capture=kept)
         for b, block in enumerate(model.blocks):
             x = (kept["embed"] if b == 0 else kept[f"block{b - 1}.after_mlp"])[0]
             length = x.shape[0]
@@ -52,9 +55,9 @@ def contribution_vectors(model: Model, rows: torch.Tensor) -> tuple[list[torch.T
     return vectors, inputs, updates
 
 
-def contributions(model: Model, rows: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def contributions(model: Model, rows: torch.Tensor, kept: dict | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """B: |c_{i←r}| / |x_i| as (blocks, L, L), and the whole attention update |Δx_i| / |x_i| as (blocks, L)."""
-    vectors, inputs, updates = contribution_vectors(model, rows)
+    vectors, inputs, updates = contribution_vectors(model, rows, kept)
     size = [x.norm(dim=-1).clamp_min(torch.finfo(x.dtype).tiny) for x in inputs]
     parts = torch.stack([c.norm(dim=-1) / s[:, None] for c, s in zip(vectors, size)])
     whole = torch.stack([d.norm(dim=-1) / s for d, s in zip(updates, size)])

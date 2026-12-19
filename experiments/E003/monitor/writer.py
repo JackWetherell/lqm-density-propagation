@@ -2,10 +2,10 @@
 
 The trainer calls `start`, `update` after every optimiser step, `evaluated` after every
 evaluation (epoch 0 included) and `finish`. Each call only reads the model and the data the
-trainer already holds, and writes files under `<run>/monitor/`. It draws no random number,
-takes no gradient of the parameters (the sensitivity view differentiates with respect to the
-inputs only) and returns the model in the mode it found it in, so a run is bit for bit the same
-with the monitor on or off. A separate server process serves the files.
+trainer already holds, and writes files under `<run>/monitor/`. It draws no number from the
+trainer's random streams (the pool below comes from a generator of its own), takes no gradient
+and returns the model in the mode it found it in, so a run is bit for bit the same with the
+monitor on or off. A separate server process serves the files.
 
 Files, each replaced atomically except the append-only log:
 
@@ -16,13 +16,17 @@ Files, each replaced atomically except the append-only log:
     scalars.jsonl    one line per update: losses by field, switch shares, learning rate, gradients
     live.json        about once a second: every interval row of each live trajectory through the
                      current weights in one causal pass (a film the page plays by itself)
-    contributions.json
-                     with live.json, from the same weights: for each live trajectory and block,
-                     how much each row changes each later row inside that block (view B of
-                     e3_inspect)
-    sensitivity.json every SENSITIVITY_EVERY_EPOCHS evaluations and at the end: for each live
-                     trajectory, each forecast's share of dependence on each input row, end to
-                     end (view C of e3_inspect, exact and so slower: about 3 s a trajectory)
+    pool/index.json  once: the trajectories the page samples from, POOL_PER_DRIVE for each driven
+                     drive in each of the training and validation splits, drawn from the run's
+                     seed; their rows, targets and phases
+    pool/epoch-NNN.json
+                     after each evaluation, for every pool trajectory: one causal pass through
+                     that epoch's weights (the rates on every row and the activation levels) and
+                     view B of e3_inspect, kept as uint8 on a log scale from 1e-4 to 1
+    pool/sensitivity-NNN.json
+                     not written while training: inspect_run.py adds view C (exact, about 3 s a
+                     trajectory) for every pool trajectory at the saved checkpoints afterwards
+    pool/epochs.json the epochs that have a pool film and the epochs that have view C
     weights.json     every few seconds: weight thumbnails and their change since the start
     evaluation/epoch-NNN.json, evaluation/index.json
                      after each evaluation: exact-history and autonomous states of the
@@ -49,8 +53,11 @@ from e3_model import N_FEATURES, N_LINKS, N_RATES, N_SITES
 
 LIVE_PERIOD_S = 1.0
 WEIGHTS_PERIOD_S = 5.0
-SENSITIVITY_EVERY_EPOCHS = 10
 THUMBNAIL = 64
+POOL_DRIVES = ("C", "P", "L", "D")
+POOL_PER_DRIVE = 2
+POOL_SALT = 20261219          # keeps the pool's generator apart from any stream the trainer draws from the seed
+LOG_FLOOR = -4.0              # view B is kept as uint8: code q stands for 10^(LOG_FLOOR (1 - q / 255)), 0 for less
 
 
 def encode(array, dtype: str = "float32") -> dict:
@@ -86,19 +93,92 @@ def write_json(path: Path, content: dict) -> None:
     temporary.replace(path)
 
 
-def write_contributions(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
-    """View B for each sequence (1, L, 383): (blocks, L, L) and the whole update (blocks, L)."""
-    films = []
-    for rows in sequences:
-        parts, whole = e3_inspect.contributions(model, rows)
-        films.append({"parts": encode(parts), "whole": encode(whole)})
-    write_json(directory / "contributions.json", {"update": update, "epoch": epoch, "films": films})
+# ---- the pool of trajectories the page samples from, shared with inspect_run.py
+
+def choose_pool(splits: dict, seed: int, per_drive: int = POOL_PER_DRIVE) -> list[dict]:
+    """`per_drive` trajectories of each driven drive in the training and the validation split.
+
+    Drawn once from the run's seed by a generator of its own, so the trainer's random state is
+    untouched and the same splits and seed always give the same pool.
+    """
+    rng = np.random.default_rng(np.random.SeedSequence([seed, POOL_SALT]))
+    pool = []
+    for name in ("train", "validation"):
+        split = splits[name]
+        drives = np.asarray(split.drives)
+        for drive in POOL_DRIVES:
+            candidates = np.flatnonzero(drives == drive)
+            if not candidates.size:
+                continue
+            for i in sorted(rng.choice(candidates, size=min(per_drive, candidates.size), replace=False).tolist()):
+                pool.append({"split": name, "index": int(i), "label": f"{split.families[i]} {drive}",
+                             "family": split.families[i], "cls": split.classes[i], "drive": drive})
+    return pool
 
 
-def write_sensitivity(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
-    """View C for each sequence (1, L, 383): (L, L) shares, rows adding to one."""
+def trajectory_meta(split, i: int, example: dict) -> dict:
+    """What the page needs once about one trajectory: its rows, target rates and phases."""
+    labels = split.labels[i]
+    driven = np.flatnonzero(labels != e3_score.PHASES.index("quiet"))
+    return {key: example[key] for key in ("label", "family", "cls", "drive", "split")} | {
+        "rows": encode(split.rows[i]), "targets": encode(split.targets[i]), "phase": labels.tolist(),
+        "start": max(0, int(driven[0]) - 3) if driven.size else 0}
+
+
+def log_code(values: torch.Tensor) -> np.ndarray:
+    """Values in [0, 1] as uint8 on a log scale from 10^LOG_FLOOR (code 1) to 1 (code 255); 0 below the floor."""
+    v = values.detach().to(torch.float64).cpu().numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        level = (np.log10(v) - LOG_FLOOR) / -LOG_FLOOR
+    return np.clip(np.round(255 * np.nan_to_num(level, nan=0.0, neginf=0.0)), 0, 255).astype(np.uint8)
+
+
+def activation_levels(model, rows: torch.Tensor, kept: dict) -> dict:
+    """RMS of every row's activation after each stage of the diagram, from one captured pass."""
+    last = kept[f"block{model.config.blocks - 1}.after_mlp"]
+    stages = {"rows": (rows.to(torch.float64) / model.input_scale().to(rows.device)).to(torch.float32),
+              "embed": kept["embed"], "final_norm": model.final_norm(last), "readout": kept["output"],
+              "update": kept["output"], **{f"block{b}": kept[f"block{b}.after_mlp"] for b in range(model.config.blocks)}}
+    return {name: encode(v[0].to(torch.float32).pow(2).mean(dim=-1).sqrt()) for name, v in stages.items()}
+
+
+@torch.no_grad()
+def film(model, rows: torch.Tensor) -> dict:
+    """One causal pass over a trajectory's rows (1, L, 383): rates on every interval row, activation levels and view B."""
+    was_training = model.training
+    model.eval()
+    kept: dict = {}
+    z = model(rows.to(model.embed.weight.dtype), capture=kept)[0, 1:]
+    parts, whole = e3_inspect.contributions(model, rows, kept)
+    out = {"z": encode(z), "activation_rms": activation_levels(model, rows, kept),
+           "parts": encode(log_code(parts), "uint8"), "whole": encode(whole)}
+    model.train(was_training)
+    return out
+
+
+def pool_directory(directory: Path) -> Path:
+    return Path(directory) / "pool"
+
+
+def list_pool_epochs(directory: Path) -> None:
+    """Rewrite pool/epochs.json from the files present."""
+    folder = pool_directory(directory)
+    number = lambda path: int(path.stem.rsplit("-", 1)[1])
+    write_json(folder / "epochs.json", {"films": sorted(number(p) for p in folder.glob("epoch-*.json")),
+                                        "sensitivity": sorted(number(p) for p in folder.glob("sensitivity-*.json"))})
+
+
+def write_pool_film(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
+    films = [film(model, rows) for rows in sequences]
+    write_json(pool_directory(directory) / f"epoch-{epoch:03d}.json", {"epoch": epoch, "update": update, "films": films})
+    list_pool_epochs(directory)
+
+
+def write_pool_sensitivity(directory: Path, model, sequences: list[torch.Tensor], update: int, epoch: int) -> None:
+    """View C for every pool trajectory: (L, L) shares, rows adding to one."""
     films = [{"shares": encode(e3_inspect.sensitivity(model, rows))} for rows in sequences]
-    write_json(directory / "sensitivity.json", {"update": update, "epoch": epoch, "films": films})
+    write_json(pool_directory(directory) / f"sensitivity-{epoch:03d}.json", {"epoch": epoch, "update": update, "films": films})
+    list_pool_epochs(directory)
 
 
 def stages(model) -> list[dict]:
@@ -166,7 +246,7 @@ class Monitor:
         self.recent: list[tuple[float, int]] = []
         self.moved: dict[str, list] = {"updates": []}
         self.splits: dict = {}
-        self.sensitivity_update: int | None = None
+        self.pool: list[dict] = []
 
     # ---- the trainer's calls
 
@@ -197,6 +277,13 @@ class Monitor:
             "x_sites": encode((np.arange(N_SITES) - 63.5) * 0.2), "x_links": encode((np.arange(N_LINKS) - 63.0) * 0.2),
             "live": self.live_meta(),
             "showcase": showcase})
+        seed = state["settings"]["seed"]
+        self.pool = choose_pool(self.splits, seed)
+        pool_directory(self.directory).mkdir(exist_ok=True)
+        write_json(pool_directory(self.directory) / "index.json", {
+            "seed": seed, "per_drive": POOL_PER_DRIVE,
+            "members": [trajectory_meta(self.splits[m["split"]], m["index"], m) for m in self.pool]})
+        list_pool_epochs(self.directory)
         (self.directory / "scalars.jsonl").touch()
         self.live(model, state["update"], state["epoch"])
         self.weights(model, state["update"])
@@ -254,15 +341,12 @@ class Monitor:
                    {"history": [self.curve(e) for e in state["history"]], "best": state["best"]})
         self.weights(model, state["update"])
         self.live(model, state["update"], epoch)      # a second live frame per epoch, after the evaluation
-        if epoch % SENSITIVITY_EVERY_EPOCHS == 0:
-            self.sensitivity(model, state["update"], epoch)
+        write_pool_film(self.directory, model, self.pool_sequences(model), state["update"], epoch)
         self.status(state, "running", state["update"], epoch)
 
     def finish(self, model, state: dict) -> None:
         self.flush()
         self.live(model, state["update"], state["epoch"])
-        if self.sensitivity_update != state["update"]:
-            self.sensitivity(model, state["update"], state["epoch"])
         self.weights(model, state["update"])
         self.status(state, "finished", state["update"], state["epoch"])
 
@@ -309,16 +393,7 @@ class Monitor:
 
     def live_meta(self) -> list[dict]:
         """The live trajectories' fixed arrays, written once: physical rows, target rates, phases."""
-        out = []
-        for example in self.live_examples:
-            split = self.splits[example["split"]]
-            i = example["index"]
-            labels = split.labels[i]
-            driven = np.flatnonzero(labels != e3_score.PHASES.index("quiet"))
-            out.append({key: example[key] for key in ("label", "family", "cls", "drive", "split")} | {
-                "rows": encode(split.rows[i]), "targets": encode(split.targets[i]), "phase": labels.tolist(),
-                "start": max(0, int(driven[0]) - 3) if driven.size else 0})
-        return out
+        return [trajectory_meta(self.splits[e["split"]], e["index"], e) for e in self.live_examples]
 
     @torch.no_grad()
     def live(self, model, update: int, epoch: int) -> None:
@@ -345,29 +420,15 @@ class Monitor:
                 weights = kept[f"block{block}.attention"][0]                       # (heads, L, L)
                 top = weights.amax(dim=-1, keepdim=True).clamp_min(1e-12)
                 attention.append(encode((weights / top * 255).round().to(torch.uint8), "uint8"))
-            last = kept[f"block{model.config.blocks - 1}.after_mlp"]
-            stages = {"rows": (rows.to(torch.float64) / model.input_scale().to(rows.device)).to(torch.float32),
-                      "embed": kept["embed"], "final_norm": model.final_norm(last), "readout": kept["output"],
-                      "update": kept["output"], **{f"block{b}": kept[f"block{b}.after_mlp"]
-                                                   for b in range(model.config.blocks)}}
             films.append({"z": encode(z), "attention": attention,
-                          "activation_rms": {name: encode(v[0].to(torch.float32).pow(2).mean(dim=-1).sqrt())
-                                             for name, v in stages.items()}})
+                          "activation_rms": activation_levels(model, rows, kept)})
         model.train(was_training)
         write_json(self.directory / "live.json", {"update": update, "epoch": epoch, "tick": self.tick,
                                                    "films": films})
-        write_contributions(self.directory, model, self.live_sequences(model), update, epoch)
 
-    def live_sequences(self, model) -> list[torch.Tensor]:
-        """Each live trajectory's rows (1, L, 383) as the live pass reads them."""
-        return [self.splits[e["split"]].rows[e["index"]:e["index"] + 1].to(model.embed.weight.dtype)
-                for e in self.live_examples]
-
-    def sensitivity(self, model, update: int, epoch: int) -> None:
-        if not self.live_examples:
-            return
-        write_sensitivity(self.directory, model, self.live_sequences(model), update, epoch)
-        self.sensitivity_update = update
+    def pool_sequences(self, model) -> list[torch.Tensor]:
+        """Each pool trajectory's rows (1, L, 383) as the network reads them."""
+        return [self.splits[m["split"]].rows[m["index"]:m["index"] + 1].to(model.embed.weight.dtype) for m in self.pool]
 
     @torch.no_grad()
     def weights(self, model, update: int) -> None:

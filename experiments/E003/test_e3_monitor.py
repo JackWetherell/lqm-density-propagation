@@ -15,7 +15,8 @@ import torch
 import e3_train as T
 import test_e3_train as toy
 from monitor import serve
-from monitor.writer import Monitor, encode
+from monitor import inspect_run
+from monitor.writer import LOG_FLOOR, Monitor, choose_pool, encode, log_code
 
 
 def examples(training, validation):
@@ -73,15 +74,18 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     assert film["attention"][0]["shape"] == [toy.SMALL.heads, toy.K + 1, toy.K + 1]
     assert film["activation_rms"]["embed"]["shape"] == [toy.K + 1]
     assert meta["live"][0]["rows"]["shape"] == [toy.K + 1, 383] and meta["live"][0]["targets"]["shape"] == [toy.K, 255]
-    contributions = json.loads((folder / "contributions.json").read_text())
-    assert contributions["update"] == live["update"] and len(contributions["films"]) == 2
-    assert contributions["films"][0]["parts"]["shape"] == [toy.SMALL.blocks, toy.K + 1, toy.K + 1]
-    assert contributions["films"][0]["whole"]["shape"] == [toy.SMALL.blocks, toy.K + 1]
-    sensitivity = json.loads((folder / "sensitivity.json").read_text())
-    assert sensitivity["update"] == state["update"] and len(sensitivity["films"]) == 2   # written again at the end
-    shares = np.frombuffer(base64.b64decode(sensitivity["films"][0]["shares"]["b64"]), dtype="<f4").reshape(toy.K + 1, toy.K + 1)
-    np.testing.assert_allclose(shares[1:].sum(axis=1), 1.0, atol=1e-5)
-    assert np.all(np.triu(shares, 1) == 0) and np.all(shares[0] == 0)
+    pool = json.loads((folder / "pool" / "index.json").read_text())
+    members = pool["members"]
+    assert members and {m["split"] for m in members} <= {"train", "validation"}
+    assert members[0]["rows"]["shape"] == [toy.K + 1, 383] and members[0]["targets"]["shape"] == [toy.K, 255]
+    assert json.loads((folder / "pool" / "epochs.json").read_text()) == {"films": [0, 1, 2, 3], "sensitivity": []}
+    last = json.loads((folder / "pool" / "epoch-003.json").read_text())
+    assert last["update"] == state["update"] and len(last["films"]) == len(members)
+    film = last["films"][0]
+    assert film["z"]["shape"] == [toy.K, 255] and film["activation_rms"]["embed"]["shape"] == [toy.K + 1]
+    assert film["parts"]["dtype"] == "uint8" and film["parts"]["shape"] == [toy.SMALL.blocks, toy.K + 1, toy.K + 1]
+    assert film["whole"]["shape"] == [toy.SMALL.blocks, toy.K + 1]
+    assert not list(folder.glob("pool/sensitivity-*.json"))           # view C is left to inspect_run.py
     index = json.loads((folder / "evaluation" / "index.json").read_text())
     assert [h["epoch"] for h in index["history"]] == [0, 1, 2, 3]
     entry = index["history"][-1]
@@ -102,6 +106,47 @@ def test_the_untrained_autonomous_state_in_the_showcase_is_the_ground_state(tmp_
     item = json.loads((tmp_path / "run" / "monitor" / "evaluation" / "epoch-000.json").read_text())["showcase"][1]
     dn = np.frombuffer(base64.b64decode(item["auto_dn"]["b64"]), dtype="<f4")
     assert np.all(dn == 0.0)
+
+
+def test_the_log_code_keeps_values_to_within_a_step_of_the_scale():
+    values = torch.tensor([1.0, 0.3, 1e-2, 2e-4, 1e-4, 5e-5, 0.0], dtype=torch.float64)
+    codes = log_code(values)
+    assert codes.dtype == np.uint8 and codes[0] == 255 and codes[-1] == 0 and codes[-2] == 0
+    back = np.where(codes > 0, 10.0 ** (LOG_FLOOR * (1 - codes / 255)), 0.0)
+    step = 10 ** (-LOG_FLOOR / 255 / 2) - 1                    # half a code, relative
+    np.testing.assert_allclose(back[:4], values[:4].numpy(), rtol=step * 1.01)
+
+
+def test_the_pool_is_drawn_from_the_seed_alone_two_per_driven_drive_and_never_from_test():
+    training, validation = toy.splits()
+    splits = {"train": training, "validation": validation}
+    first, again = choose_pool(splits, 42), choose_pool(splits, 42)
+    assert first == again
+    # the toy split has two trajectories per drive, so only a draw of one per drive can depend on the seed
+    singles = {json.dumps(choose_pool(splits, seed, per_drive=1)) for seed in range(10)}
+    assert len(singles) > 1
+    for name, split in splits.items():
+        chosen = [m for m in first if m["split"] == name]
+        for drive in set(split.drives) - {"Z"}:
+            assert sum(m["drive"] == drive for m in chosen) == min(2, split.drives.count(drive))
+        assert all(split.drives[m["index"]] == m["drive"] for m in chosen)
+        assert len({m["index"] for m in chosen}) == len(chosen)
+    assert {m["split"] for m in first} == {"train", "validation"}
+
+
+def test_inspect_run_adds_view_c_at_every_saved_checkpoint(tmp_path):
+    run(tmp_path, monitored=True)
+    folder = tmp_path / "run" / "monitor"
+    assert inspect_run.main(["--run", str(tmp_path / "run"), "--device", "cpu"]) == 0
+    epochs = json.loads((folder / "pool" / "epochs.json").read_text())
+    saved = sorted(p.name for p in (tmp_path / "run" / "checkpoints").glob("*.pt"))
+    assert epochs["films"] == [0, 1, 2, 3] and epochs["sensitivity"] == [0, 2] and "epoch-002.pt" in saved
+    members = json.loads((folder / "pool" / "index.json").read_text())["members"]
+    record = json.loads((folder / "pool" / "sensitivity-002.json").read_text())
+    assert record["epoch"] == 2 and len(record["films"]) == len(members)
+    shares = np.frombuffer(base64.b64decode(record["films"][0]["shares"]["b64"]), dtype="<f4").reshape(toy.K + 1, toy.K + 1)
+    np.testing.assert_allclose(shares[1:].sum(axis=1), 1.0, atol=1e-5)
+    assert np.all(np.triu(shares, 1) == 0) and np.all(shares[0] == 0)
 
 
 def test_training_with_the_real_monitor_is_bit_for_bit_the_training_without_it(tmp_path):
