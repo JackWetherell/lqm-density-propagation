@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LQM training monitor</title>
+<link rel="stylesheet" href="/static/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><b>LQM</b> <span>E002b · one-electron density propagation</span></div>
+  <label class="run">Run <select id="run"></select></label>
+  <div class="stats">
+    <div><span id="state" class="pill">waiting</span></div>
+    <div><small>update</small><b id="update">0</b></div>
+    <div><small>epoch</small><b id="epoch">0</b></div>
+    <div><small>updates / s</small><b id="rate">0</b></div>
+    <div><small>loss</small><b id="loss">0</b></div>
+    <div><small>best score</small><b id="best">none</b></div>
+    <div><small>time left</small><b id="eta">unknown</b></div>
+  </div>
+</header>
+<div class="progress"><div id="progress"></div></div>
+
+<main>
+<section>
+  <h2>The model <small id="params"></small></h2>
+  <p class="hint">Each box is a stage of the network with the shape of what leaves it. The bar under a box is the size of its activations for the window shown below. Click a box to see its weights.</p>
+  <div id="diagram"></div>
+</section>
+
+<section>
+  <h2>Input → model → output <small id="example"></small></h2>
+  <p class="hint">One exact-history window, about once a second, sliding along a trajectory. Rows are frames (oldest at the top), columns are the 128 points. Blue is density lost, red is density gained.</p>
+  <div class="io">
+    <figure><figcaption>History y, frames k−7 … k</figcaption><canvas id="c-hist"></canvas><small id="s-hist"></small></figure>
+    <figure><figcaption>Drive u, rows k−7 … k+8</figcaption><canvas id="c-drive"></canvas><small id="s-drive"></small></figure>
+    <div class="arrow">→<span>model</span>→</div>
+    <figure><figcaption>Forecast ŷ, frames k+1 … k+8</figcaption><canvas id="c-pred"></canvas><small id="s-pred"></small></figure>
+    <figure><figcaption>Solver y, the same frames</figcaption><canvas id="c-true"></canvas><small id="s-true"></small></figure>
+    <figure><figcaption>Error ŷ − y</figcaption><canvas id="c-err"></canvas><small id="s-err"></small></figure>
+  </div>
+  <div class="io2">
+    <figure class="wide"><figcaption>Density n₀ + y at the eighth forecast: <i class="k solver"></i> solver <i class="k model"></i> model <i class="k rest"></i> at rest</figcaption><canvas id="c-density" class="plot"></canvas></figure>
+    <figure class="wide"><figcaption>Induced density at the eighth forecast: <i class="k solver"></i> solver <i class="k model"></i> model <i class="k second"></i> second call</figcaption><canvas id="c-response" class="plot"></canvas></figure>
+    <figure class="wide"><figcaption>Per forecast step: <i class="k model"></i> model error D <i class="k rest"></i> true change D (what copying would miss)</figcaption><canvas id="c-bars" class="plot"></canvas></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Weights <small id="weights-at"></small></h2>
+  <p class="hint">Every weight matrix, block-averaged to at most 64 × 64. "Change" is the difference from the initial weights, which is where learning shows first. "moved" is that change as a share of the initial size.</p>
+  <div class="toggle"><button id="show-dw" class="on">Change since start</button><button id="show-w">Weights</button></div>
+  <div id="weights"></div>
+  <h3>Attention for the window above</h3>
+  <p class="hint">Left of each block: who attends to whom over the 128 tokens, averaged over heads (rows ask, columns answer, tokens ordered by frame then position). Right: each head's attention from frame to frame.</p>
+  <div id="attention"></div>
+</section>
+
+<section>
+  <h2>Training curves</h2>
+  <div class="charts">
+    <div class="chart"><h4>Loss per update</h4><div id="p-loss"></div></div>
+    <div class="chart"><h4>Learning rate</h4><div id="p-lr"></div></div>
+    <div class="chart"><h4>Gradient norm before clipping</h4><div id="p-grad"></div></div>
+    <div class="chart"><h4>Relative weight change since the start</h4><div id="p-moved"></div></div>
+    <div class="chart"><h4>Validation rollout error R by horizon</h4><div id="p-r"></div></div>
+    <div class="chart"><h4>Selection score and training loss per epoch</h4><div id="p-score"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Autonomous rollouts of validation trajectories <small id="rollout-at"></small></h2>
+  <p class="hint">From rest for 640 steps, the model fed only the potential, the drive and its own first forecast. Time runs left to right, position bottom to top. One colour scale per trajectory, set by the solver.</p>
+  <label class="slider">Epoch <input type="range" id="epoch-slider" min="1" max="1" value="1"> <b id="epoch-shown">none</b> <button id="follow" class="on">follow latest</button></label>
+  <div id="rollouts"></div>
+</section>
+</main>
+<script src="/static/vendor/uPlot.iife.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
