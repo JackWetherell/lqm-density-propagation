@@ -65,6 +65,7 @@ function drawLines(canvas, x, series, opts = {}) {
   if (!isFinite(lo)) { lo = 0; hi = 1; }
   if (opts.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   if (opts.symmetric) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
+  if (opts.range !== undefined) { [lo, hi] = Array.isArray(opts.range) ? opts.range : [-opts.range, opts.range]; }
   if (opts.log) { hi = Math.ceil(hi); lo = Math.max(Math.floor(lo), hi - (opts.decades || 8)); }  // values below the floor are drawn at it
   if (hi === lo) { hi += 1; lo -= 1; }
   floor = lo;
@@ -79,12 +80,14 @@ function drawLines(canvas, x, series, opts = {}) {
   g.textAlign = "center";
   (opts.ticks || [x[0], (x[0] + x[x.length - 1]) / 2, x[x.length - 1]]).forEach((v) => g.fillText(String(Math.round(v * 10) / 10), X(v), h - 5));
   if (opts.marker !== undefined) { g.strokeStyle = C.grey; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(X(opts.marker), pad.t); g.lineTo(X(opts.marker), pad.t + ph); g.stroke(); g.setLineDash([]); }
+  g.save(); g.beginPath(); g.rect(pad.l, pad.t, pw, ph); g.clip();
   series.forEach((s) => {
     g.strokeStyle = s.colour; g.lineWidth = s.width || 1.6; g.setLineDash(s.dash || []);
     g.beginPath(); let open = false;
     s.y.forEach((v, i) => { const t = tf(v); if (!isFinite(t)) { open = false; return; } if (open) g.lineTo(X(x[i]), Y(t)); else { g.moveTo(X(x[i]), Y(t)); open = true; } });
     g.stroke();
   });
+  g.restore();
   g.setLineDash([]);
 }
 
@@ -133,7 +136,17 @@ function liveExample(index) {
       for (let i = 0; i < 128; i++) { m._hn[f * 128 + i] = r[i] - n0[i]; m._hu[f * 128 + i] = r[255 + i] - v0[i]; }
       for (let i = 0; i < 127; i++) m._hj[f * 127 + i] = r[128 + i];
     }
-    m._sn = Math.max(maxAbs(m._hn), 1e-12); m._sj = Math.max(maxAbs(m._hj), 1e-12); m._su = Math.max(maxAbs(m._hu), 1e-12);
+    const F = 0.01, sc = state.meta.scales, T = m._targets;
+    m._sn = Math.max(maxAbs(m._hn), F); m._sj = Math.max(maxAbs(m._hj), F); m._su = Math.max(maxAbs(m._hu), F);
+    let zn = 0, zj = 0, nTop = 0, vTop = 0;
+    for (let k = 0; k < 100; k++) {
+      for (let i = 0; i < 128; i++) zn = Math.max(zn, Math.abs(T[k * 255 + i]));
+      for (let i = 128; i < 255; i++) zj = Math.max(zj, Math.abs(T[k * 255 + i]));
+    }
+    for (let r = 1; r <= 100; r++) { const q = row(r); for (let i = 0; i < 128; i++) { nTop = Math.max(nTop, q[i]); vTop = Math.max(vTop, Math.abs(q[255 + i])); } }
+    m._rzn = 1.1 * Math.max(zn, F); m._rzj = 1.1 * Math.max(zj, F);
+    m._rdn = 1.1 * Math.max(sc.h_au * sc.s_n * zn, 1e-12);   // one fixed scale per trajectory, set by the solver's largest step
+    m._rj = 1.1 * m._sj; m._nTop = Math.max(nTop, F); m._vTop = Math.max(vTop, F);
     m._row = row;
   }
   return m;
@@ -156,18 +169,18 @@ function drawLive(live, index, k) {
   drawMap($("h-u"), m._hu, 101, 128, m._su, signedColour, k + 1);
   $("s-hn").textContent = `±${sci(m._sn)} bohr⁻¹`; $("s-hj").textContent = `±${sci(m._sj)} a.u.`; $("s-hu").textContent = `±${sci(m._su)} Ha`;
   const row = m._row(k + 1), rn = row.subarray(0, 128), rj = row.subarray(128, 255), rv = row.subarray(255, 383);
-  drawMap($("r-n"), rn, 1, 128, Math.max(maxAbs(rn), 1e-12), heatColour);
-  drawMap($("r-j"), rj, 1, 127, Math.max(maxAbs(rj), 1e-12), signedColour);
-  drawMap($("r-v"), rv, 1, 128, Math.max(maxAbs(rv), 1e-12), signedColour);
+  drawMap($("r-n"), rn, 1, 128, m._nTop, heatColour);
+  drawMap($("r-j"), rj, 1, 127, m._sj, signedColour);
+  drawMap($("r-v"), rv, 1, 128, m._vTop, signedColour);
   $("s-row").textContent = `row ${k + 1}, position ${k}: max n ${fix(maxAbs(rn), 3)} bohr⁻¹ · max |j| ${sci(maxAbs(rj))} a.u. · min v ${fix(Math.min(...rv), 2)} Ha`;
   const phase = PHASES[m.phase[k]]; $("phase").textContent = phase; $("phase").className = "tag " + phase;
   const z = film._z.subarray(k * 255, (k + 1) * 255), t = m._targets.subarray(k * 255, (k + 1) * 255);
   const zn = Array.from(z.subarray(0, 128)), zj = Array.from(z.subarray(128)), tn = Array.from(t.subarray(0, 128)), tj = Array.from(t.subarray(128));
-  drawLines($("o-zn"), xs, [{ y: tn, colour: C.ink }, { y: zn, colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
-  drawLines($("o-zj"), xl, [{ y: tj, colour: C.ink }, { y: zj, colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  drawLines($("o-zn"), xs, [{ y: tn, colour: C.ink }, { y: zn, colour: C.orange, dash: [5, 3] }], { range: m._rzn, ticks: [-12, 0, 12] });
+  drawLines($("o-zj"), xl, [{ y: tj, colour: C.ink }, { y: zj, colour: C.orange, dash: [5, 3] }], { range: m._rzj, ticks: [-12, 0, 12] });
   const hn = sc.h_au * sc.s_n, hj = sc.h_au * sc.s_j;
-  drawLines($("o-dn"), xs, [{ y: tn.map((v) => hn * v), colour: C.ink }, { y: zn.map((v) => hn * v), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
-  drawLines($("o-j"), xl, [{ y: tj.map((v, i) => rj[i] + hj * v), colour: C.ink }, { y: zj.map((v, i) => rj[i] + hj * v), colour: C.orange, dash: [5, 3] }], { symmetric: true, ticks: [-12, 0, 12] });
+  drawLines($("o-dn"), xs, [{ y: tn.map((v) => hn * v), colour: C.ink }, { y: zn.map((v) => hn * v), colour: C.orange, dash: [5, 3] }], { range: m._rdn, ticks: [-12, 0, 12] });
+  drawLines($("o-j"), xl, [{ y: tj.map((v, i) => rj[i] + hj * v), colour: C.ink }, { y: zj.map((v, i) => rj[i] + hj * v), colour: C.orange, dash: [5, 3] }], { range: m._rj, ticks: [-12, 0, 12] });
   let en = 0, ej = 0, cn = 0, cj = 0;
   for (let i = 0; i < 128; i++) { en += Math.abs(hn * (zn[i] - tn[i])); cn += Math.abs(hn * tn[i]); }
   for (let i = 0; i < 127; i++) { ej += Math.abs(hj * (zj[i] - tj[i])); cj += Math.abs(hj * tj[i]); }
@@ -204,12 +217,14 @@ async function drawShowcase(epoch) {
   const host = $("showcase"); host.innerHTML = "";
   state.shown.showcase.forEach((item, index) => {
     const info = state.meta.showcase[index];
-    const dn = decode(info.dn), jj = decode(info.j);
-    const sn = Math.max(maxAbs(dn.data), 1e-12), sj = Math.max(maxAbs(jj.data), 1e-12);
+    const dn = decode(info.dn), jj = decode(info.j), n0 = decode(info.n0).data;
+    // the density is shown as n itself; the stored arrays hold n - n0, so add n0 back per site
+    const absolute = (a) => { const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = a[i] + n0[i % 128]; return out; };
+    const SCALE_FLOOR = 0.01, sn = Math.max(maxAbs(dn.data), SCALE_FLOOR), sj = Math.max(maxAbs(jj.data), SCALE_FLOOR);
     const exn = decode(item.exact_dn), exj = decode(item.exact_j), aun = decode(item.auto_dn), auj = decode(item.auto_j);
     const block = document.createElement("div"); block.className = "show";
     block.innerHTML = `<div class="showhead"><b>${info.label}</b> <small>${info.cls} · drive ${info.drive} · ${info.split}</small></div>
-      <div class="showmaps">${["Density n − n₀", "Current j"].map((field, f) => `<div class="field"><h4>${field}</h4><div class="four">
+      <div class="showmaps">${["Density n (maps 0 to peak; errors on the response scale ±max|n − n₀|)", "Current j"].map((field, f) => `<div class="field"><h4>${field}</h4><div class="four">
         <figure><figcaption>solver</figcaption><canvas></canvas></figure><figure><figcaption>exact-history error</figcaption><canvas></canvas></figure>
         <figure><figcaption>autonomous</figcaption><canvas></canvas></figure><figure><figcaption>autonomous error</figcaption><canvas></canvas></figure></div>
         <canvas class="plot cut"></canvas></div>`).join("")}
@@ -219,8 +234,9 @@ async function drawShowcase(epoch) {
     const maps = block.querySelectorAll(".four canvas");
     const minus = (a, b, offset) => { const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = a[i] - b[i + offset]; return out; };
     // exact arrays hold frames 1..100; solver and autonomous hold 0..100
-    drawMap(maps[0], dn.data, 101, 128, sn); drawMap(maps[1], minus(exn.data, dn.data, 128), 100, 128, sn);
-    drawMap(maps[2], aun.data, 101, 128, sn); drawMap(maps[3], minus(aun.data, dn.data, 0), 101, 128, sn);
+    const nSolver = absolute(dn.data), nAuto = absolute(aun.data), nTop = Math.max(maxAbs(nSolver), 1e-12);
+    drawMap(maps[0], nSolver, 101, 128, nTop, heatColour); drawMap(maps[1], minus(exn.data, dn.data, 128), 100, 128, sn);
+    drawMap(maps[2], nAuto, 101, 128, nTop, heatColour); drawMap(maps[3], minus(aun.data, dn.data, 0), 101, 128, sn);
     drawMap(maps[4], jj.data, 101, 127, sj); drawMap(maps[5], minus(exj.data, jj.data, 127), 100, 127, sj);
     drawMap(maps[6], auj.data, 101, 127, sj); drawMap(maps[7], minus(auj.data, jj.data, 0), 101, 127, sj);
     const errs = block.querySelectorAll(".errs"), steps = Array.from({ length: 100 }, (_, i) => i + 1);
@@ -230,7 +246,7 @@ async function drawShowcase(epoch) {
         if (info.baselines[name]) lines.push({ y: Array.from(decode(info.baselines[name][q]).data), colour, width: 1, dash: [3, 3] }); });
       drawLines(errs[f], steps, lines, { log: true, ticks: [1, 50, 100] });
     });
-    block.cuts = { dn, jj, exn, exj, aun, auj, sn, sj };
+    block.cuts = { dn, jj, exn, exj, aun, auj, sn, sj, n0, nTop };
   });
   drawCuts();
 }
@@ -241,10 +257,11 @@ function drawCuts() {
     const c = block.cuts; if (!c) return;
     const cuts = block.querySelectorAll(".cut");
     const frame = (a, width, index) => Array.from(a.data.subarray(index * width, (index + 1) * width));
-    drawLines(cuts[0], state.xs, [{ y: frame(c.dn, 128, f), colour: C.ink }, { y: frame(c.exn, 128, f - 1), colour: C.aqua, dash: [4, 3] },
-      { y: frame(c.aun, 128, f), colour: C.orange }], { symmetric: true, ticks: [-12, 0, 12] });
+    const plus0 = (a) => a.map((v, i) => v + c.n0[i]);
+    drawLines(cuts[0], state.xs, [{ y: plus0(frame(c.dn, 128, f)), colour: C.ink }, { y: plus0(frame(c.exn, 128, f - 1)), colour: C.aqua, dash: [4, 3] },
+      { y: plus0(frame(c.aun, 128, f)), colour: C.orange }], { range: [-0.05 * c.nTop, 1.1 * c.nTop], ticks: [-12, 0, 12] });
     drawLines(cuts[1], state.xl, [{ y: frame(c.jj, 127, f), colour: C.ink }, { y: frame(c.exj, 127, f - 1), colour: C.aqua, dash: [4, 3] },
-      { y: frame(c.auj, 127, f), colour: C.orange }], { symmetric: true, ticks: [-12, 0, 12] });
+      { y: frame(c.auj, 127, f), colour: C.orange }], { range: 1.1 * c.sj, ticks: [-12, 0, 12] });
   });
 }
 
