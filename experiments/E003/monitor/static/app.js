@@ -486,6 +486,8 @@ async function loadRun(run) {
   buildDiagram(state.meta); buildCharts(state.meta);
 }
 async function poll() {
+  if (state.polling) return;                      // one poll at a time: the server queues only a few requests
+  state.polling = true;
   try {
     const listed = (await getJSON("/api/runs")).runs, select = $("run");
     if (listed.join() !== Array.from(select.options).map((o) => o.value).join()) {
@@ -537,7 +539,7 @@ async function poll() {
     }
     await selectPoolFiles();
     updateCharts();
-  } catch (error) { console.warn(error); }
+  } catch (error) { console.warn(error); } finally { state.polling = false; }
 }
 
 // ---- one chosen epoch for the model, input -> model -> output and exact-history sections
