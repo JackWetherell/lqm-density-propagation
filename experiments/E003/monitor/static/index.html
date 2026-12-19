@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LQM E003 training monitor</title>
+<link rel="stylesheet" href="/static/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><b>LQM</b> <span>E003 · joint propagation of density and current</span></div>
+  <label class="run">Run <select id="run"></select></label>
+  <div class="stats">
+    <div><span id="state" class="pill">waiting</span></div>
+    <div><small>update</small><b id="update">0</b></div>
+    <div><small>epoch</small><b id="epoch">0</b></div>
+    <div><small>updates / s</small><b id="rate">0</b></div>
+    <div><small>batch loss</small><b id="loss">0</b></div>
+    <div><small>validation score</small><b id="score">none</b></div>
+    <div><small>best</small><b id="best">none</b></div>
+    <div><small>time left</small><b id="eta">unknown</b></div>
+  </div>
+</header>
+<div class="progress"><div id="progress"></div></div>
+
+<main>
+<section>
+  <h2>The model <small id="params"></small></h2>
+  <p class="hint">Each box is a stage with the shape of what leaves it. L is the number of visible rows: 101 in training, growing from 2 to 101 in a rollout. The bar under a box is the size of its activations for the row shown below. Click a box to see its weights.</p>
+  <div id="diagram"></div>
+</section>
+
+<section>
+  <h2>Input → model → output <small id="example"></small></h2>
+  <p class="hint">One interval row of a fixed trajectory, about once a second, walking from interval 0 to 99 with the current weights. The model reads every visible row (time runs down) and predicts two rates on the last one. History maps show the change of density from the ground state, the current and the drive u; the model itself reads absolute density, current and total potential v₀ + u. Blue is negative, red positive.</p>
+  <div class="io3">
+    <div class="panel">
+      <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>
+      <div class="maps3">
+        <figure><figcaption>n − n₀ (128 sites)</figcaption><canvas id="h-n"></canvas><small id="s-hn"></small></figure>
+        <figure><figcaption>j (127 links)</figcaption><canvas id="h-j"></canvas><small id="s-hj"></small></figure>
+        <figure><figcaption>u (128 sites)</figcaption><canvas id="h-u"></canvas><small id="s-hu"></small></figure>
+      </div>
+      <figcaption class="rowcap">Newest row as the model reads it: density | current | total potential, 383 values</figcaption>
+      <div class="rowstrip"><canvas id="r-n"></canvas><canvas id="r-j"></canvas><canvas id="r-v"></canvas></div>
+      <small id="s-row"></small>
+    </div>
+    <div class="panel middle">
+      <h4>Attention of the newest row</h4>
+      <p class="hint small">Each strip is one head; left is the preparation row, right is the newest row. Brighter means more weight on that row.</p>
+      <div id="attention"></div>
+    </div>
+    <div class="panel">
+      <h4>Output · two rates, then the physical update</h4>
+      <figure><figcaption>Density rate zₙ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zn" class="plot"></canvas></figure>
+      <figure><figcaption>Current rate zⱼ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zj" class="plot"></canvas></figure>
+      <figure><figcaption>Next density change n<sub>k+1</sub> − n<sub>k</sub> and next current j<sub>k+1</sub>: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption>
+        <div class="two"><canvas id="o-dn" class="plot"></canvas><canvas id="o-j" class="plot"></canvas></div></figure>
+      <small id="s-out"></small>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Exact history beside autonomous propagation <small id="show-at"></small></h2>
+  <p class="hint">Fixed training and validation trajectories after each evaluation. Exact history: every step starts from the solver's state. Autonomous: from rest on the model's own states, the only new input being the potential. Maps run time down and space across, one colour scale per field set by the solver. The line cuts follow a cursor that moves each second. The step-error charts are logarithmic, with copying, linear and quadratic extrapolation on exact histories as references.</p>
+  <label class="slider">Evaluation <input type="range" id="epoch-slider" min="0" max="0" value="0"> <b id="epoch-shown">none</b> <button id="follow" class="on">follow latest</button> <span id="cursor-at"></span></label>
+  <div id="showcase"></div>
+</section>
+
+<section>
+  <h2>Curves for training and validation</h2>
+  <div class="charts">
+    <div class="chart"><h4>Exact-history loss per epoch, by field (log)</h4><div id="p-exact"></div></div>
+    <div class="chart"><h4>Autonomous R per epoch, median over families (log, frozen = 1)</h4><div id="p-roll"></div></div>
+    <div class="chart"><h4>Checkpoint score: median over families of the worse field (log)</h4><div id="p-score"></div></div>
+    <div class="chart"><h4>Share of each loss from field-switch intervals</h4><div id="p-share"></div></div>
+    <div class="chart"><h4>Exact-history loss by phase, validation (log)</h4><div id="p-phase"></div></div>
+    <div class="chart"><h4>Field-change test: error of the branch difference (log, ignoring the field = 1)</h4><div id="p-branch"></div></div>
+    <div class="chart"><h4>Autonomous R by drive, validation (log)</h4><div id="p-drive"></div></div>
+    <div class="chart"><h4>Negative mass and number error, validation rollouts (log, median)</h4><div id="p-mass"></div></div>
+    <div class="chart"><h4>Continuity residual RMS, validation rollouts (log, median; dashed: solver)</h4><div id="p-cont"></div></div>
+    <div class="chart"><h4>Feasibility violations per trajectory, validation rollouts (median)</h4><div id="p-feas"></div></div>
+    <div class="chart"><h4>Batch loss per update, by field (log)</h4><div id="p-loss"></div></div>
+    <div class="chart"><h4>Learning rate</h4><div id="p-lr"></div></div>
+    <div class="chart"><h4>Gradient norm before clipping (log)</h4><div id="p-grad"></div></div>
+    <div class="chart"><h4>Weight change since the start, by stage</h4><div id="p-moved"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Weights <small id="weights-at"></small></h2>
+  <p class="hint">Every weight matrix, block-averaged to at most 64 × 64. "Change" is the difference from the initial weights. The readout starts at zero, so its change is its whole value.</p>
+  <div class="toggle"><button id="show-dw" class="on">Change since start</button><button id="show-w">Weights</button></div>
+  <div id="weights"></div>
+</section>
+</main>
+<script src="/static/vendor/uPlot.iife.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

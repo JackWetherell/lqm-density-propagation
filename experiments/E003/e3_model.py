@@ -64,7 +64,7 @@ class Config:
 def rope_angles(positions: torch.Tensor, head_width: int, base: float) -> tuple[torch.Tensor, torch.Tensor]:
     """Return cos and sin of the rotary angles, shape (L, head_width / 2), float64 then cast."""
     pairs = head_width // 2
-    frequencies = base ** (-torch.arange(pairs, dtype=torch.float64) / pairs)
+    frequencies = base ** (-torch.arange(pairs, dtype=torch.float64, device=positions.device) / pairs)
     angles = positions.to(torch.float64)[:, None] * frequencies[None, :]
     return torch.cos(angles), torch.sin(angles)
 
@@ -172,7 +172,6 @@ class Model(nn.Module):
         if capture is not None:
             capture["embed"] = h.detach()
         cos, sin = rope_angles(positions.to(rows.device), self.config.head_width, self.config.rope_base)
-        cos, sin = cos.to(rows.device), sin.to(rows.device)
         mask = causal_mask(length, rows.device)
         for index, block in enumerate(self.blocks):
             h = block(h, cos, sin, mask, capture, f"block{index}")
