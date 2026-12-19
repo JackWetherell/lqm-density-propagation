@@ -62,7 +62,7 @@ i.solver { background: var(--ink); } i.model { background: var(--orange); } i.re
 @media (max-width: 1100px) { .io { grid-template-columns: 1fr 1fr; } .arrow { display: none; } .io2 { grid-template-columns: 1fr; } #attention { grid-template-columns: 1fr 1fr; } .roll { grid-template-columns: 1fr; } }
 
 /* E003 additions: input, model and output; exact history beside autonomous propagation */
-.io3 { display: grid; grid-template-columns: 1.25fr 0.8fr 1.25fr; gap: 14px; align-items: start; }
+.io3 { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; gap: 14px; align-items: start; }
 .panel { background: #10151c; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .panel h4 { display: flex; align-items: center; gap: 8px; }
 .maps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -73,6 +73,9 @@ i.solver { background: var(--ink); } i.model { background: var(--orange); } i.re
 .hint.small { font-size: 11.5px; margin: 0 0 8px; }
 #attention { display: grid; gap: 8px; }
 .attrow b { font-size: 11.5px; color: var(--muted); font-weight: 600; } .attrow canvas { height: 46px; }
+.attrow { cursor: pointer; border-radius: 6px; padding: 2px 4px; border: 1px solid transparent; }
+.attrow:hover { border-color: var(--line); } .attrow.selected { border-color: var(--aqua); } .attrow.selected b { color: var(--aqua); }
+.overlay-head { margin-top: 16px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .panel canvas.plot { height: 120px; }
 .tag { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #2a3342; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }

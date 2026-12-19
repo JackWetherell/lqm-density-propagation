@@ -33,15 +33,15 @@
 
 <section>
   <h2>Input → model → output <small id="example"></small></h2>
-  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. History maps show the change of density from the ground state, the current and the drive u; the model itself reads absolute density, current and total potential v₀ + u. Blue is negative, red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units except the one-step density change, which is scaled by the solver's largest step.</p>
+  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units except the one-step density change, which is scaled by the solver's largest step.</p>
   <p id="live-note" class="hint note" hidden>This run was written before the live view became a film (commit cca4720), so this panel stays empty for it. Pick a later run in the menu above.</p>
   <div class="io3">
     <div class="panel">
       <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>
       <div class="maps3">
-        <figure><figcaption>n − n₀ (128 sites)</figcaption><canvas id="h-n"></canvas><small id="s-hn"></small></figure>
+        <figure><figcaption>n (128 sites)</figcaption><canvas id="h-n"></canvas><small id="s-hn"></small></figure>
         <figure><figcaption>j (127 links)</figcaption><canvas id="h-j"></canvas><small id="s-hj"></small></figure>
-        <figure><figcaption>u (128 sites)</figcaption><canvas id="h-u"></canvas><small id="s-hu"></small></figure>
+        <figure><figcaption>v₀ + u (128 sites)</figcaption><canvas id="h-v"></canvas><small id="s-hv"></small></figure>
       </div>
       <figcaption class="rowcap">Newest row as the model reads it: density | current | total potential, 383 values</figcaption>
       <div class="rowstrip"><canvas id="r-n"></canvas><canvas id="r-j"></canvas><canvas id="r-v"></canvas></div>
@@ -49,8 +49,16 @@
     </div>
     <div class="panel middle">
       <h4>Attention of the newest row</h4>
-      <p class="hint small">Each strip is one head; left is the preparation row, right is the newest row. Brighter means more weight on that row.</p>
+      <p class="hint small">Each strip is one head; left is the preparation row, right is the newest row. Brighter means more weight on that row, scaled per head to its largest weight.</p>
       <div id="attention"></div>
+      <h4 class="overlay-head">Total attention over the input</h4>
+      <p class="hint small">The input maps again, dimmed, with each row lit by the attention the newest row pays to it, summed over heads and scaled to the brightest row. Attention picks whole rows, so a row is lit across all three fields. Click a block above to show only its heads; click it again for all blocks.</p>
+      <div class="maps3">
+        <figure><figcaption>n</figcaption><canvas id="a-n"></canvas></figure>
+        <figure><figcaption>j</figcaption><canvas id="a-j"></canvas></figure>
+        <figure><figcaption>v₀ + u</figcaption><canvas id="a-v"></canvas></figure>
+      </div>
+      <small id="s-att"></small>
     </div>
     <div class="panel">
       <h4>Output · two rates, then the physical update</h4>

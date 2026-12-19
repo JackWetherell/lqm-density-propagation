@@ -9,7 +9,7 @@ const PHASES = ["quiet", "onset", "switch", "free"];
 const $ = (id) => document.getElementById(id);
 const state = { run: null, meta: null, offset: 0, scalars: [], moved: {}, showChange: true, selected: null,
                 follow: true, shownEpoch: null, shown: null, charts: {}, lastUpdateSeen: 0, lastChange: Date.now(),
-                weights: null, history: [], cursor: 1 };
+                weights: null, history: [], cursor: 1, attBlock: null };
 
 // ---- helpers
 
@@ -129,24 +129,24 @@ function liveExample(index) {
   const m = state.meta.live[index];
   if (!m._rows) {
     m._rows = decode(m.rows).data; m._targets = decode(m.targets).data;
-    const R = 383, row = (r) => m._rows.subarray(r * R, (r + 1) * R), n0 = row(1).subarray(0, 128), v0 = row(0).subarray(255, 383);
-    m._hn = new Float32Array(101 * 128); m._hj = new Float32Array(101 * 127); m._hu = new Float32Array(101 * 128);
-    for (let f = 0; f < 100; f++) {   // interval row f + 1 holds frame f
-      const r = row(f + 1);
-      for (let i = 0; i < 128; i++) { m._hn[f * 128 + i] = r[i] - n0[i]; m._hu[f * 128 + i] = r[255 + i] - v0[i]; }
-      for (let i = 0; i < 127; i++) m._hj[f * 127 + i] = r[128 + i];
+    const R = 383, row = (r) => m._rows.subarray(r * R, (r + 1) * R);
+    // the maps are the token rows themselves: row 0 is the preparation [n0, 0, v0], row f + 1 holds frame f
+    m._fn = new Float32Array(101 * 128); m._fj = new Float32Array(101 * 127); m._fv = new Float32Array(101 * 128);
+    for (let r = 0; r <= 100; r++) {
+      const q = row(r);
+      m._fn.set(q.subarray(0, 128), r * 128); m._fj.set(q.subarray(128, 255), r * 127); m._fv.set(q.subarray(255, 383), r * 128);
     }
     const F = 0.01, sc = state.meta.scales, T = m._targets;
-    m._sn = Math.max(maxAbs(m._hn), F); m._sj = Math.max(maxAbs(m._hj), F); m._su = Math.max(maxAbs(m._hu), F);
-    let zn = 0, zj = 0, nTop = 0, vTop = 0;
+    let zn = 0, zj = 0, nTop = 0;
     for (let k = 0; k < 100; k++) {
       for (let i = 0; i < 128; i++) zn = Math.max(zn, Math.abs(T[k * 255 + i]));
       for (let i = 128; i < 255; i++) zj = Math.max(zj, Math.abs(T[k * 255 + i]));
     }
-    for (let r = 1; r <= 100; r++) { const q = row(r); for (let i = 0; i < 128; i++) { nTop = Math.max(nTop, q[i]); vTop = Math.max(vTop, Math.abs(q[255 + i])); } }
+    for (let i = 0; i < m._fn.length; i++) nTop = Math.max(nTop, m._fn[i]);
+    m._nTop = Math.max(nTop, F); m._sj = Math.max(maxAbs(m._fj), F); m._vTop = Math.max(maxAbs(m._fv), F);
     m._rzn = 1.1 * Math.max(zn, F); m._rzj = 1.1 * Math.max(zj, F);
     m._rdn = 1.1 * Math.max(sc.h_au * sc.s_n * zn, 1e-12);   // one fixed scale per trajectory, set by the solver's largest step
-    m._rj = 1.1 * m._sj; m._nTop = Math.max(nTop, F); m._vTop = Math.max(vTop, F);
+    m._rj = 1.1 * m._sj;
     m._row = row;
   }
   return m;
@@ -164,10 +164,11 @@ function tickLive() {
 function drawLive(live, index, k) {
   const m = liveExample(index), film = live.films[index], xs = state.xs, xl = state.xl, sc = state.meta.scales;
   if (!film._z) film._z = decode(film.z).data;
-  drawMap($("h-n"), m._hn, 101, 128, m._sn, signedColour, k + 1);
-  drawMap($("h-j"), m._hj, 101, 127, m._sj, signedColour, k + 1);
-  drawMap($("h-u"), m._hu, 101, 128, m._su, signedColour, k + 1);
-  $("s-hn").textContent = `±${sci(m._sn)} bohr⁻¹`; $("s-hj").textContent = `±${sci(m._sj)} a.u.`; $("s-hu").textContent = `±${sci(m._su)} Ha`;
+  // rows 0 … k + 1 are visible to the forecast from interval k
+  drawMap($("h-n"), m._fn, 101, 128, m._nTop, heatColour, k + 2);
+  drawMap($("h-j"), m._fj, 101, 127, m._sj, signedColour, k + 2);
+  drawMap($("h-v"), m._fv, 101, 128, m._vTop, signedColour, k + 2);
+  $("s-hn").textContent = `0 to ${fix(m._nTop, 3)} bohr⁻¹`; $("s-hj").textContent = `±${sci(m._sj)} a.u.`; $("s-hv").textContent = `±${fix(m._vTop, 2)} Ha`;
   const row = m._row(k + 1), rn = row.subarray(0, 128), rj = row.subarray(128, 255), rv = row.subarray(255, 383);
   drawMap($("r-n"), rn, 1, 128, m._nTop, heatColour);
   drawMap($("r-j"), rj, 1, 127, m._sj, signedColour);
@@ -191,19 +192,69 @@ function drawLive(live, index, k) {
   const reference = Math.max(...Object.values(levels), 1e-12);
   Object.entries(levels).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
   drawAttention(film.attention, k + 1);
+  drawAttentionOverInput(m, film.attention, k + 1);
 }
 function drawAttention(attention, query) {
   const host = $("attention");
   if (!host.children.length) attention.forEach((_, i) => {
     const div = document.createElement("div"); div.className = "attrow"; div.id = "att-block" + i;
     div.innerHTML = `<b>Block ${i + 1}</b><canvas></canvas>`; host.appendChild(div);
+    div.addEventListener("click", () => { state.attBlock = state.attBlock === i ? null : i; markAttBlock(); });
   });
+  markAttBlock();
   attention.forEach((item, b) => {
     if (!item._d) item._d = decode(item).data;
     const [heads, L] = item.shape, strip = new Float32Array(heads * 101);
     for (let h = 0; h < heads; h++) for (let r = 0; r <= query; r++) strip[h * 101 + r] = item._d[(h * L + query) * L + r];
     drawMap($("att-block" + b).querySelector("canvas"), strip, heads, 101, 255, heatColour);
   });
+}
+function markAttBlock() {
+  document.querySelectorAll(".attrow").forEach((div, i) => div.classList.toggle("selected", state.attBlock === i));
+}
+// Attention of the newest row summed over heads, one weight per visible row. The film stores each head's
+// weights divided by their largest, as uint8; a softmax row sums to one, so dividing a stored row by its
+// sum recovers the weights (checked against a checkpoint: off by at most 0.4 % of the brightest row).
+function attentionOverRows(attention, query) {
+  const total = new Float64Array(101); let heads = 0;
+  attention.forEach((item, b) => {
+    if (state.attBlock !== null && state.attBlock !== b) return;
+    if (!item._d) item._d = decode(item).data;
+    const [H, L] = item.shape;
+    for (let h = 0; h < H; h++) {
+      const base = (h * L + query) * L; let sum = 0;
+      for (let r = 0; r <= query; r++) sum += item._d[base + r];
+      if (sum > 0) { for (let r = 0; r <= query; r++) total[r] += item._d[base + r] / sum; heads += 1; }
+    }
+  });
+  return { total, heads };
+}
+// The input map dimmed, each row blended towards the attention colour by its share of the brightest row.
+function drawOverlay(canvas, values, columns, scale, colour, filled, lit) {
+  canvas.width = columns; canvas.height = 101;
+  const g = canvas.getContext("2d"), image = g.createImageData(columns, 101), DIM = 0.4;
+  for (let r = 0; r < 101; r++) {
+    const a = r < filled ? lit[r] : 0, top = heatColour(a), alpha = 0.85 * Math.pow(a, 0.75);
+    for (let c = 0; c < columns; c++) {
+      const under = r < filled ? colour(values[r * columns + c] / scale) : [10, 13, 18], p = 4 * (r * columns + c);
+      for (let i = 0; i < 3; i++) image.data[p + i] = Math.round((1 - alpha) * DIM * under[i] + alpha * top[i]);
+      image.data[p + 3] = 255;
+    }
+  }
+  g.putImageData(image, 0, 0);
+}
+function drawAttentionOverInput(m, attention, query) {
+  const { total, heads } = attentionOverRows(attention, query);
+  let bright = 0, sum = 0;
+  for (let r = 0; r <= query; r++) { sum += total[r]; if (total[r] > total[bright]) bright = r; }
+  const top = Math.max(total[bright], 1e-12), lit = Array.from(total, (v) => v / top);
+  drawOverlay($("a-n"), m._fn, 128, m._nTop, heatColour, query + 1, lit);
+  drawOverlay($("a-j"), m._fj, 127, m._sj, signedColour, query + 1, lit);
+  drawOverlay($("a-v"), m._fv, 128, m._vTop, signedColour, query + 1, lit);
+  const share = (r) => fix(100 * total[r] / Math.max(sum, 1e-12), 1) + " %";
+  const which = state.attBlock === null ? `all ${attention.length} blocks` : `block ${state.attBlock + 1}`;
+  const name = (r) => r === 0 ? "preparation row" : `row ${r} (frame ${r - 1})`;
+  $("s-att").textContent = `${heads} heads, ${which} · brightest ${name(bright)}: ${share(bright)} of the total · preparation row ${share(0)} · newest row ${share(query)}`;
 }
 
 // ---- exact history beside autonomous
