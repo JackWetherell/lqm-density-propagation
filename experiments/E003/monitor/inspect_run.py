@@ -54,9 +54,14 @@ def load_model(path: Path, device: str) -> tuple[Model, dict]:
 
 
 def pool_members(run: Path, folder: Path, device: str, scales: dict) -> list[dict]:
-    """The pool's members from pool/index.json, picking and writing it first if the run has none."""
+    """The pool's members from pool/index.json, picking and writing it first if the run has none.
+
+    An index written before members carried their place in the split is rewritten from the same
+    draw, after checking that the draw gives the same members in the same order.
+    """
     index = pool_directory(folder) / "index.json"
-    if not index.exists():
+    written = json.loads(index.read_text())["members"] if index.exists() else None
+    if written is None or any("index" not in m for m in written):
         import run_e003
 
         data = run_e003.load(device)
@@ -67,6 +72,8 @@ def pool_members(run: Path, folder: Path, device: str, scales: dict) -> list[dic
                   for name in ("train", "validation")}
         seed = json.loads((run / "run.json").read_text())["settings"]["seed"]
         pool = choose_pool(splits, seed)
+        if written is not None and [m["label"] for m in written] != [m["label"] for m in pool]:
+            raise SystemExit(f"{run}: the seed's draw no longer gives the pool in {index}")
         pool_directory(folder).mkdir(exist_ok=True)
         write_json(index, {"seed": seed, "per_drive": POOL_PER_DRIVE,
                            "members": [trajectory_meta(splits[m["split"]], m["index"], m) for m in pool]})

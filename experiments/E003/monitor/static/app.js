@@ -149,8 +149,35 @@ function poolMember(index) {
     m._rzn = 1.1 * Math.max(zn, F); m._rzj = 1.1 * Math.max(zj, F);
     m._rj = 1.1 * m._sj;
     m._row = row;
+    m._drive = describeDrive(m);
   }
   return m;
+}
+// What perturbs a trajectory, read back from its own rows: u = (v0 + u) - v0 on each interval row.
+function describeDrive(m) {
+  const xs = state.xs, h = state.meta.scales.h_au, dx = xs[1] - xs[0], v0 = m._row(0).subarray(255, 383);
+  const rows = Array.from({ length: 100 }, (_, k) => { const r = m._row(k + 1); return Array.from({ length: 128 }, (_, i) => r[255 + i] - v0[i]); });
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1e-9);
+  const switches = [];                                  // intervals at which the drive changes, from rest
+  rows.forEach((u, k) => { if (!same(u, k ? rows[k - 1] : u.map(() => 0))) switches.push(k); });
+  const signed = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+  const t = (k) => fix(k * h, 1);
+  const field = (u) => `uniform field V = ${signed((u[127] - u[0]) / (xs[127] - xs[0]), 3)}·x Ha`;
+  // A Gaussian's logarithm is a parabola, so three samples round the peak give its centre and height exactly.
+  const peak = (u) => {
+    let i = 1; for (let j = 1; j < 127; j++) if (u[j] > u[i]) i = j;
+    const l = Math.log(u[i - 1]), c = Math.log(u[i]), r = Math.log(u[i + 1]), d = l - 2 * c + r;
+    return d < 0 ? { x: xs[i] + dx * (l - r) / (2 * d), height: Math.exp(c - (r - l) ** 2 / (8 * d)) } : { x: xs[i], height: u[i] };
+  };
+  const bump = (u) => { const p = peak(u); return `${fix(p.height, 2)} Ha bump at x = ${signed(p.x, 2)} bohr`; };
+  const [a, b] = switches;
+  switch (m.drive) {
+    case "C": return `${field(rows[0])}, on from t = 0`;
+    case "L": return `${bump(rows[0])}, on from t = 0`;
+    case "P": return `${field(rows[a])}, on for ${t(a)} ≤ t < ${t(b)} a.u.`;
+    case "D": return `${bump(rows[a])} from t = ${t(a)}, then a second at x = ${signed(peak(rows[b].map((v, i) => v - rows[a][i])).x, 2)} bohr from t = ${t(b)} a.u.`;
+    default: return switches.length ? "a drive" : "no perturbation";
+  }
 }
 // The epoch whose file is shown: the newest when following, otherwise the latest saved at or before the chosen one.
 function savedAtOrBefore(saved, epoch) {
@@ -210,6 +237,8 @@ function drawLive(m, index, k) {
   drawMap($("r-v"), rv, 1, 128, m._vTop, signedColour);
   $("s-row").textContent = `row ${k + 1}, position ${k}: max n ${fix(maxAbs(rn), 3)} bohr⁻¹ · max |j| ${sci(maxAbs(rj))} a.u. · min v ${fix(Math.min(...rv), 2)} Ha`;
   const phase = PHASES[m.phase[k]]; $("phase").textContent = phase; $("phase").className = "tag " + phase;
+  const place = m.index === undefined ? m.split : `${m.split} index ${m.index} (of ${m.split_size})`;
+  $("traj").textContent = `${place} · well family ${m.family} (${m.cls}) · perturbation ${m.drive}: ${m._drive}`;
   const z = film._z.subarray(k * 255, (k + 1) * 255), t = m._targets.subarray(k * 255, (k + 1) * 255);
   const zn = Array.from(z.subarray(0, 128)), zj = Array.from(z.subarray(128)), tn = Array.from(t.subarray(0, 128)), tj = Array.from(t.subarray(128));
   drawLines($("o-zn"), xs, [{ y: tn, colour: C.ink }, { y: zn, colour: C.orange, dash: [5, 3] }], { range: m._rzn, ticks: [-12, 0, 12] });

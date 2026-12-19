@@ -121,6 +121,7 @@ def trajectory_meta(split, i: int, example: dict) -> dict:
     labels = split.labels[i]
     driven = np.flatnonzero(labels != e3_score.PHASES.index("quiet"))
     return {key: example[key] for key in ("label", "family", "cls", "drive", "split")} | {
+        "index": int(i), "split_size": len(split.drives),
         "rows": encode(split.rows[i]), "targets": encode(split.targets[i]), "phase": labels.tolist(),
         "start": max(0, int(driven[0]) - 3) if driven.size else 0}
 

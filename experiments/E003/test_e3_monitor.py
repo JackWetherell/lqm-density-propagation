@@ -78,6 +78,11 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     members = pool["members"]
     assert members and {m["split"] for m in members} <= {"train", "validation"}
     assert members[0]["rows"]["shape"] == [toy.K + 1, 383] and members[0]["targets"]["shape"] == [toy.K, 255]
+    training, validation = toy.splits()
+    for m in members:                                    # each member's place in its split, for the page's title
+        split = {"train": training, "validation": validation}[m["split"]]
+        assert m["split_size"] == len(split.drives) and split.drives[m["index"]] == m["drive"]
+        assert split.families[m["index"]] == m["family"]
     assert json.loads((folder / "pool" / "epochs.json").read_text()) == {"films": [0, 1, 2, 3], "sensitivity": []}
     last = json.loads((folder / "pool" / "epoch-003.json").read_text())
     assert last["update"] == state["update"] and len(last["films"]) == len(members)
