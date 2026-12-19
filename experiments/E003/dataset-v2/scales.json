@@ -1,0 +1,14 @@
+{
+ "h": 0.1,
+ "index_digest": "808a8fb7ef56c8f1c398f301c9127f0996f9aa2030411b16dbc6c9dcf3218d7f",
+ "n_families": 168,
+ "n_trajectories": 840,
+ "run_id": "v2-h100-001",
+ "s_j": 0.004179085039343308,
+ "s_n": 0.004813431681293536,
+ "sigma_j": 0.006164577583441332,
+ "sigma_n": 0.10977203421775514,
+ "sigma_v": 0.8792519337909465,
+ "train_families_sha256": "3b892aaf696ef1fe789cf0777ab7d0885833f6da38b2d7d7311f5880aab4fe19",
+ "version": "lqm-e003-scales-1"
+}

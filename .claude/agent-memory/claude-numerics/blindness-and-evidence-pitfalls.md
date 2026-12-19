@@ -151,3 +151,9 @@ Stored diagnostics that no check reads (currents, energy components, pair probab
 - Build it by script from the measured files. A patch script that asserts before it writes leaves the builder unchanged when one pattern fails: read its exit before regenerating.
 - State what was found, and give a reason only after measuring it. I wrote a cause for a missed range, measured it, and it was wrong.
 - A correction of my own earlier statement goes in the disclosures and in the text, in plain words.
+
+## Added 2026-12-19 (E003)
+
+- Commit tests before their first run. Record a missed frozen prediction as a strict xfail, never by loosening it, and label any test written after a result.
+- A minimal tree per mutant, plus a run with the input-restating tests deselected, shows which physics guards are blind to a drive that is built wrongly but consistently.
+- `git log --date=format-local` prints local time with a Z suffix unless `TZ=UTC` is set.

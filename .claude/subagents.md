@@ -1,6 +1,6 @@
 # LQM subagents
 
-Claude Code is the lead developer on LQM and delegates scoped work to five subagents. Their definitions are in [agents/](agents/). This file holds the roster and the rules they share. Every subagent reads it at the start of every task.
+Claude Code is the lead developer on LQM and delegates scoped work to seven subagents. Their definitions are in [agents/](agents/). This file holds the roster and the rules they share. Every subagent reads it at the start of every task.
 
 ## Roster
 
@@ -13,8 +13,10 @@ The functions follow the subagent table on page 3 of `Project-Workflow.pdf`, wit
 | `claude-model` | Baselines, the transformer and their tests, from E001 | Tokens from windows, model code, the rollout loop, memory estimates | Session model |
 | `claude-numerics` | Independent numerical review | Derivations, independent checks and deliberate corruptions. Reads the implementation and never edits it | Session model |
 | `claude-repro` | Clean-checkout reproduction | A reproduction log. Changes nothing in the repository | Sonnet |
+| `claude-eval` | Evaluation of trained models, from E003 | Evaluation scripts, branch and stability tests, physical diagnostics, bootstrap intervals, report figures. Reads checkpoints and never trains | Session model |
+| `claude-interp` | Interpretation of trained models, from E003 | Probes, their controls and activation interventions. Reads checkpoints and never trains | Session model |
 
-The lead session, address `claude`, keeps integration, commits, reports, `STATE.md`, official runs and the RTX 4090 queue. An interpretation worker will be defined when the E003 brief exists.
+The lead session, address `claude`, keeps integration, commits, reports, `STATE.md`, official runs and the RTX 4090 queue. Several instances of one definition can run in one experiment, each with its own address, such as `claude-numerics-model`.
 
 ## Who decides what
 

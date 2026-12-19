@@ -63,3 +63,7 @@ Methods only. The numbers are in the lead's report for that study.
 - **Check memory before a large case.** The evolution is `(K + 1) * G**N * 16` bytes and sets the peak. Compare it with `free -g` first. The admission's sparse factorisation is the peak of the ground-state phase and stays well below it.
 - **Run a multi-minute case alone, in the background, and wait for the notification.** Finish code, tests and mutation copies first, so nothing else is on the machine while it is timed. Do the remaining short cases afterwards, one process at a time.
 - **Past the last-level cache the cost per amplitude keeps rising.** When the stored diagonals no longer fit, time grows well beyond the ratio of amplitudes. A short probe scaled by interval count predicted the full run to about a tenth.
+
+## Added 2026-12-19 (E003)
+
+- To bracket the cost of a refined step, scale between "time grows with the number of matrix-vector products" (SciPy's Taylor degree and scaling count, computed from the matrices alone) and "time grows with the number of intervals".

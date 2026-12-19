@@ -69,3 +69,9 @@ Added 2026-12-14 while checking the one-step rollout and metrics against a propo
 - A rollout seeded with a slice of a trajectory pads its past with the slice's first frame, not with the true initial density. The window comparison catches it for any history longer than one frame. (Run.)
 - `mail.py inbox` and `thread` fetch the mailbox branch and leave the working tree untouched. `git status` was unchanged after both.
 - In a session without Grep and Glob tools, `grep -rn` and `find` through Bash do the same job.
+
+## Added 2026-12-19 (E003)
+
+- `Module.to(dtype=float32)` also casts float64 buffers, and a later cast back cannot restore the bits. Set buffers again from their source values after the cast. Verified with torch 2.16.0.
+- If callers cast rows to float32 before `forward`, standardising in float64 inside the model buys nothing. Harmless for whole fields, not for differences such as n - n0.
+- Two quadratic fallbacks differ at k = 1: falling back to linear (rate r0) or padding with the rest state (rate 2 r0). Pin the choice by hand on the squares 1, 4, 9, 16.

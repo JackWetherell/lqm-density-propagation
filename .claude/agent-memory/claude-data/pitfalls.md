@@ -53,3 +53,8 @@ metadata:
 - A profile's line numbers that look impossible mean the file is longer than I thought, not that someone rewrote it. `wc -l` and the modification time settle it in one command.
 - Keep pytest's temporary directory in a sibling of the task's scratch directory, not inside it. The scratch audit then stays clean although the validator's own tests plant stand-in forbidden files.
 - Scaling statistics pooled over every stored element inherit the repeats: undriven trajectories contribute exact zeros to any statistic of a change, and shared pasts count twice. Say so beside the numbers, and leave the weighting to the brief.
+
+## Added 2026-12-19 (E003)
+
+- Holding the drive rows to the table's switch indices at read time catches a one-row offset, provided the generator assigns one profile array to every row of a phase.
+- A content digest with no field of its own, checked against a skeleton derived from the source tables, also catches a forger who recomputes the digest.

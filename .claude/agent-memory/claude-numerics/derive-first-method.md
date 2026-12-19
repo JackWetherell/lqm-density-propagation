@@ -51,3 +51,10 @@ Two guards that need no reference, for any potential switched on at interval 0 f
 - A drive proportional to the static potential is mostly proportional to the orbital itself. Project the orbital out before reading low wavenumbers from the Gaussian formula.
 - Ballistic density at distance: population divided by (time · dv/dk). Interference with a bound orbital of amplitude ψ_b: summed absolute change (4/π)(∫ψ_b) √ρ. For a singlet pair the same with a factor √2, before dividing by 2N.
 - Evaluating such closed forms with a calculator is still a hand estimate. Say so in the file, and solve no eigenproblem before the freeze.
+
+## Added 2026-12-19 (E003)
+
+- A symmetry floor for a symmetric double well scales as eps times the Hamiltonian's norm divided by the tunnelling gap, not as eps alone. Check the smallest gap before freezing such a floor.
+- Rebuilding Re(conj(psi_i) psi_i+1) as sqrt(n_i n_i+1 - dx^2 j^2) assumes the phase step stays below pi/2. Driven double wells can form a near-node at the barrier where it does not, so build no guard on that reconstruction.
+- With an exact propagator and switch times that lie on every grid, references at refined steps agree at common times, bitwise in a spectral route. That is a free exact test of a refinement study.
+- Switch guards that use a continuing branch already in the dataset (a sustained drive translated by the waiting time) need no extra propagation.

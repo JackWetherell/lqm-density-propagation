@@ -83,3 +83,15 @@ Entry of 2026-12-19 (UTC). Methods, pitfalls and costs only. See also
   hundred archives of a few megabytes took under half a CPU-minute cold and about ten seconds
   warm.
 - My guess of where a round-off residual peaks missed again. Give such guesses low weight.
+
+## Added 2026-12-19 (E003)
+
+- Python's `max(x, nan)` returns x but `max(nan, x)` returns nan; `nanmean` silently drops NaN predictions from a region. Map non-finite values to infinity before comparing with a level.
+- For each disagreement with a reviewed code, write a strict xfail asserting only on that code, keep my side of the case in a separate passing test, and confirm the failure reason with `--runxfail`.
+- Running mutants of the other code through agreement tests finds their blind spots: perturbations that keep frame 0 exact, drifts of one sign and data without exact ties cannot see frame-0, abs and `>=` faults. Add a shifted frame 0, drifts of both signs, and a dyadic tie.
+- When predicting the smallest response to a local drive, ask where the drive acts relative to where the density sits.
+- The sharp data-alignment guard is "the first change above round-off is at the onset interval", per field; a globally normalised continuity residual separates a one-frame shift only weakly.
+- Reviewing an evaluation: compute and hash my own numbers from its saved states before opening its metrics; rebuild its intervals with its own function on my inputs to check the wiring, and separately with an independent bootstrap.
+- An own propagation loop sharing only the network's forward call checks branch and stability bookkeeping; expect float32 GPU-to-CPU differences of about 1e-9 after one step and 1e-6 after 100, amplified to about 1e-3 in separations of near-identical rollouts.
+- A flag set as a ratio to the reference's quadrature error fires for any model whose rate error exceeds that ratio; calibrate flag levels against what the primary score implies.
+- A number-error floor equal to the relative difference between two spellings of dx means the solver normalised with the grid's spacing and the evaluator integrates with the nominal one.

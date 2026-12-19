@@ -66,3 +66,12 @@ Entry of 2026-12-15 (UTC). Methods only. A "reader" is the layer between a check
 ## Reading generated report text for derived numbers
 
 Search the Markdown with a Python regular expression over sentences (long alternations with bounded repeats exceed the search tool's limits). List every sentence holding a duration, a count or a cost, and check each against the frozen index arithmetic. Check derived slopes and extrapolations by hand: when all inputs shift by one sample the slope cannot tell which sample was used, so read the code for those.
+
+## Added 2026-12-19 (E003)
+
+- Pair checks (stationarity, timing, delay identities) fire only on differences between trajectories. Moving a small amount just over half a tolerance between two sites in two trajectories, in opposite senses, keeps the number and each trajectory's agreement with the reference, and isolates the pair check.
+- Plant propagated faults with frame 0 copied from the run, so a bitwise common-frame-0 check does not fire by accident.
+- An in-process harness with family-filtered tables makes each corruption cost a fraction of a second; validate it with one full command-line control reproduced value for value.
+- Never use Python's `max()` on values that may be NaN: the result depends on order. Give every ratio guard a zero-denominator rule.
+- Per-link sign rules from a leading-order term fail in Gaussian tails, where higher orders dominate.
+- A scratch screen is not a layout check, and an outcome without provenance can be tied to code only by reproducing it value for value.

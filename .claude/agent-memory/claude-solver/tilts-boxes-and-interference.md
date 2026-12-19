@@ -37,3 +37,7 @@ Written 2026-12-14 after a task that compared one system in boxes of several siz
 - Grids built as `(i - (G - 1) / 2) * dx` are bitwise equal on their common central block, because the half-integers are exact. Potentials and drives evaluated from the same formulas on them are then bitwise equal there too.
 - The wall of the smaller grid is a site of the larger one. Selecting "inside the smaller box" by `abs(x) < wall + dx / 2` picks up those two wall sites. Select by index block.
 - A comparison such as `abs(x) > wall` is decided by rounding at that site. On one wall the site came out equal to the literal and was left out, on two others it came out one unit in the last place above and was counted. A "mass beyond the wall" computed that way is not the same quantity from wall to wall. Use the index block, or a stated tolerance.
+
+## Added 2026-12-19 (E003)
+
+- Times `k * h` agree bit for bit at common times when h is a base step divided by a power of two. Counting time in integer ticks of the finest step makes switch comparisons exact, so refining h cannot move a switch by a row.

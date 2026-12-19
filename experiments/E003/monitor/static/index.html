@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LQM E003 training monitor</title>
+<link rel="stylesheet" href="/static/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><b>LQM</b> <span>E003 · joint propagation of density and current</span></div>
+  <label class="run">Run <select id="run"></select></label>
+  <div class="stats">
+    <div><span id="state" class="pill">waiting</span></div>
+    <div><small>update</small><b id="update">0</b></div>
+    <div><small>epoch</small><b id="epoch">0</b></div>
+    <div><small>updates / s</small><b id="rate">0</b></div>
+    <div><small>batch loss</small><b id="loss">0</b></div>
+    <div><small>validation score</small><b id="score">none</b></div>
+    <div><small>best</small><b id="best">none</b></div>
+    <div><small>time left</small><b id="eta">unknown</b></div>
+  </div>
+</header>
+<div class="progress"><div id="progress"></div></div>
+
+<main>
+<section>
+  <h2>The model <small id="params"></small></h2>
+  <p class="hint">Each box is a stage with the shape of what leaves it. L is the number of visible rows: 101 in training, growing from 2 to 101 in a rollout. The bar under a box is the size of its activations for the row shown below, with the weights of the epoch chosen here. The three epoch sliders on this page move together. Click a box to see its weights.</p>
+  <label class="slider epoch-control" data-part="model">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button></label>
+  <div id="diagram"></div>
+</section>
+
+<section>
+  <h2>Input → model → output <small id="example"></small></h2>
+  <p class="hint">A trajectory drawn at random from a pool of training and validation trajectories (two for each driven drive in each split, fixed for the run), played at about twelve rows a second from just before its drive first changes; when it ends another is drawn. The weights are those of the epoch chosen with the slider, the newest when following; dragging it keeps the same trajectory and frame. Weights are saved after every epoch from now on, but runs trained before this keep them every 10 epochs, so the film shows the nearest earlier saved epoch. The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units.</p>
+  <label class="slider epoch-control" data-part="io">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button></label>
+  <p id="live-note" class="hint note" hidden>This run has no pool of films. Write one from its saved checkpoints with monitor/inspect_run.py --run runs/E003/train/&lt;run&gt;.</p>
+  <div class="io3">
+    <div class="panel">
+      <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>
+      <div class="sub" id="traj"></div>
+      <div class="maps3">
+        <figure><figcaption>n (128 sites)</figcaption><canvas id="h-n"></canvas><small id="s-hn"></small></figure>
+        <figure><figcaption>j (127 links)</figcaption><canvas id="h-j"></canvas><small id="s-hj"></small></figure>
+        <figure><figcaption>v₀ + u (128 sites)</figcaption><canvas id="h-v"></canvas><small id="s-hv"></small></figure>
+      </div>
+      <figcaption class="rowcap">Newest row k + 1 as one 383-value token (density | current | total potential). Every row above feeds the forecast through attention; this one is the query, so its output is the forecast, and the update adds to its n and j.</figcaption>
+      <div class="rowstrip"><canvas id="r-n"></canvas><canvas id="r-j"></canvas><canvas id="r-v"></canvas></div>
+      <small id="s-row"></small>
+    </div>
+    <div class="panel middle">
+      <h4>B for the newest row, laid over the input</h4>
+      <div class="sub">How much each row changes the newest row inside the model: all four blocks added, or only the block clicked below.</div>
+      <div class="maps3">
+        <figure><figcaption>n</figcaption><canvas id="a-n"></canvas></figure>
+        <figure><figcaption>j</figcaption><canvas id="a-j"></canvas></figure>
+        <figure><figcaption>v₀ + u</figcaption><canvas id="a-v"></canvas></figure>
+      </div>
+      <small id="s-att"></small>
+      <p class="hint small attnote">The input maps again, dimmed, level with the input. Each row is lit by how much it changes the newest row inside the model: the newest row of the block matrices below, added over the blocks (or only the block you clicked), on the same log scale.</p>
+      <h4 class="overlay-head">B · Inside the model: what each row takes from earlier rows</h4>
+      <div id="contrib"></div>
+      <p class="hint small attnote">One square matrix per block, rows by rows. Down: the row being updated, from the preparation row at the top. Across: the row it reads, from the preparation row on the left to itself on the diagonal. Brightness: how much that block's attention changes the row's internal vector using what it reads from that row (attention weight × value, the four heads added together), as a fraction of the vector's length. Black above the diagonal: no row can read a later one, so only the lower triangle can light up. Rows fill in as the film plays; the lowest lit row is the newest. Log scale, 10⁻⁴ dark to 1 white. Under each block: how much its attention changes the newest row, from all rows together. Click a block to show it alone above.</p>
+    </div>
+    <div class="panel">
+      <h4>Output · two rates, then the physical update</h4>
+      <p class="hint small">Left, the rate the model predicts on the newest row; right, the next state it gives, q<sub>k+1</sub> = q<sub>k</sub> + h s<sub>q</sub> z<sub>q</sub>. <i class="k solver"></i> solver <i class="k model"></i> model</p>
+      <div class="two">
+        <figure><figcaption>Density rate zₙ</figcaption><canvas id="o-zn" class="plot"></canvas></figure>
+        <figure><figcaption>Next density n<sub>k+1</sub> (bohr⁻¹)</figcaption><canvas id="o-n" class="plot"></canvas></figure>
+        <figure><figcaption>Current rate zⱼ</figcaption><canvas id="o-zj" class="plot"></canvas></figure>
+        <figure><figcaption>Next current j<sub>k+1</sub> (a.u.)</figcaption><canvas id="o-j" class="plot"></canvas></figure>
+      </div>
+      <small id="s-out"></small>
+      <h4 class="overlay-head">C · End to end: what each forecast depends on</h4>
+      <canvas id="sens"></canvas>
+      <small id="s-sens"></small>
+      <p id="sens-note" class="hint note" hidden>No C for this run yet. Training leaves it out because it is slow; monitor/inspect_run.py adds it at the saved checkpoints after the run.</p>
+      <p class="hint small attnote">Down: the forecast made on each row, level in time with the input. Across: the input row it depends on. Brightness: that row's share of how sensitive the forecast is to its inputs, |∂z<sub>i</sub>/∂x<sub>r</sub>|², with every input in the model's own scaled units. Each row's shares add up to one. B shows what happens inside each block; C shows what actually reaches the output, through all four blocks and their MLPs. Same log scale as B. C is exact but slow, so it exists only at the saved checkpoints, added after the run; between them it shows the nearest earlier one.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Exact history beside autonomous propagation <small id="show-at"></small></h2>
+  <p class="hint">Fixed training and validation trajectories after each evaluation. Exact history: every step starts from the solver's state. Autonomous: from rest on the model's own states, the only new input being the potential. Maps run time down and space across, one colour scale per field set by the solver. The line cuts follow a cursor that moves ten frames a second. The step-error charts are logarithmic, with copying, linear and quadratic extrapolation on exact histories as references.</p>
+  <label class="slider epoch-control" data-part="show">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button> <span id="cursor-at"></span></label>
+  <div id="showcase"></div>
+</section>
+
+<section>
+  <h2>Curves for training and validation</h2>
+  <div class="charts">
+    <div class="chart"><h4>Exact-history loss per epoch, by field (log)</h4><div id="p-exact"></div></div>
+    <div class="chart"><h4>Autonomous R per epoch, median over families (log, frozen = 1)</h4><div id="p-roll"></div></div>
+    <div class="chart"><h4>Checkpoint score: median over families of the worse field (log)</h4><div id="p-score"></div></div>
+    <div class="chart"><h4>Share of each loss from field-switch intervals</h4><div id="p-share"></div></div>
+    <div class="chart"><h4>Exact-history loss by phase, validation (log)</h4><div id="p-phase"></div></div>
+    <div class="chart"><h4>Field-change test: error of the branch difference (log, ignoring the field = 1)</h4><div id="p-branch"></div></div>
+    <div class="chart"><h4>Autonomous R by drive, validation (log)</h4><div id="p-drive"></div></div>
+    <div class="chart"><h4>Negative mass and number error, validation rollouts (log, median)</h4><div id="p-mass"></div></div>
+    <div class="chart"><h4>Continuity residual RMS, validation rollouts (log, median; dashed: solver)</h4><div id="p-cont"></div></div>
+    <div class="chart"><h4>Feasibility violations per trajectory, validation rollouts (median)</h4><div id="p-feas"></div></div>
+    <div class="chart"><h4>Batch loss per update, by field (log)</h4><div id="p-loss"></div></div>
+    <div class="chart"><h4>Learning rate</h4><div id="p-lr"></div></div>
+    <div class="chart"><h4>Gradient norm before clipping (log)</h4><div id="p-grad"></div></div>
+    <div class="chart"><h4>Weight change since the start, by stage</h4><div id="p-moved"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Weights and attention</h2>
+  <h3>Attention patterns A <small id="attn-at"></small></h3>
+  <p class="hint">What attention weighs, not a parameter: every head's softmax weights for the trajectory, frame and epoch playing in the input → model → output film above. Down: the row attending; across: the rows it can see, from the preparation row on the left to itself on the diagonal; each row adds up to one. Black above the diagonal: the mask. Same log scale as B and C, 10⁻⁴ dark to 1 white. Under each head: how many rows back the newest row looks, on average.</p>
+  <div id="attn-grid"></div>
+  <p id="attn-note" class="hint note" hidden>This run's films carry no attention patterns. Rewrite them with monitor/inspect_run.py --run runs/E003/train/&lt;run&gt; --force --no-sensitivity.</p>
+  <h3>Weight matrices <small id="weights-at"></small></h3>
+  <p class="hint">Every weight matrix, block-averaged to at most 64 × 64. Each block's attention has four: W<sub>Q</sub>, W<sub>K</sub> and W<sub>V</sub> turn a row's vector into its query, key and value (each 256 × 256, four heads of 64 rows), and W<sub>O</sub> turns the joined head outputs back into the vector's 256 dimensions. "Change" is the difference from the initial weights. The readout starts at zero, so its change is its whole value. These are the newest weights; the epoch sliders do not move them.</p>
+  <div class="toggle"><button id="show-dw" class="on">Change since start</button><button id="show-w">Weights</button></div>
+  <div id="weights"></div>
+</section>
+</main>
+<script src="/static/vendor/uPlot.iife.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

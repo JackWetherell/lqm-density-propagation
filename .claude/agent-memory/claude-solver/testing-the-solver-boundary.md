@@ -37,3 +37,10 @@ Written 2026-12-13 after building an adapter, a reduction module and a strict ar
 - A "doctored" state for an admission test should break one thing. Scaling breaks only the norm. An exact excited eigenstate with its own energy breaks only the node and the ordering. A small admixture of the opposite exchange parity breaks exchange symmetry and, through it, the residual.
 - An admission function that must not raise needs a path for a wrong shape, a non-finite entry, a zero state and a failed independent eigensolve. Use `None`, not NaN, for what could not be computed, so the record stays strict JSON.
 - Tests that run an eigensolver with an unseeded start vector vary at rounding level between runs. Leave three orders of magnitude between the observed value and the tolerance, and repeat the test file a dozen times before trusting it.
+
+## Added 2026-12-19 (E003)
+
+- Test a generator through its own call path. Holding stored archives to each other (P equal to Z through frame A, then different) catches a shifted drive that tests of the adapter alone miss: a mutant that propagated `np.roll(u, 1)` while storing the recipe's `u` passed every adapter-level test.
+- An existence check backed by a later exclusive `mkdir` looks redundant under a mutant unless a test uses a directory that lacks the subdirectory.
+- `def f(path=CONST)` binds the default at definition time, so monkeypatching the constant does nothing; pass it at the call sites a test must redirect.
+- An audit hook on writes sees `/dev/null` opened by `platform.platform()`; exclude `os.devnull`. Verified with Python 3.11.4.
