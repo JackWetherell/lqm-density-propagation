@@ -94,4 +94,28 @@ def rollout(model: Model, n0: torch.Tensor, v0: torch.Tensor, u: torch.Tensor,
     return torch.cat(n_out), torch.cat(j_out)
 
 
-__all__ = ["rows_from_states", "exact_history", "propagate", "rollout", "N_SITES"]
+__all__ = ["rows_from_states", "exact_history", "propagate", "rollout", "branches", "N_SITES"]
+
+
+@torch.no_grad()
+def branches(model: Model, n: torch.Tensor, j: torch.Tensor, v0: torch.Tensor, u: torch.Tensor,
+             u_alternative: torch.Tensor, branch_frame: torch.Tensor, steps: int) -> dict[str, torch.Tensor]:
+    """Field-change test: two continuations from the same exact prefix, differing only in the field.
+
+    For each trajectory, the solver's states for frames 0 ... b (b = `branch_frame`) are given to
+    both branches. One continues under the actual drive `u`, the other under `u_alternative`,
+    which equals `u` before row b. Returns both branches' states for frames b+1 ... b+steps,
+    shape (T, steps, ...). Trajectories are grouped by b so that each call sees one prefix length.
+    """
+    out = {key: torch.empty(n.shape[0], steps, size, dtype=torch.float64, device=n.device)
+           for key, size in (("n_actual", n.shape[-1]), ("j_actual", j.shape[-1]),
+                             ("n_alternative", n.shape[-1]), ("j_alternative", j.shape[-1]))}
+    for b in torch.unique(branch_frame).tolist():
+        rows = torch.nonzero(branch_frame == b).flatten()
+        if not torch.equal(u[rows, :b], u_alternative[rows, :b]):
+            raise ValueError("The alternative drive must equal the actual drive before the branch")
+        for name, drive in (("actual", u), ("alternative", u_alternative)):
+            n_states, j_states = propagate(model, n[rows, : b + 1], j[rows, : b + 1], v0[rows], drive[rows], steps)
+            out[f"n_{name}"][rows] = n_states[:, b + 1:]
+            out[f"j_{name}"][rows] = j_states[:, b + 1:]
+    return out

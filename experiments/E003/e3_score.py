@@ -180,3 +180,20 @@ def physical(n: np.ndarray, j: np.ndarray, n_ref: np.ndarray, h_au: float, dx_bo
             "central_current": j[..., CENTRAL_LINK],
         }
     return out
+
+
+def branch_errors(model_actual: np.ndarray, model_alternative: np.ndarray, ref_actual: np.ndarray,
+                  ref_alternative: np.ndarray, steps: Sequence[int] = (1, 4, 8)) -> dict[int, np.ndarray]:
+    """Field-change test: ||Delta_model - Delta_ref||_1 / ||Delta_ref||_1 per trajectory after s steps.
+
+    Arrays (T, S, d) hold frames b+1 ... b+S of each branch; Delta is actual minus alternative.
+    A model that ignores the field change has Delta_model = 0 and scores 1.
+    """
+    d_model = np.asarray(model_actual, np.float64) - np.asarray(model_alternative, np.float64)
+    d_ref = np.asarray(ref_actual, np.float64) - np.asarray(ref_alternative, np.float64)
+    out = {}
+    for s in steps:
+        size = np.abs(d_ref[:, s - 1]).sum(axis=-1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out[s] = np.abs(d_model[:, s - 1] - d_ref[:, s - 1]).sum(axis=-1) / size
+    return out
