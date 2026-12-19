@@ -1,66 +1,83 @@
 # LQM · Large Quantum Model
 
-**Can a short history of electron density tell us how an interacting system will respond to a drive?** LQM is a proposed numerical study of one-dimensional quantum dynamics. We want to measure how much history and spatial context the prediction needs, then identify what physical information the model uses.
+**Can a transformer predict how one electron moves for 100 time steps in a well it has never seen?** The model receives the ground-state density and a prescribed potential. After the first step, it must use its own predicted densities for the rest of the trajectory.
 
-Start with a nondegenerate ground state, a fixed interaction and a specified spin sector. Give the model the ground-state density and a prescribed perturbation. It must predict the density at every subsequent time without receiving another exact density.
+**E003 is the new experiment, at the planning stage.** It uses Dataset v2 and a causal transformer with one token per physical frame. E000–E002 are the first attempt. Their code, protocols, measurements and limitations remain available below. There is no E003 benchmark result yet.
 
-| Read in order | What to take from it |
+| Read | Purpose |
 | --- | --- |
-| 1. This README | Current scope, setup and how to resume work |
-| 2. [Project proposal](Project-Proposal.pdf) | DFT and TDDFT, a static baseline, density forecasts and proposed experiments through E005 |
-| 3. [Project workflow](Project-Workflow.pdf) | Roles, GitHub handoffs, evidence requirements and the complete E000 specification on the last page |
-| 4. [Visual guide to the model](vizualisation/LQM-Architecture.pdf) | Follow one patch through the four encoder blocks, read out a density and test what each layer encodes. |
+| [Project proposal](Project-Proposal.pdf) | The physical question, Dataset v2 and the evidence a successful rollout would need |
+| [Model architecture](vizualisation/LQM-Architecture.pdf) | A visual guide to tokens, attention, training, inference and layer tests |
+| [UPDATE.md](UPDATE.md) | Claude’s planning assignment after this change is merged |
+| [Project workflow](Project-Workflow.pdf) · [Team coordination](agent_connection/README.md) | Roles and review process. The worked E000 brief is historical. |
 
-**E000 calibration.** [The iDEA run](experiments/E000/report.md) passed the [frozen checks](experiments/E000/brief.md) on 79 interior points. Its largest density distance from the independent reference was 6.00 × 10⁻¹⁴.
+## E003 in one example
 
-**E001 pilot.** The [pilot](experiments/E001/report-r2/report.md) passed its revised checks on 204 development trajectories. The [box study](https://github.com/JackWetherell/lqm-density-propagation/blob/5341daccf4309b9b96ca364c8ad700891ffce095/experiments/E001/report-box/report.md) awaits review. The production grid, duration, sampling law and drives remain open. No transformer has been trained. See [STATE.md](STATE.md) for the recorded decisions.
+Prepare the ground state of a double well. Switch on a linear potential, then switch it off. The density can continue moving after the field is gone. Can the model recover the direction, magnitude and timing of that motion from its history?
 
-## Set up a checkout
+A **token** is a 256-value vector. Its first 128 values are the absolute density on the grid. Its last 128 are the total applied potential on that same grid. We prescribe the perturbation `u[k]` on the interval from `t[k]` to `t[k+1]`. It acts together with the static potential `v0`.
 
-Use the project environment for both the independent reference and iDEA. The recorded run used Python 3.11.4 and `iDEA-latest==1.1.0` from PyPI. From the repository root, create the environment once and reuse it.
+| Sequence row | Input token | Rotary position | Target |
+| --- | --- | ---: | --- |
+| 0 · Preparation | `[n[0], v0]` plus a learned marker after embedding | 0 | Excluded from loss |
+| 1 · First interval | `[n[0], v0 + u[0]]` | 0 | `n[1]` |
+| k + 1 · Interval k | `[n[k], v0 + u[k]]` | k | `n[k+1]` |
+| 100 · Final interval | `[n[99], v0 + u[99]]` | 99 | `n[100]` |
+
+The first two rows describe the same density before and just after the initial field is set. They form the prompt, even when the drive starts later. The model sees the time order through causal attention and rotary position embeddings (RoPE). Spatial position follows from the fixed order of the 128 grid points.
+
+- **Model.** A shared 256 → 768 embedding feeds four causal transformer blocks. Each has 12 attention heads of width 64 and a feed-forward layer of width 3,072. A shared linear 768 → 128 readout predicts the next absolute density at each interval row. The causal mask follows row order, including the two rows at rotary position zero.
+- **Training.** Supply the exact history for every position in one pass. Use mean squared error across 100 one-step predictions and 128 points. Each target belongs to a different prefix of the trajectory.
+- **Rollout.** Start with two rows. Read the final prediction, pair it with the next prescribed potential and append one row. Repeat through step 100 without solver corrections. The longest input has 101 rows. There is no drive row 100.
+- **Interpretation.** Measure whether current can be recovered from each layer on unfamiliar wells. Test whether changing the available history affects the forecast. A large attention weight alone cannot establish causation.
+
+## Dataset v2
+
+The design reuses the [240 static potentials and family splits](experiments/E001/v1_families.csv) from E001. There are 80 single wells, 80 symmetric double wells and 80 asymmetric double wells. Solve each system on its own closed 128-point grid. Cropping a wider solution would change the boundary conditions.
+
+| Property | E003 design |
+| --- | --- |
+| Space | Δx = 0.2 bohr, samples −12.7 to +12.7 bohr, hard walls at ±12.9 bohr |
+| Time | Δt = 0.1 a.u., 0 to 10 a.u., 101 densities and 100 drive intervals |
+| Drives | Z stationary, C continuous tilt, P timed tilt, L continuous local bump, D two successive local bumps |
+| Planned total | 240 families × 5 trajectories = 1,200 |
+| Train / validation / test | 168 / 36 / 36 families, giving 840 / 180 / 180 trajectories |
+
+All drives from the same well stay together. Use training families for fitted scales and validation families for development. Keep test families sealed after integrity checks. Retain density, potentials and reduced diagnostics locally. Never write wavefunctions to disk.
+
+## How we will judge the model
+
+Measure the error against the solver over a full rollout from rest on held-out wells. For one electron, the frame error is `D(p,q) = (Δx/2) Σᵢ |pᵢ − qᵢ|`. For resolved driven trajectories, divide the sum of prediction errors by the sum of the true departures from the ground-state density.
+
+```text
+R = sum over k=1…100 of D(prediction[k], n[k])
+    / sum over k=1…100 of D(n[k], n[0])
+```
+
+A perfect rollout scores zero. A frozen density scores one. Report absolute errors for Z and unresolved responses. Check particle number, negative density, the timing of charge transfer and the worst failures by well class and drive. Compare forecasts from exact histories with copying and linear extrapolation separately. Agree the selection rule and numerical tolerances before measuring a new run.
+
+## First attempt · E000–E002
+
+| Experiment | What happened |
+| --- | --- |
+| [E000 · Solver calibration](experiments/E000/report.md) | iDEA reproduced the two-electron reference on the calibration grid. Maximum density distance was 6.0 × 10⁻¹⁴. |
+| [E001 · Dataset v1](experiments/E001/report-v1-1e/report.md) | A [pilot](experiments/E001/report-r2/report.md) and [box study](experiments/E001/report-box-r2/report.md) preceded 1,680 one-electron trajectories on 408 points over 32 a.u. The [generation protocol](experiments/E001/v1_protocol.md) records the checks. |
+| [E002 · First transformer](experiments/E002/brief.md) | E002a, the static task, was deferred. E002b used eight frames of spatial patches and forecast eight induced densities. Both runs stopped at epoch 11. Their best validation scores were about 1.008 and 1.033 against 1 for a frozen forecast. |
+
+The [recorded results](STATE.md) and [E002b figures](experiments/E002/figures-e002b-001) explain why autonomous rollout is the primary test. The E002b status in that record describes the previous run. E003 changes the data, context, target and duration together. A better result would need controlled comparisons before we could attribute it to any one change.
+
+## Working in the repository
+
+Jack Wetherell leads the science and decides on runs and merges. Athena designs and reviews the experiments. Claude Code leads implementation and execution on Holly. Read [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md) and the [planning handoff](UPDATE.md) before resuming. The shared mailbox is on the separate `agent-connection` branch. Keep private information, raw arrays, runs and checkpoints out of Git.
+
+The existing project environment uses Python 3.11.4 on Linux and iDEA-latest 1.1.0. Reuse the project environment where it exists. To reproduce it in a fresh checkout, run the following from the root.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
 ```
 
-Read [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md), then check the [shared mailbox](agent_connection/README.md) and the active brief. Messages on the separate `agent-connection` branch are public. Keep unpublished results and private data out of them.
-
-## Proposed model comparisons
-
-- **Start with a static task.** Predict the ground-state density from the potential. Use one example per family and electron sector, with the same held-out families as the dynamics experiments.
-- **Establish a one-step baseline.** On the worked 128-point grid, split each of eight frames into 16 patches of eight points. Mix the 128 history tokens with bidirectional self-attention. A shared linear map reads the newest 16 tokens and predicts eight signed changes per patch. Add them to the current density and compare with the next solver density.
-- **Forecast eight densities.** Train on all eight future densities. Let each forecast see the prescribed drive only up to its target time. Advance by one prediction and compare the seven shared times across successive calls. Test whether penalising disagreement improves accuracy. Evaluate advancing by a full eight-frame block separately.
-- **Start from rest.** The proposed initial window contains seven stationary pre-drive frames and the initial frame. Only the last carries the first drive interval. Train on this convention. Slide in predicted densities and prescribed intervals thereafter. Keep any solver-seeded warm start separate.
-- **Compare what the model knows.** The 18-value reference token contains density, total potential and two coordinates. Two 26-value alternatives keep the ground-state density available alongside the drive and either density or induced density. Only the latter two meet the deployment goal without a supplied static potential. Their relative performance is open.
-- **Test the mechanism.** Measure free rollouts on held-out systems. Compare simple baselines, vary history, control for the Hartree field, and test physical interpretations with probes and interventions.
-
-The model grid above is a worked design. **E000 uses 79 interior points** and tests the solver interface only.
-
-## Work in small experiments
-
-| ID | Question | Decision |
-| --- | --- | --- |
-| E000 | Does iDEA reproduce the independent two-electron calculation? | Accepted on the calibration grid. |
-| **E001** | Which simulation settings give reliable reference trajectories? | Review the box study and agree the dataset design before production. |
-| E002a | Can we predict the ground-state density for unfamiliar wells? | Compare the transformer with simple regression and a convolutional model. |
-| E002b | Can we predict a full response from rest? | Compare one-step and eight-frame training, rollout stride and input fields. |
-| E003 | How much history and spatial context help? | Separate the effects of current, the drive and the Hartree field. |
-| E004 | Which learned features affect predictions? | Test candidate explanations by intervening on the model. |
-| E005 | Do forecasts recover time-dependent exchange-correlation effects? | Compare Kohn–Sham inversions with an adiabatic reference and quantify numerical uncertainty. |
-
-E002a through E005 are proposals. Each requires an approved brief before implementation.
-
-Jack Wetherell leads the science and decides what to accept. Athena designs experiments, writes independent checks and reviews results. Claude Code leads implementation, integration and local execution on Holly.
-
-### Resume a session
-
-1. Read `STATE.md`, the current issue and `experiments/<ID>/brief.md`. Check that the base commit, owner and next action agree. Resolve any conflict with the recorded decision before changing the protocol.
-2. Work on one named branch per contribution, for example `claude/e000-idea` or `athena/e000-checks`. Keep the reference and the iDEA implementation independent. One coordinator owns the GPU queue.
-3. Commit the implementation, tests and compact evidence. In a pull request, link the issue and identify the exact code revision used for the run. Send the PR URL and head SHA to the next reviewer. A GitHub update alone does not start another session.
-4. Athena reviews against the brief. Claude addresses specific findings and links any replacement run. Jack records accept, revise, rerun or stop, plus the reason and next owner. Merge and scientific acceptance are separate decisions.
-
-If remote access is unavailable, hand off a reviewed archive of tracked files with the commit SHA and the same report. Keep secrets, raw arrays, environments, checkpoints and `runs/` local. Put only portable summaries and figures under `experiments/<ID>/`.
+The commands below reproduce the historical solver check. E003 implementation and launch commands will follow the reviewed plan.
 
 ## Reproduce the independent E000 check
 
@@ -103,7 +120,7 @@ The [run instructions](experiments/E000/report.md#commands) show how to generate
 OPENBLAS_NUM_THREADS=1 .venv/bin/python experiments/E000/reference.py --check runs/E000/run-001/idea.npz
 ```
 
-Keep a failing case. A successful comparison is evidence for the proposed pilot at this discretisation. It cannot establish continuum accuracy or model performance.
+Keep a failing case. A successful comparison verifies the historical solver at this discretisation. Continuum accuracy and model performance require separate evidence.
 
 <details>
 <summary>Frozen E000 CPU reference · expand to inspect the Python source</summary>
