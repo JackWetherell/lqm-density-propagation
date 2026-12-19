@@ -371,7 +371,7 @@ def execute(run_id: str, h_au: float = v2_recipes.DATASET_H_AU,
     variant = v2_recipes.variant(h_au)
     chosen = select_families(family_ids)
     code_sha, dirty = code_state(allow_dirty)
-    drift = v2_recipes.verify()
+    drift = v2_recipes.verify(v2_recipes.DRIVE_TABLE)
     if drift:
         raise RuntimeError(f"The frozen drive table does not regenerate: {drift}")
     run_dir = Path(out_root) / run_id

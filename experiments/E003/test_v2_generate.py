@@ -326,12 +326,62 @@ def test_the_stored_trajectories_conserve_charge_and_start_at_rest(single_run):
             assert np.abs(archive["j_link"][0]).max() == 0.0
 
 
+def test_the_stored_p_and_d_equal_the_stored_z_through_frame_a_and_part_at_a_plus_1(single_run):
+    """On the archives the generator wrote, which share one ground state per family."""
+    run_dir, _, _ = single_run
+    A = v2_recipes.drive_parameters(SINGLE).A
+    assert A == 24
+
+    def stored(drive_id: str) -> dict[str, np.ndarray]:
+        with np.load(run_dir / "trajectories" / f"{SINGLE}.1e.v2h100.{drive_id}.npz",
+                     allow_pickle=False) as archive:
+            return {key: archive[key] for key in ("n", "j_link")}
+
+    still = stored("Z")
+    for drive_id in ("P", "D"):
+        driven = stored(drive_id)
+        for field in ("n", "j_link"):
+            assert np.array_equal(driven[field][:A + 1], still[field][:A + 1]), (drive_id, field)
+            assert not np.array_equal(driven[field][A + 1], still[field][A + 1]), (drive_id, field)
+    for drive_id in ("C", "L"):  # driven from the first interval
+        assert not np.array_equal(stored(drive_id)["n"][1], still["n"][1])
+
+
+def test_the_disk_audit_flags_a_state_file_and_anything_outside_the_layout(single_run, tmp_path):
+    run_dir = copy_run(single_run[0], tmp_path)
+    record = read_record(run_dir)
+    assert v2_generate.disk_audit(run_dir, record)["ok"]
+    np.save(run_dir / "trajectories" / "psi.npy", np.zeros((101, 128), dtype=np.complex128))
+    (run_dir / "notes.txt").write_text("stray\n", encoding="utf-8")
+    audit = v2_generate.disk_audit(run_dir, record)
+    assert not audit["ok"] and audit["wavefunction_files_written"] == 1
+    assert sorted(audit["layout_problems"]) == ["notes.txt: not part of the run layout",
+                                                "trajectories/psi.npy: not part of the run layout"]
+
+
 def test_an_existing_run_directory_is_refused_and_left_unchanged(single_run):
     run_dir, _, _ = single_run
     before = (run_dir / "record.json").read_bytes()
     with pytest.raises(FileExistsError):
         v2_generate.execute("t-v2-001", H, [SINGLE], out_root=run_dir.parent, allow_dirty=True)
     assert (run_dir / "record.json").read_bytes() == before
+
+
+def test_generation_refuses_a_directory_that_holds_a_preflight(tmp_path):
+    (tmp_path / "t-v2-009").mkdir()
+    (tmp_path / "t-v2-009" / "preflight.json").write_text("{}\n", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        v2_generate.execute("t-v2-009", H, [SINGLE], out_root=tmp_path, allow_dirty=True)
+    assert [path.name for path in (tmp_path / "t-v2-009").iterdir()] == ["preflight.json"]
+
+
+def test_generation_refuses_a_drive_table_that_does_not_regenerate(tmp_path, monkeypatch):
+    planted = tmp_path / "v2_drives.csv"
+    planted.write_bytes(v2_recipes.DRIVE_TABLE.read_bytes().replace(b",0.046,", b",0.047,", 1))
+    monkeypatch.setattr(v2_recipes, "DRIVE_TABLE", planted)
+    with pytest.raises(RuntimeError, match="does not regenerate"):
+        v2_generate.execute("t-v2-010", H, [SINGLE], out_root=tmp_path / "runs", allow_dirty=True)
+    assert not (tmp_path / "runs").exists()
 
 
 def test_resume_skips_archives_that_verify_and_completes_the_rest(single_run, tmp_path,
@@ -388,6 +438,19 @@ def test_resume_stops_on_an_archive_that_does_not_verify(single_run, tmp_path):
     with pytest.raises(RuntimeError, match="differs from the hash"):
         v2_generate.execute("t-v2-001", H, [SINGLE], out_root=run_dir.parent, resume=True,
                             allow_dirty=True)
+
+
+def test_resume_stops_on_an_archive_the_run_does_not_plan(single_run, tmp_path):
+    run_dir = copy_run(single_run[0], tmp_path)
+    record = read_record(run_dir)
+    record["status"] = "stopped"
+    write_record(run_dir, record)
+    foreign = run_dir / "trajectories" / f"{DOUBLE}.1e.v2h100.Z.npz"
+    shutil.copy(run_dir / "trajectories" / f"{SINGLE}.1e.v2h100.Z.npz", foreign)
+    with pytest.raises(RuntimeError, match="not planned by this run"):
+        v2_generate.execute("t-v2-001", H, [SINGLE], out_root=run_dir.parent, resume=True,
+                            allow_dirty=True)
+    assert foreign.exists()
 
 
 @pytest.mark.parametrize("key, value", [("h_au", 0.05), ("drives_sha256", "0" * 64),
