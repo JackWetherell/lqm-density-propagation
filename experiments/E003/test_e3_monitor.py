@@ -16,7 +16,8 @@ import e3_train as T
 import test_e3_train as toy
 from monitor import serve
 from monitor import inspect_run
-from monitor.writer import LOG_FLOOR, Monitor, choose_pool, encode, log_code
+from monitor import writer
+from monitor.writer import LOG_FLOOR, Monitor, choose_pool, encode, log_code, weight_parts
 
 
 def examples(training, validation):
@@ -90,6 +91,11 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     assert film["z"]["shape"] == [toy.K, 255] and film["activation_rms"]["embed"]["shape"] == [toy.K + 1]
     assert film["parts"]["dtype"] == "uint8" and film["parts"]["shape"] == [toy.SMALL.blocks, toy.K + 1, toy.K + 1]
     assert film["whole"]["shape"] == [toy.SMALL.blocks, toy.K + 1]
+    assert film["attention"]["dtype"] == "uint8"
+    assert film["attention"]["shape"] == [toy.SMALL.blocks, toy.SMALL.heads, toy.K + 1, toy.K + 1]
+    names = [layer["name"] for layer in json.loads((folder / "weights.json").read_text())["layers"]]
+    assert {"blocks.0.attention.W_Q", "blocks.0.attention.W_K", "blocks.0.attention.W_V", "blocks.0.attention.out.weight"} <= set(names)
+    assert not any(name.endswith("qkv.weight") for name in names)
     assert not list(folder.glob("pool/sensitivity-*.json"))           # view C is left to inspect_run.py
     index = json.loads((folder / "evaluation" / "index.json").read_text())
     assert [h["epoch"] for h in index["history"]] == [0, 1, 2, 3]
@@ -152,6 +158,34 @@ def test_inspect_run_adds_view_c_at_every_saved_checkpoint(tmp_path):
     shares = np.frombuffer(base64.b64decode(record["films"][0]["shares"]["b64"]), dtype="<f4").reshape(toy.K + 1, toy.K + 1)
     np.testing.assert_allclose(shares[1:].sum(axis=1), 1.0, atol=1e-5)
     assert np.all(np.triu(shares, 1) == 0) and np.all(shares[0] == 0)
+
+
+def test_the_split_attention_matrices_are_the_ones_attention_uses():
+    torch.manual_seed(3)
+    model = T.Model(toy.SMALL, toy.SCALES, toy.H)
+    attention, c = model.blocks[0].attention, toy.SMALL
+    h = torch.randn(1, 5, c.width)
+    q, k, v = attention.qkv(h).view(1, 5, 3, c.heads, c.head_width).permute(2, 0, 3, 1, 4)   # as Attention.forward
+    weights = dict(weight_parts("blocks.0.attention.qkv.weight", attention.qkv.weight))
+    biases = attention.qkv.bias.view(3, c.width)
+    for index, (part, expected) in enumerate(zip(("W_Q", "W_K", "W_V"), (q, k, v))):
+        got = (h @ weights["blocks.0.attention." + part].T + biases[index]).view(1, 5, c.heads, c.head_width).transpose(1, 2)
+        torch.testing.assert_close(got, expected)
+
+
+def test_inspect_run_splits_the_attention_matrix_of_an_older_run(tmp_path, monkeypatch):
+    with monkeypatch.context() as patch:                  # a run written before the split
+        patch.setattr(writer, "weight_parts", lambda name, value: [(name, value)])
+        run(tmp_path, monitored=True)
+    folder = tmp_path / "run" / "monitor"
+    before = {layer["name"]: layer for layer in json.loads((folder / "weights.json").read_text())["layers"]}
+    assert "blocks.0.attention.qkv.weight" in before
+    assert inspect_run.main(["--run", str(tmp_path / "run"), "--device", "cpu", "--no-sensitivity"]) == 0
+    after = {layer["name"]: layer for layer in json.loads((folder / "weights.json").read_text())["layers"]}
+    assert {"blocks.0.attention.W_Q", "blocks.0.attention.W_K", "blocks.0.attention.W_V"} <= set(after)
+    assert "blocks.0.attention.qkv.weight" not in after and after["blocks.0.attention.W_Q"]["step"] is None
+    for name in ("embed.weight", "blocks.0.attention.out.weight", "readout.weight"):
+        assert after[name]["w"] == before[name]["w"] and after[name]["step"] == before[name]["step"]
 
 
 def test_training_with_the_real_monitor_is_bit_for_bit_the_training_without_it(tmp_path):

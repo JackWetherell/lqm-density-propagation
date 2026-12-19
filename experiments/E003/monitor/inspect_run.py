@@ -7,8 +7,9 @@ so training leaves it out: this tool adds it for every pool trajectory at each s
 picks the pool the writer would have picked, from the run's seed and its training and validation
 data (the test split is never opened), and writes the films at the checkpoints as well.
 
-It writes only under monitor/pool/, keeps files already there unless --force, and refuses a run
-whose monitor is still running.
+It writes under monitor/pool/, keeps files already there unless --force, and refuses a run
+whose monitor is still running. For a run whose weights.json shows each block's fused attention
+matrix, it also rewrites that file with the matrix split into W_Q, W_K and W_V.
 
     .venv/bin/python experiments/E003/monitor/inspect_run.py --run runs/E003/train/e003-lr1e-3-s46
 """
@@ -29,7 +30,7 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(HERE)]
 from e3_model import Config, Model  # noqa: E402
 from monitor.writer import (POOL_PER_DRIVE, choose_pool, pool_directory, trajectory_meta,  # noqa: E402
-                            write_json, write_pool_film, write_pool_sensitivity)
+                            weight_layers, write_json, write_pool_film, write_pool_sensitivity)
 
 log = logging.getLogger("inspect_run")
 
@@ -81,6 +82,41 @@ def pool_members(run: Path, folder: Path, device: str, scales: dict) -> list[dic
     return json.loads(index.read_text())["members"]
 
 
+def split_weights(run: Path, folder: Path, device: str) -> None:
+    """Rewrite weights.json with each block's fused attention matrix shown as W_Q, W_K and W_V.
+
+    For a run written before the split. The thumbnails are rebuilt from final.pt and initial.pt;
+    every matrix that is not split must come out as stored (int8 thumbnails within one step,
+    figures to 1e-6) before anything is written. The stored change curve and each unchanged
+    matrix's last step are kept; a checkpoint cannot give the last step of the split parts.
+    """
+    stored = json.loads((folder / "weights.json").read_text())
+    if not any(layer["name"].endswith("attention.qkv.weight") for layer in stored["layers"]):
+        return
+    final, state = load_model(run / "checkpoints" / "final.pt", device)
+    start, _ = load_model(run / "checkpoints" / "initial.pt", device)
+    if state["update"] != stored["update"]:
+        raise SystemExit(f"{run}: final.pt holds update {state['update']}, weights.json update {stored['update']}")
+    matrices = lambda model: {name: p.detach() for name, p in model.named_parameters() if p.ndim == 2}
+    layers = weight_layers(matrices(final), matrices(start), None)
+    old = {layer["name"]: layer for layer in stored["layers"]}
+    for layer in layers:
+        if layer["name"] not in old:
+            continue
+        before = old[layer["name"]]
+        for key in ("w", "dw"):
+            a, b = decode(layer[key]).astype(int), decode(before[key]).astype(int)
+            if a.shape != b.shape or np.abs(a - b).max() > 1 or abs(layer[key]["scale"] - before[key]["scale"]) > 1e-6 * before[key]["scale"]:
+                raise SystemExit(f"{run}: {layer['name']} {key} does not match the stored thumbnail")
+        for key in ("norm", "absolute_moved"):
+            if abs(layer[key] - before[key]) > 1e-6 * max(abs(before[key]), 1e-12):
+                raise SystemExit(f"{run}: {layer['name']} {key} {layer[key]} is not the stored {before[key]}")
+        layer["step"] = before["step"]
+    write_json(folder / "weights.json", {"update": stored["update"], "layers": layers, "moved": stored["moved"]})
+    log.info("%s: weights.json now shows W_Q, W_K and W_V; the other %d matrices match", run.name,
+             sum(layer["name"] in old for layer in layers))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", type=Path, required=True, help="A run directory holding monitor/ and checkpoints/")
@@ -96,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     saved = checkpoints(args.run)
     if not saved:
         raise SystemExit(f"{args.run}: no checkpoints")
+    split_weights(args.run, folder, args.device)
     scales = torch.load(saved[0][1], map_location="cpu", weights_only=False)["describe"]["scales"]
     members = pool_members(args.run, folder, args.device, scales)
     pool = pool_directory(folder)

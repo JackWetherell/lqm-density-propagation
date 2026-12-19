@@ -260,6 +260,30 @@ function drawLive(m, index, k) {
   drawContributions(film, k + 1);
   drawSources(m, film, k + 1);
   drawSensitivity(index, k + 1);
+  drawPatterns(m, film, k + 1);
+}
+// Every head's attention pattern for the film's trajectory, frame and epoch, in the Weights section.
+function drawPatterns(m, film, query) {
+  const host = $("attn-grid");
+  $("attn-note").hidden = !!film.attention;
+  if (!film.attention) { host.innerHTML = ""; return; }
+  if (!film._a) film._a = decode(film.attention);
+  const [blocks, heads, L] = film._a.shape, data = film._a.data;
+  if (host.children.length !== blocks * heads) {
+    host.innerHTML = "";
+    for (let b = 0; b < blocks; b++) for (let h = 0; h < heads; h++) {
+      const div = document.createElement("div"); div.className = "attncell";
+      div.innerHTML = `<b>Block ${b + 1} · head ${h + 1}</b><canvas></canvas><small></small>`; host.appendChild(div);
+    }
+  }
+  Array.from(host.children).forEach((div, cell) => {
+    const offset = cell * L * L;
+    drawMap(div.querySelector("canvas"), data.subarray(offset, offset + L * L), L, L, 1, codeHeat, query + 1);
+    let total = 0, lag = 0;
+    for (let r = 0; r <= query; r++) { const w = codeValue(data[offset + query * L + r]); total += w; lag += w * (query - r); }
+    div.querySelector("small").textContent = total > 0 ? `newest looks back ${fix(lag / total, 1)} rows` : "";
+  });
+  $("attn-at").textContent = `${m.label} · interval k = ${query - 1} · weights at epoch ${state.film.epoch}`;
 }
 // B and C share one fixed log colour scale: 1e-4 is dark, 1 is white. The pool stores B as uint8 codes on it.
 const LOG_FLOOR = -4;
@@ -402,6 +426,14 @@ function drawCuts() {
 
 // ---- weights
 
+const BLOCK_PARTS = { "attention.W_Q": "W_Q queries", "attention.W_K": "W_K keys", "attention.W_V": "W_V values",
+                      "attention.out.weight": "W_O output", "mlp.0.weight": "MLP in", "mlp.2.weight": "MLP out" };
+function weightLabel(name) {
+  const inBlock = name.match(/^blocks\.(\d+)\.(.*)$/);
+  if (inBlock) return `Block ${Number(inBlock[1]) + 1} · ${BLOCK_PARTS[inBlock[2]] || inBlock[2].replace(".weight", "")}`;
+  return { "embed.weight": "Embedding W_E", "readout.weight": "Readout W_R" }[name] || name.replace(".weight", "");
+}
+
 function drawWeights() {
   const weights = state.weights; if (!weights) return;
   const host = $("weights");
@@ -416,7 +448,7 @@ function drawWeights() {
     card.classList.toggle("selected", state.selected !== null && STAGE_OF(layer.name) === state.selected);
     const picture = decode(state.showChange ? layer.dw : layer.w);
     drawMap(card.querySelector("canvas.map"), picture.data, picture.shape[0], picture.shape[1], 127);
-    card.querySelector("b").textContent = layer.name.replace("blocks.", "block ").replace(".weight", "");
+    card.querySelector("b").textContent = weightLabel(layer.name);
     card.querySelector(".shape").textContent = `${layer.shape[0]} × ${layer.shape[1]} · ${state.showChange ? "change" : "weights"} ±${sci((state.showChange ? layer.dw : layer.w).scale)}`;
     card.querySelector(".numbers").textContent = `change ‖ΔW‖ ${sci(layer.absolute_moved)} · last step ${sci(layer.step)}`;
     const canvas = card.querySelector("canvas.hist"), ratio = window.devicePixelRatio || 1;

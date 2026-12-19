@@ -21,8 +21,9 @@ Files, each replaced atomically except the append-only log:
                      seed; their rows, targets and phases
     pool/epoch-NNN.json
                      after each evaluation, for every pool trajectory: one causal pass through
-                     that epoch's weights (the rates on every row and the activation levels) and
-                     view B of e3_inspect, kept as uint8 on a log scale from 1e-4 to 1
+                     that epoch's weights (the rates on every row and the activation levels), view
+                     B of e3_inspect and every head's attention pattern, both kept as uint8 on a
+                     log scale from 1e-4 to 1
     pool/sensitivity-NNN.json
                      not written while training: inspect_run.py adds view C (exact, about 3 s a
                      trajectory) for every pool trajectory at the saved checkpoints afterwards
@@ -93,6 +94,44 @@ def write_json(path: Path, content: dict) -> None:
     temporary.replace(path)
 
 
+# ---- weight thumbnails, shared with inspect_run.py
+
+def weight_parts(name: str, value: torch.Tensor) -> list[tuple[str, torch.Tensor]]:
+    """The matrices shown for one parameter: the fused query-key-value matrix as W_Q, W_K and W_V.
+
+    Attention computes qkv(h) and views its 3 × width outputs as (3, heads, head width), so rows
+    0 … width - 1 are the queries, the next width rows the keys and the last width rows the values.
+    """
+    if name.endswith("attention.qkv.weight"):
+        stem, third = name[: -len("qkv.weight")], value.shape[0] // 3
+        return [(stem + part, value[i * third:(i + 1) * third]) for i, part in enumerate(("W_Q", "W_K", "W_V"))]
+    return [(name, value)]
+
+
+def weight_layers(current: dict, initial: dict, previous: dict | None) -> list[dict]:
+    """A thumbnail, histogram and change figures for every matrix shown, from whole 2-D parameters.
+
+    `previous` holds the parameters at the last call, for the size of the last step; None leaves it out.
+    """
+    layers = []
+    for name, whole in current.items():
+        for (shown, value), (_, start), last in zip(weight_parts(name, whole), weight_parts(name, initial[name]),
+                                                    weight_parts(name, previous[name]) if previous else [(None, None)] * 3):
+            tall = value.shape[0] > value.shape[1]
+            matrix, origin = (value.T, start.T) if tall else (value, start)
+            norm, limit = float(value.norm()), float(value.abs().max())
+            histogram = torch.histc(value.to(torch.float32).flatten().cpu(), bins=32, min=-limit, max=limit) \
+                if limit > 0 else torch.zeros(32)
+            layers.append({
+                "name": shown, "shape": list(value.shape), "norm": norm,
+                "moved": float((value - start).norm()) / (float(start.norm()) or 1.0),
+                "absolute_moved": float((value - start).norm()),
+                "step": float((value - last[1]).norm()) / (norm or 1.0) if last[1] is not None else None, "limit": limit,
+                "w": signed_thumbnail(matrix), "dw": signed_thumbnail(matrix - origin),
+                "histogram": [int(v) for v in histogram]})
+    return layers
+
+
 # ---- the pool of trajectories the page samples from, shared with inspect_run.py
 
 def choose_pool(splits: dict, seed: int, per_drive: int = POOL_PER_DRIVE) -> list[dict]:
@@ -145,14 +184,16 @@ def activation_levels(model, rows: torch.Tensor, kept: dict) -> dict:
 
 @torch.no_grad()
 def film(model, rows: torch.Tensor) -> dict:
-    """One causal pass over a trajectory's rows (1, L, 383): rates on every interval row, activation levels and view B."""
+    """One causal pass over a trajectory's rows (1, L, 383): rates on every row, activation levels, view B and attention."""
     was_training = model.training
     model.eval()
     kept: dict = {}
     z = model(rows.to(model.embed.weight.dtype), capture=kept)[0, 1:]
     parts, whole = e3_inspect.contributions(model, rows, kept)
+    patterns = torch.stack([kept[f"block{b}.attention"][0] for b in range(model.config.blocks)])   # blocks, heads, L, L
     out = {"z": encode(z), "activation_rms": activation_levels(model, rows, kept),
-           "parts": encode(log_code(parts), "uint8"), "whole": encode(whole)}
+           "parts": encode(log_code(parts), "uint8"), "whole": encode(whole),
+           "attention": encode(log_code(patterns), "uint8")}
     model.train(was_training)
     return out
 
@@ -433,31 +474,13 @@ class Monitor:
 
     @torch.no_grad()
     def weights(self, model, update: int) -> None:
-        layers = []
-        for name, parameter in model.named_parameters():
-            if parameter.ndim != 2:
-                continue
-            value = parameter.detach()
-            tall = value.shape[0] > value.shape[1]
-            matrix = value.T if tall else value
-            initial = self.initial[name].T if tall else self.initial[name]
-            norm = float(value.norm())
-            limit = float(value.abs().max())
-            histogram = torch.histc(value.to(torch.float32).flatten().cpu(), bins=32, min=-limit, max=limit) \
-                if limit > 0 else torch.zeros(32)
-            initial_norm = float(self.initial[name].norm())
-            layers.append({
-                "name": name, "shape": list(value.shape), "norm": norm,
-                "moved": float((value - self.initial[name]).norm()) / (initial_norm or 1.0),
-                "absolute_moved": float((value - self.initial[name]).norm()),
-                "step": float((value - self.previous[name]).norm()) / (norm or 1.0), "limit": limit,
-                "w": signed_thumbnail(matrix), "dw": signed_thumbnail(matrix - initial),
-                "histogram": [int(v) for v in histogram]})
-            self.previous[name] = value.clone()
+        current = {name: p.detach() for name, p in model.named_parameters() if p.ndim == 2}
+        layers = weight_layers(current, self.initial, self.previous)
+        self.previous = {name: value.clone() for name, value in current.items()}
         if not self.moved["updates"] or self.moved["updates"][-1] != update:
             by_stage: dict[str, list[float]] = {}
-            for layer in layers:
-                by_stage.setdefault(stage_of(layer["name"]), []).append(layer["absolute_moved"])
+            for name, value in current.items():          # whole parameters, so the curve keeps one meaning
+                by_stage.setdefault(stage_of(name), []).append(float((value - self.initial[name]).norm()))
             self.moved["updates"].append(update)
             for stage, values in by_stage.items():
                 self.moved.setdefault(stage, []).append(sum(values) / len(values))

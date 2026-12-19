@@ -98,3 +98,9 @@ i.exact { background: var(--aqua); } i.lin { background: #c792ea; } i.quad { bac
 /* a two-line subtitle under the input and overlay titles, so their maps stay level */
 .panel .sub { font-size: 11.5px; line-height: 1.45; color: var(--muted); min-height: 2.9em; margin: -2px 0 4px; }
 #traj { color: var(--ink); }
+/* every head's attention pattern, eight to a row: block 1 and 2 on the first, 3 and 4 on the second */
+#attn-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px 8px; margin: 6px 0 8px; }
+.attncell b { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); margin-bottom: 3px; }
+.attncell canvas { aspect-ratio: 1; height: auto; }
+.attncell small { color: var(--muted); font: 10.5px ui-monospace, Menlo, monospace; }
+@media (max-width: 1100px) { #attn-grid { grid-template-columns: repeat(4, 1fr); } }

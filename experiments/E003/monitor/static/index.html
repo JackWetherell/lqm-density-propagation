@@ -111,8 +111,13 @@
 </section>
 
 <section>
-  <h2>Weights <small id="weights-at"></small></h2>
-  <p class="hint">Every weight matrix, block-averaged to at most 64 × 64. "Change" is the difference from the initial weights. The readout starts at zero, so its change is its whole value.</p>
+  <h2>Weights and attention</h2>
+  <h3>Attention patterns A <small id="attn-at"></small></h3>
+  <p class="hint">What attention weighs, not a parameter: every head's softmax weights for the trajectory, frame and epoch playing in the input → model → output film above. Down: the row attending; across: the rows it can see, from the preparation row on the left to itself on the diagonal; each row adds up to one. Black above the diagonal: the mask. Same log scale as B and C, 10⁻⁴ dark to 1 white. Under each head: how many rows back the newest row looks, on average.</p>
+  <div id="attn-grid"></div>
+  <p id="attn-note" class="hint note" hidden>This run's films carry no attention patterns. Rewrite them with monitor/inspect_run.py --run runs/E003/train/&lt;run&gt; --force --no-sensitivity.</p>
+  <h3>Weight matrices <small id="weights-at"></small></h3>
+  <p class="hint">Every weight matrix, block-averaged to at most 64 × 64. Each block's attention has four: W<sub>Q</sub>, W<sub>K</sub> and W<sub>V</sub> turn a row's vector into its query, key and value (each 256 × 256, four heads of 64 rows), and W<sub>O</sub> turns the joined head outputs back into the vector's 256 dimensions. "Change" is the difference from the initial weights. The readout starts at zero, so its change is its whole value. These are the newest weights; the epoch sliders do not move them.</p>
   <div class="toggle"><button id="show-dw" class="on">Change since start</button><button id="show-w">Weights</button></div>
   <div id="weights"></div>
 </section>
