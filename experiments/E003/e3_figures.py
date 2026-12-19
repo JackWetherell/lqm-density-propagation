@@ -117,7 +117,7 @@ def seeds(path: Path, metrics: dict) -> None:
         _unity(ax)
         _title(ax, f"{FIELD[q]}: median over families of R")
         _labels(ax, None, "Median of family-mean R" if q == "n" else None)
-    _legend(axes[0], loc="lower left")
+    _legend(axes[0], loc="center left")
     _save(fig, path)
 
 
@@ -139,13 +139,15 @@ def learning_curves(path: Path, curves: dict, runs: list[str]) -> None:
                                   alpha=0.8, label=label)
             base = c.get("baselines") or {}
             if run == runs[0] and base:
-                for method, style, at in (("linear", ":", 0.0), ("quadratic", "-.", 1.0)):
-                    axes[row, 0].axhline(base["validation"][method][q], color=INK_SECONDARY, linewidth=0.8,
-                                         linestyle=style)
-                    axes[row, 0].annotate(f"{method}, validation", (at, base["validation"][method][q]),
-                                          xycoords=("axes fraction", "data"), xytext=(2 if at == 0 else -2, 2),
-                                          textcoords="offset points", ha="left" if at == 0 else "right",
-                                          va="bottom", fontsize=6.5, color=INK_SECONDARY)
+                levels = {m: base["validation"][m][q] for m in ("linear", "quadratic")}
+                higher = max(levels, key=levels.get)
+                for method, style in (("linear", ":"), ("quadratic", "-.")):
+                    above = method == higher      # the higher line is labelled above it, the lower below
+                    axes[row, 0].axhline(levels[method], color=INK_SECONDARY, linewidth=0.8, linestyle=style)
+                    axes[row, 0].annotate(f"{method}, validation", (1.0, levels[method]),
+                                          xycoords=("axes fraction", "data"), xytext=(-2, 2 if above else -2),
+                                          textcoords="offset points", ha="right", va="bottom" if above else "top",
+                                          fontsize=6.5, color=INK_SECONDARY)
         for col in range(3):
             _style(axes[row, col])
         axes[row, 0].set_yscale("log")
@@ -194,7 +196,7 @@ def learning_extras(path: Path, curves: dict, runs: list[str]) -> None:
     axes[1, 1].set_ylim(bottom=0)
     _unity(axes[0, 0], None)
     for ax in (axes[0, 1], axes[0, 2]):
-        _unity(ax, "ignores the field", left=True)
+        _unity(ax, "ignores the field")
     axes[1, 0].axhline(1e-2, color=INK_SECONDARY, linewidth=0.9, linestyle="--")
     _title(axes[0, 0], "Checkpoint score")
     _title(axes[0, 1], "Density: field-change error, median")
@@ -271,7 +273,9 @@ def distributions(path: Path, pooled: dict, values: dict) -> None:
         _unity(ax, None)
         _title(ax, f"{FIELD[q]}: family mean over C, P, L, D by class")
         _labels(ax, "Well class" if row else None, None)
-    _legend(axes[0, 0], loc="lower left", ncols=3, markerscale=1.5)
+    handles, names = axes[0, 0].get_legend_handles_labels()
+    axes[0, 1].legend(handles, names, loc="upper left", bbox_to_anchor=(0.0, 0.92), markerscale=1.5,
+                      frameon=False, labelcolor=INK_SECONDARY, fontsize=7.5)
     fig.suptitle("Validation families. Black bars: median and 95 % interval from 10,000 resamples of whole "
                  "families within classes", color=INK_SECONDARY, fontsize=8, x=0.01, ha="left")
     _save(fig, path)
@@ -305,7 +309,7 @@ def local(path: Path, metrics: dict, runs: list[str]) -> None:
             ax.set_yscale("log")
             bottom = 0.2 * min(float(np.min(v[v > 0])) for v in shown)
             ax.set_ylim(bottom=bottom, top=ax.get_ylim()[1] * 5)
-            ax.annotate("baselines exact\nat rest (rounding)", (-0.2, bottom), xycoords="data", xytext=(0, 3),
+            ax.annotate("baselines\nexact at rest", (-0.15, bottom), xycoords="data", xytext=(0, 3),
                         textcoords="offset points", ha="center", va="bottom", fontsize=6.5, color=INK_SECONDARY)
             ax.set_xticks(range(len(PHASES)), PHASES)
             _title(ax, f"{FIELD[q]}: {title}")
@@ -380,9 +384,9 @@ def stability(path: Path, arrays: dict, run: str, growth: dict[str, list[np.ndar
         _title(ax, f"{FIELD[q]}: growth factor per step")
         _labels(ax, None, "(s_final / s_0)^(1 / steps)")
     _legend(axes[0, 0], loc="upper left")
-    fig.suptitle(f"Solver prefix through J + 10 of each validation P and D, the last state perturbed by 10⁻³ in "
-                 f"each field. Top: {run}, thin line per trajectory; thick lines and black bars: medians",
-                 color=INK_SECONDARY, fontsize=8, x=0.01, ha="left")
+    fig.suptitle(f"Validation P and D, solver prefix through J + 10, last state perturbed by 10⁻³ in each field.\n"
+                 f"Top: {run}; thick: median of the trajectories still followed. Bottom: black bars are medians",
+                 color=INK_SECONDARY, fontsize=7.5, x=0.01, ha="left")
     _save(fig, path)
 
 
