@@ -1,85 +1,114 @@
-# LQM · Large Quantum Model
+# LQM | Joint propagation of electron density and current
 
-**Can a transformer predict how one electron moves for 100 time steps in a well it has never seen?** The model receives the ground-state density and a prescribed potential. After the first step, it must use its own predicted densities for the rest of the trajectory.
+E003 investigates whether a causal transformer trained on individual time steps can propagate the density and particle current of a driven electron in an unfamiliar potential. The model starts in the ground state and predicts both fields for 10 atomic units of time. During propagation the only new input is the prescribed scalar potential.
 
-**E003 is the new experiment, at the planning stage.** It uses Dataset v2 and a causal transformer with one token per physical frame. E000–E002 are the first attempt. Their code, protocols, measurements and limitations remain available below. There is no E003 benchmark result yet.
+The central question is how much information about earlier motion remains useful once the model has access to the instantaneous current. We will compare the full history with restricted histories and test the response to a change of field at fixed initial conditions.
 
-| Read | Purpose |
+**Project status.** E003 is at the proposal stage. The next deliverable is an implementation and validation plan for review.
+
+| Document | Contents |
 | --- | --- |
-| [Project proposal](Project-Proposal.pdf) | The physical question, Dataset v2 and the evidence a successful rollout would need |
-| [Model architecture](vizualisation/LQM-Architecture.pdf) | A visual guide to tokens, attention, training, inference and layer tests |
-| [UPDATE.md](UPDATE.md) | Claude’s planning assignment after this change is merged |
-| [Project workflow](Project-Workflow.pdf) · [Team coordination](agent_connection/README.md) | Roles and review process. The worked E000 brief is historical. |
+| [Research proposal](Project-Proposal.pdf) | Physical motivation, hypotheses, methods and criteria for interpreting the results |
+| [Model architecture](vizualisation/LQM-Architecture.pdf) | Spatial sampling, tensor dimensions, attention, training and autonomous propagation |
+| [Planning brief for Claude](UPDATE.md) | Data specification, implementation requirements and evidence to include in the plan |
+| [Project workflow](Project-Workflow.pdf) | Responsibilities, review and reproducibility |
 
-## E003 in one example
+## Physical system and Dataset v2
 
-Prepare the ground state of a double well. Switch on a linear potential, then switch it off. The density can continue moving after the field is gone. Can the model recover the direction, magnitude and timing of that motion from its history?
+One electron evolves in a closed one-dimensional box under a scalar potential. We use Hartree atomic units and a three-point kinetic operator. The 128 interior sites run from −12.7 to 12.7 bohr at a spacing of 0.2 bohr. The wavefunction vanishes at the walls, one spacing beyond each end. The initial step size is $h=0.1$ a.u.
 
-A **token** is a 256-value vector. Its first 128 values are the absolute density on the grid. Its last 128 are the total applied potential on that same grid. We prescribe the perturbation `u[k]` on the interval from `t[k]` to `t[k+1]`. It acts together with the static potential `v0`.
+The reference calculation uses iDEA. We retain the density $n$ at each site and the particle current $j$ between neighbouring sites. Positive current denotes flow towards increasing $x$. The two wall currents vanish. The sign and normalisation follow from the lattice continuity equation.
 
-| Sequence row | Input token | Rotary position | Target |
+$$
+n_i=|\psi_i|^2,\qquad j_{i+1/2}=\frac{\operatorname{Im}(\psi_i^*\psi_{i+1})}{\Delta x},\qquad
+\dot n_i=-\frac{j_{i+1/2}-j_{i-1/2}}{\Delta x}.
+$$
+
+The [family table](experiments/E001/v1_families.csv) specifies 80 single wells, 80 symmetric double wells and 80 asymmetric double wells. Each family contributes five trajectories with a common initial state.
+
+| Drive | Perturbation |
+| --- | --- |
+| Z | No applied field |
+| C | A sustained linear potential starting at time zero |
+| P | The same linear potential applied during the interval $[a,b)$ |
+| L | A sustained local Gaussian perturbation starting at time zero |
+| D | The same local perturbation starting at $a$, with a second Gaussian added at $b$ |
+
+| Partition | Static potentials | Trajectories | Supervised transitions at $h=0.1$ |
+| --- | ---: | ---: | ---: |
+| Training | 168 | 840 | 84,000 |
+| Validation | 36 | 180 | 18,000 |
+| Test | 36 | 180 | 18,000 |
+| Total | 240 | 1,200 | 120,000 |
+
+Each family belongs to a single partition. The 84,000 training positions include correlated prefixes, stationary intervals and repeated portions of paired drives. Statistical comparisons therefore use the family as the sampling unit. Training statistics, plots for model development and checkpoint selection exclude the test families.
+
+## Prediction task
+
+Let $v_k=v^{\mathrm{stat}}+u_k$ be the total potential on $[t_k,t_{k+1})$. Each interval token is a vector of **383 values** in the order $[n_k,j_k,v_k]$, comprising 128 site densities, 127 link currents and 128 site potentials. A separate preparation row identifies the undriven ground state. Its learned marker is added after embedding.
+
+| Row | Contents | Rotary position | Physical target |
 | --- | --- | ---: | --- |
-| 0 · Preparation | `[n[0], v0]` plus a learned marker after embedding | 0 | Excluded from loss |
-| 1 · First interval | `[n[0], v0 + u[0]]` | 0 | `n[1]` |
-| k + 1 · Interval k | `[n[k], v0 + u[k]]` | k | `n[k+1]` |
-| 100 · Final interval | `[n[99], v0 + u[99]]` | 99 | `n[100]` |
+| Preparation | $[n_0,0,v^{\mathrm{stat}}]$ | 0 | Excluded from the loss |
+| First interval | $[n_0,0,v_0]$ | 0 | $(n_1,j_1)$ |
+| Interval $k$ | $[n_k,j_k,v_k]$ | $k$ | $(n_{k+1},j_{k+1})$ |
+| Final interval | $[n_{99},j_{99},v_{99}]$ | 99 | $(n_{100},j_{100})$ |
 
-The first two rows describe the same density before and just after the initial field is set. They form the prompt, even when the drive starts later. The model sees the time order through causal attention and rotary position embeddings (RoPE). Spatial position follows from the fixed order of the 128 grid points.
+The mask uses row order, including the diagonal. The two initial rows have the same physical time but different visible histories. Spatial coordinates follow from the fixed order of sites and links.
 
-- **Model.** A shared 256 → 768 embedding feeds four causal transformer blocks. Each has 12 attention heads of width 64 and a feed-forward layer of width 3,072. A shared linear 768 → 128 readout predicts the next absolute density at each interval row. The causal mask follows row order, including the two rows at rotary position zero.
-- **Training.** Supply the exact history for every position in one pass. Use mean squared error across 100 one-step predictions and 128 points. Each target belongs to a different prefix of the trajectory.
-- **Rollout.** Start with two rows. Read the final prediction, pair it with the next prescribed potential and append one row. Repeat through step 100 without solver corrections. The longest input has 101 rows. There is no drive row 100.
-- **Interpretation.** Measure whether current can be recovered from each layer on unfamiliar wells. Test whether changing the available history affects the forecast. A large attention weight alone cannot establish causation.
+A shared 383 to 256 affine projection feeds four pre-normalised transformer blocks. Each contains four attention heads of width 64, rotary position embeddings on queries and keys, and a feed-forward layer of width 1,024. A final LayerNorm and a shared 256 to 255 projection yield the two normalised rates. With the output projection and its bias initialised to zero, the initial prediction copies both input fields. Including biases and the preparation marker, the network has **3,323,647 trainable parameters**.
 
-## Dataset v2
+### Training
 
-The design reuses the [240 static potentials and family splits](experiments/E001/v1_families.csv) from E001. There are 80 single wells, 80 symmetric double wells and 80 asymmetric double wells. Solve each system on its own closed 128-point grid. Cropping a wider solution would change the boundary conditions.
+For each field $q$ in $\{n,j\}$, the target is the interval rate $r_k^q=(q_{k+1}-q_k)/h$ divided by its own training-set RMS scale $s_q$. The model output $z_k^q$ gives the physical forecast
 
-| Property | E003 design |
-| --- | --- |
-| Space | Δx = 0.2 bohr, samples −12.7 to +12.7 bohr, hard walls at ±12.9 bohr |
-| Time | Δt = 0.1 a.u., 0 to 10 a.u., 101 densities and 100 drive intervals |
-| Drives | Z stationary, C continuous tilt, P timed tilt, L continuous local bump, D two successive local bumps |
-| Planned total | 240 families × 5 trajectories = 1,200 |
-| Train / validation / test | 168 / 36 / 36 families, giving 840 / 180 / 180 trajectories |
+$$
+\widehat q_{k+1}=q_k+h\,s_q z_k^q.
+$$
 
-All drives from the same well stay together. Use training families for fitted scales and validation families for development. Keep test families sealed after integrity checks. Retain density, potentials and reduced diagnostics locally. Never write wavefunctions to disk.
+The objective gives equal weight to the two mean squared errors, each averaged over its own spatial components. A single forward pass evaluates all 100 supervised rows against exact causal histories. Predicted states enter the history only during autonomous evaluation.
 
-## How we will judge the model
+The proposed budget is 24 trajectories per batch, 35 AdamW updates per epoch and at most 100 epochs. Early stopping and checkpoint selection use autonomous validation trajectories.
 
-Measure the error against the solver over a full rollout from rest on held-out wells. For one electron, the frame error is `D(p,q) = (Δx/2) Σᵢ |pᵢ − qᵢ|`. For resolved driven trajectories, divide the sum of prediction errors by the sum of the true departures from the ground-state density.
+### Autonomous propagation
 
-```text
-R = sum over k=1…100 of D(prediction[k], n[k])
-    / sum over k=1…100 of D(n[k], n[0])
-```
+Begin with the preparation and first interval rows. Read the last prediction for both fields. Append the predicted density and current together with the next prescribed potential. Repeat until the model has produced 100 states. The last call uses `u[99]`. The rollout receives no further solver observables.
 
-A perfect rollout scores zero. A frozen density scores one. Report absolute errors for Z and unresolved responses. Check particle number, negative density, the timing of charge transfer and the worst failures by well class and drive. Compare forecasts from exact histories with copying and linear extrapolation separately. Agree the selection rule and numerical tolerances before measuring a new run.
+## Evaluation
 
-## First attempt · E000–E002
+For a resolved driven trajectory, compute the following error separately for density and current, using the spatial one-norm on the appropriate grid.
 
-| Experiment | What happened |
-| --- | --- |
-| [E000 · Solver calibration](experiments/E000/report.md) | iDEA reproduced the two-electron reference on the calibration grid. Maximum density distance was 6.0 × 10⁻¹⁴. |
-| [E001 · Dataset v1](experiments/E001/report-v1-1e/report.md) | A [pilot](experiments/E001/report-r2/report.md) and [box study](experiments/E001/report-box-r2/report.md) preceded 1,680 one-electron trajectories on 408 points over 32 a.u. The [generation protocol](experiments/E001/v1_protocol.md) records the checks. |
-| [E002 · First transformer](experiments/E002/brief.md) | E002a, the static task, was deferred. E002b used eight frames of spatial patches and forecast eight induced densities. Both runs stopped at epoch 11. Their best validation scores were about 1.008 and 1.033 against 1 for a frozen forecast. |
+$$
+R_q=\frac{\sum_{k=1}^{K}\Vert\widehat q_k-q_k\Vert_1}
+{\sum_{k=1}^{K}\Vert q_k-q_0\Vert_1}.
+$$
 
-The [recorded results](STATE.md) and [E002b figures](experiments/E002/figures-e002b-001) explain why autonomous rollout is the primary test. The E002b status in that record describes the previous run. E003 changes the data, context, target and duration together. A better result would need controlled comparisons before we could attribute it to any one change.
+An exact trajectory scores zero. A trajectory held at its initial state scores one. Report absolute errors for Z and for each unresolved response. Record particle number, negative density, central current, left population, the continuity residual and any instability. Compare the residual with the solver at the same sampling interval.
 
-## Working in the repository
+The paired field tests remove or maintain a gradient and add or withhold a second local perturbation after identical histories. The interpretation study compares restricted histories and tests the accessibility of the next current change at each layer. The temporal refinement study uses $h=0.05$ and $0.025$ a.u. at fixed duration and spatial resolution.
 
-Jack Wetherell leads the science and decides on runs and merges. Athena designs and reviews the experiments. Claude Code leads implementation and execution on Holly. Read [AGENTS.md](AGENTS.md) or [CLAUDE.md](CLAUDE.md) and the [planning handoff](UPDATE.md) before resuming. The shared mailbox is on the separate `agent-connection` branch. Keep private information, raw arrays, runs and checkpoints out of Git.
+## Repository and environment
 
-The existing project environment uses Python 3.11.4 on Linux and iDEA-latest 1.1.0. Reuse the project environment where it exists. To reproduce it in a fresh checkout, run the following from the root.
+Jack Wetherell directs the research and approves experiments and merges. Athena is responsible for experimental design and review. Claude Code leads implementation and execution. Consult [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and the [coordination instructions](agent_connection/README.md) before starting work. The live mailbox uses the `agent-connection` branch.
+
+The reference environment uses Python 3.11.4 on Linux and iDEA-latest 1.1.0. For a fresh checkout, create a local environment from the repository root.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
 ```
 
-The commands below reproduce the historical solver check. E003 implementation and launch commands will follow the reviewed plan.
+Keep raw data, local runs and model checkpoints outside version control. Wavefunctions remain in memory and are discarded after reduction to observables.
 
-## Reproduce the independent E000 check
+## Appendix A. Previous experiments
+
+| Experiment | Scope and evidence |
+| --- | --- |
+| [E000](experiments/E000/report.md) | Calibration of the iDEA adapter against an independent two-electron reference. The maximum density distance on the specified grid was approximately $6.0\times10^{-14}$. |
+| [E001](experiments/E001/report-v1-1e/report.md) | A [pilot](experiments/E001/report-r2/report.md) and [box study](experiments/E001/report-box-r2/report.md) preceded [Dataset v1](experiments/E001/v1_protocol.md), comprising 1,680 one-electron trajectories on 408 sites over 32 a.u. |
+| [E002](experiments/E002/brief.md) | The static study E002a was deferred. E002b used eight frames of spatial patches to forecast eight induced densities. Both trials stopped after 11 epochs. Their best validation scores were approximately 1.008 and 1.033, with a frozen reference of 1. See the [run record](STATE.md) and [figures](experiments/E002/figures-e002b-001). |
+
+## Appendix B. Reproduction of the E000 reference
 
 The tracked [reference](experiments/E000/reference.py) uses NumPy and SciPy on CPU. The optional checksum check below verifies it against the embedded copy and restores it only if missing.
 

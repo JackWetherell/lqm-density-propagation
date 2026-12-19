@@ -1,40 +1,40 @@
-# E003 · Planning handoff to Claude
+# E003 implementation planning brief for Claude
 
-Claude, once you have pulled the merged documentation, **return a plan for E003 and wait for Jack’s review**. Read the [proposal](Project-Proposal.pdf), [architecture guide](vizualisation/LQM-Architecture.pdf) and [README](README.md) first. Check the actual checkout, project instructions, current work on Holly and the [mailbox](agent_connection/README.md). Report your base SHA and any differences between this design and existing work.
+**Return a written plan to Jack for review.** The proposed experiment concerns joint propagation of the electron density and particle current in a driven, one-dimensional, one-electron system.
 
-This is a planning assignment. Leave code, data, environments, jobs and remote branches unchanged. Do not launch generation, training or the sealed benchmark. If Dataset v2 work already exists, inventory its protocol, evidence, shapes and revision before proposing changes. Jack decides what runs next.
+After pulling the reviewed documents, read the [proposal](Project-Proposal.pdf), [architecture](vizualisation/LQM-Architecture.pdf), [README](README.md), [project instructions](CLAUDE.md), [state record](STATE.md) and [mailbox instructions](agent_connection/README.md). Identify the checkout, revision, active work and any Dataset v2 files already on Holly. Compare the available records with this specification.
 
-## 1. Preserve the first attempt
+This assignment is limited to inspection and planning. Leave the working tree, datasets, environments, jobs and remote branches unchanged. Wait for Jack's approval before implementation, data generation, training or benchmark evaluation. Do not open reserved test trajectories during planning.
 
-Keep E000, E001 and E002 as reproducible history, including [Dataset v1](experiments/E001/report-v1-1e/report.md), E002a’s deferred status, the [E002b brief](experiments/E002/brief.md), its [figures](experiments/E002/figures-e002b-001) and the [run record](STATE.md). The old E003 roadmap entry is superseded by this experiment. Plan a separate `experiments/E003/` and versioned run and data paths. Describe how you would update the state record when implementation begins.
+## 1. Scientific objectives
 
-E002b predicted eight induced densities from eight frames of spatial patches. The loss fell while autonomous rollout deteriorated. Both best validation scores were above the frozen score of 1. The next question is whether the new design can follow the response on unseen wells from the ground state for all 100 steps.
+Estimate the evolution of $n$ and $j$ given their history and the scalar potential applied over each interval. The primary endpoint is autonomous propagation from the ground state over 10 a.u. on previously unseen static potentials. Assess density and current separately. A small error averaged over exact input histories cannot establish that a model will propagate autonomously.
 
-**Important correction to the earlier Dataset v2 work packet.** A reader that concatenates `[n, n0, v0, u]` into 512 features is obsolete. Preserve compatible raw archives. E003 uses the 256-feature construction below. This handoff also replaces the earlier instruction to generate data immediately.
+The plan should distinguish the primary full-history experiment from subsequent controls on memory and temporal resolution. Specify the primary run, diagnostics and decision criteria first. Estimate costs separately for the controls.
 
-## 2. Check the dataset contract
+## 2. Reference calculations and data audit
 
-- One electron in its undriven ground state. Reuse the IDs, Gaussian well parameters and family split in [v1_families.csv](experiments/E001/v1_families.csv). Its SHA-256 is `2ec30b4c87cfa7836a54047ad8996c96b9ecdc9d12a5ed20087b42df7c8b8a8d`.
-- Keep 80 wells of each class. Train, validation and test contain 168, 36 and 36 families. Five drives per family give 840, 180 and 180 trajectories. Restrict test use to mandatory generation and integrity checks, then seal it. Fit all scales on training families only.
-- Recompute on 128 interior points, `x[i] = (i − 63.5) × 0.2` bohr. Hard walls lie at ±12.9 bohr. Use the full solution. A crop from v1 is physically different. Keep the E001 three-point stencil, ground-state checks and one-electron iDEA conventions.
-- Record 101 densities at `t[k] = 0.1 k` a.u. through 10 a.u. Store `n[101,128]`, `v0[128]`, `u[100,128]`, coordinates, times and reduced E001 diagnostics including `j_link[101,127]`. Keep wavefunctions in RAM only. No per-frame rescaling or clipping.
-- Drive row `u[k]` acts on `[t[k],t[k+1])`. Retain the adapter’s dummy iDEA row at index zero and its safe-row handling. The archive contains only physical intervals. If using internal 0.05 substeps, duplicate the potential within each 0.1 interval and verify agreement at common times.
+Use Dataset v2. Inspect existing manifests, recorded recipes and numerical evidence before proposing any generation. Identify reusable data, missing checks and incompatible records. Report any difference from the sampling law below and its effect on comparability. Preserve compatible archives.
 
-### Drive definitions and proposed sampling defaults
+- Use one electron in the undriven ground state, with zero initial particle current. Use the three-point kinetic operator on the entire closed box, with `stencil=3`. The 128 sites have `x[i] = (i - 63.5) * 0.2` bohr. Impose zero wavefunction at the walls at ±12.9 bohr.
+- Use `h = 0.1` a.u., 100 intervals and 101 frames including zero and 10 a.u. Hold the potential constant on each interval, including any solver substeps. In the iDEA adapter retain the unused drive row at index zero and place interval `k` in solver row `k+1` for one solver step per interval.
+- Retain `x[128]`, `t[101]`, `v0[128]`, `u[100,128]`, `n[101,128]`, `j_link[101,127]` and the reduced numerical diagnostics. Here `v0` is the **static** potential. The total potential used by the model is `v0 + u[k]`. The archive contains only the 100 physical drive rows.
+- Use the signed instantaneous link current `imag(conj(psi[i]) * psi[i+1]) / dx` for a state normalised by `dx * sum(abs(psi)**2) = 1`. Current flows to the right for positive values. Exterior fluxes vanish. Retain raw float64 observables. Exclude clipping, per-frame renormalisation and stored wavefunctions, including temporary files.
+- Check density and signed current against an independent spectral propagation of the same Hamiltonian. Include tests for a reversed current, a one-row drive shift, charge loss and an invalid file. Specify numerical tolerances and separate the finite-box sensitivity from the model error.
 
-Use Z for no drive, C for a sustained linear potential, P for a timed linear pulse, L for a sustained local bump and D for two successive local bumps. Here are the exploratory recipe defaults. Check these against any generated data and identify departures explicitly. Do not silently replace a recorded law.
+### Families and sampling
 
-Let `V = s × 2F × x`, with F from the original table and sign s shared by C and P. Let `G(x,c) = 0.16 exp(−(x−c)² / (2 × 0.55²))` Ha. Use `R = G(x,cRight+0.5)` and `B = G(x,cLeft−0.5)` with the rightmost and leftmost well centres. For a single well both centres equal the well centre.
+Use the [family table](experiments/E001/v1_families.csv) with SHA-256 `2ec30b4c87cfa7836a54047ad8996c96b9ecdc9d12a5ed20087b42df7c8b8a8d`. The static potential is the sum of negative Gaussians with depths, centres and standard deviations given by the populated `A`, `c` and `w` columns. Use the original family assignments. All five drives from a well belong to the same partition.
 
-| Drive | Interval rows k = 0…99 |
-| --- | --- |
-| Z | Zero throughout |
-| C | V throughout |
-| P | V for A ≤ k < J, zero otherwise |
-| L | R throughout |
-| D | Zero before A, R for A ≤ k < J, R + B from J onwards |
+| Partition | Wells per class | Families | Trajectories | Transitions |
+| --- | ---: | ---: | ---: | ---: |
+| Training | 56 | 168 | 840 | 84,000 |
+| Validation | 12 | 36 | 180 | 18,000 |
+| Test | 12 | 36 | 180 | 18,000 |
 
-For the proposed draw, concatenate train, validation and test groups in that order while retaining CSV order within groups. For zero-based ordinal i use the following draw order. Ignore v1 pulse columns m and q.
+The classes are single, symmetric double and asymmetric double wells. Plan mandatory generation and integrity checks separately from model development. Keep the test split sealed after those checks. Fit input transforms and rate scales exclusively on the training split.
+
+For the proposed draw, enumerate families in training, validation and test order, retaining file order within each group. For zero-based ordinal `i` use the following NumPy draw order.
 
 ```python
 rng = np.random.Generator(np.random.PCG64(20261218 + i))
@@ -43,38 +43,101 @@ A = 2 * int(rng.integers(2, 16))
 J = 2 * int(rng.integers(20, 41))
 ```
 
-This gives onset a = 0.1 A in 0.4–3.0 a.u. and second switch b = 0.1 J in 4.0–8.0 a.u. Both align to a 0.2 grid. Report how to freeze and audit the realised table, independent spectral checks, sign and timing faults, conservation and sensitivity to wider walls. Quantify reflections separately from model error.
+Let `V = s * 2 * F * x`, with `F` from the table. Define `G(x,c) = 0.16 exp(-(x-c)^2 / (2 * 0.55^2))` in Ha. Centre `G_R` at the rightmost well centre plus 0.5 bohr and `G_L` at the leftmost centre minus 0.5 bohr. For a single well use its centre for both offsets. Record the realised sign, switch indices and physical times by family. The columns `m` and `q` play no role in this draw.
 
-## 3. Plan this exact prediction task
+| Drive | `k < A` | `A <= k < J` | `J <= k < 100` |
+| --- | --- | --- | --- |
+| Z | 0 | 0 | 0 |
+| C | V | V | V |
+| P | 0 | V | 0 |
+| L | G_R | G_R | G_R |
+| D | 0 | G_R | G_R + G_L |
 
-A trajectory has **101 input rows and 100 supervised targets**. The ground state is the first density twice, at the same physical time. The first row establishes the undriven system. A learned 768-value marker is added only to that row after the shared embedding.
+The first switch is at `a = A * h` and the second at `b = J * h`. The earliest affected output frame after a switch at index `k` is `k+1`. When refining the temporal grid, retain the physical switch times and recompute indices.
+
+## 3. Model inputs and supervision
+
+The preparation row and the first interval row refer to the same physical time. The preparation contains the undriven state and the static potential. Add a learned 256-component marker to this row only, immediately after the input projection. The marker distinguishes the two rows even when the initial drive vanishes.
+
+The following construction specifies a single trajectory in physical units. It assumes NumPy, the raw arrays described above and the interval length `h`. The rates are calculated in float64 before any conversion for training.
 
 ```python
-# One trajectory, before scaling. Concatenate along the spatial feature axis.
-X = np.empty((101, 256), dtype=n.dtype)
-X[0] = np.concatenate([n[0], v0])
-X[1:] = np.concatenate([n[:-1], v0[None, :] + u], axis=1)
-positions = np.r_[0, np.arange(100)]       # 0, 0, 1, ..., 99
-Y = n[1:]                                   # (100, 128)
-# In physical units, compare model(X, positions)[1:] with Y.
+state = np.concatenate((n, j_link), axis=-1)         # (101, 255)
+X = np.empty((101, 383), dtype=np.float64)
+X[0] = np.concatenate((state[0], v0))
+X[1:] = np.concatenate((state[:-1], v0[None, :] + u), axis=-1)
+positions = np.r_[0, np.arange(100)]                 # 0, 0, 1, ..., 99
+Y = state[1:]                                       # physical next states
+rates = np.diff(state, axis=0) / h                  # (100, 255)
 ```
 
-- One shared 256 → 768 projection. Four causal self-attention blocks, 12 heads × 64 features, feed-forward width 3,072. Apply rotary position embeddings to queries and keys in each block. Use sequence indices for the lower triangular mask, including the diagonal. The two zero positions must remain causally distinct.
-- Use a final normalisation and the same linear 768 → 128 readout at every row. Predict absolute next density. Exclude the preparation output. Average squared errors over 100 targets × 128 points with consistent units. No eight-horizon head, separate future-drive network, repeated stationary padding or overlap loss.
-- Training supplies exact histories in parallel. For rollout start with only `X[0:2]`. Use the last output to predict `n[1]`. After predicting frame j, append `[predicted_n[j], v0 + u[j]]` only if j < 100. No solver density after initialisation. End with 101 input rows and prediction `n[100]`. Never read `u[100]`.
-- Make the uncached growing prefix the reference path. If proposing a key/value cache, separate row indices from rotary positions and check agreement at every prefix. No current, time scalar, family ID or future drive goes into a token.
+The feature slices are `0:128` for density, `128:255` for link current and `255:383` for potential. Time order is supplied by rotary positions and the causal mask. Apply the mask by row order, including the diagonal. A query on row `k+1` can use the preparation and interval rows 0 through `k`.
 
-## 4. Specify checks and evidence before a run
+| Component | Proposed specification |
+| --- | --- |
+| Input | Shared affine projection from 383 to 256 |
+| Transformer | Four pre-LayerNorm residual blocks, four attention heads of width 64, rotary positions on queries and keys |
+| Feed-forward sublayer | Affine 256 to 1,024, GELU, affine 1,024 to 256 |
+| Output | Final LayerNorm, shared affine 256 to 255, split into 128 density rates and 127 current rates |
+| Initialisation | Zero the output projection and its bias so the initial prediction copies the incoming state |
+| Parameter check | 3,323,647 trainable parameters with affine biases, nine learned LayerNorm gains and offsets, and the preparation marker |
 
-1. **Indexing.** Hand-check the first, middle and last rows. Verify that Z and a delayed P share a prompt and that the marker distinguishes identical initial rows. For a switch at A the first possibly changed density is n[A+1]. Check both transitions of P and D. Test planted one-row shifts.
-2. **Causality.** With dropout off, compare outputs from complete and truncated exact histories for every prefix. Changing rows beyond k+1 must leave the forecast for n[k+1] unchanged. In rollout, changing stored solver densities after n[0] must leave the predictions unchanged. Verify that the preparation output receives no direct loss.
-3. **Validation.** For one electron use `D(p,q) = (Δx/2) Σ |p−q|`. For each resolved drive, use `R = Σ D(prediction,n) / Σ D(n,n[0])` over steps 1…100. Check perfect and frozen predictions give 0 and 1. For Z and unresolved cases report absolute error. Propose a numerical floor, family aggregation, checkpoint rule, physical failure limits and handling of nonfinite rollouts before fitting.
-4. **Controls.** Compare copying and linear extrapolation on exact histories. Compare autonomous rollouts from rest against frozen density. Monitor negative mass, integrated number, left population, first moment, timing and worst families. Distinguish quiet pre-onset frames from post-onset dynamics. Include a matched control that changes one factor at a time before drawing causal conclusions from an E002b comparison.
-5. **Interpretability.** Plan access to the embedding, post-attention and post-MLP states at every block. Probe the 127-link current on held-out families with input-history and untrained controls. Separate linear recoverability from causal use. Describe one controlled history intervention.
-6. **Reproduction.** Propose synthetic tests, a short smoke test, a clean rerun, CPU/GPU estimates for Holly and lab reports in Markdown and PDF. Keep test archives out of exploratory scripts, plots, training and model selection.
+For each field fit one RMS rate scale over all training trajectories, intervals and components, including stationary controls. Denote these two positive constants by `s_n` and `s_j`. The network returns normalised rates `z_n` and `z_j`. For the single training trajectory above, compute the field means separately and reconstruct the two physical fields as follows.
 
-## 5. Return a plan to Jack
+```python
+current_n, current_j = state[:-1, :128], state[:-1, 128:]
+loss_n = np.mean((z_n - rates[..., :128] / s_n)**2)
+loss_j = np.mean((z_j - rates[..., 128:] / s_j)**2)
+loss = 0.5 * (loss_n + loss_j)
+next_n = current_n + h * s_n * z_n
+next_j = current_j + h * s_j * z_j
+```
 
-Give a one-page summary first, then milestones in dependency order. For each, name an owner, files to add or reuse, proposed commands, validation criteria, expected cost and evidence. Separate inventory, data verification or generation, reader and model, training, autonomous evaluation and interpretation. Identify which E002 components can be reused safely.
+The two means include batch, interval and spatial axes. Exclude the preparation output. During autonomous propagation use the last generated state in place of the training arrays after the first step. The update always uses the incoming physical fields and the unscaled rates. The potential remains prescribed. Propose fixed input scaling that preserves signs, relative amplitudes and zero current. Document how the training scales and input transforms travel with a checkpoint.
 
-Flag genuine decisions for Jack. Recommend defaults for scaling that preserve weak drives, the precise block and RoPE settings, optimiser, batches, schedule, stopping rule, seeds, validation thresholds and reporting. Include how the monitor would display exact-history prediction and autonomous rollout side by side. End with the first proposed action after approval. **Return the plan only.**
+## 4. Training and autonomous evaluation
+
+**Training.** All 100 predictions use exact causal histories in one parallel forward pass. The initial experiment uses only the rate objective. Reserve feedback of predicted states for evaluation. Leave out injected noise, rollout losses, conservation penalties and projections of the predicted fields.
+
+Plan AdamW with zero dropout, 24 complete trajectories per batch, 35 updates per epoch and at most 100 epochs (3,500 updates). The input shape is `[24, 101, 383]` and the supervised output shape is `[24, 100, 255]`. Recommend the learning rate, warm-up, decay schedule, precision, gradient controls, seeds and sampling order. Allow for early stopping on autonomous validation. Explain how the schedule fits the available number of updates.
+
+**Rollout.** Initialise a fresh prefix with `X[0]` and `X[1]` only. For `k = 0, ..., 99` take the final prediction from the visible prefix and update both physical fields using the equations above. For `k < 99` append `[next_n, next_j, v0 + u[k+1]]`. Stop after recording the state at time 10. The final call has 101 input rows and reads `u[99]`. No solver state after time zero may enter inference. Use uncached evaluation of the full visible prefix as the reference for any proposed key/value cache.
+
+**Checks required in the plan**
+
+1. Verify all row indices and target slices, both time-zero positions, switch timing, array order, marker placement and exclusion of the preparation target. Ensure the preparation row cannot attend to the first interval.
+2. Compare complete and truncated exact-history passes at every prefix. Perturb future densities, currents and potentials independently. Earlier forecasts must remain unchanged. Replace all solver observables after frame zero during rollout and verify identical generated states.
+3. Check parameter counts, the initial copy prediction, the first nonzero gradient to the transformer body, loss scaling, and physical reconstruction from exact rates. Demonstrate that a rate error in one field is visible in its own loss component.
+4. Include a synthetic case, a small training-only integration test, a runtime and memory estimate on Holly, and a clean reproduction. Distinguish planned tests from measured evidence.
+
+## 5. Statistical and physical evaluation
+
+Specify the validation design before training. The primary result is an autonomous trajectory from rest on an unseen family. Report both relative errors separately for each resolved drive. For `q` equal to density or link current, use the spatial one-norm on its own grid.
+
+$$
+R_q = \frac{\sum_{k=1}^K\Vert \widehat q_k-q_k\Vert _1}
+{\sum_{k=1}^K\Vert q_k-q_0\Vert _1}.
+$$
+
+The exact and frozen trajectories score zero and one respectively when the denominator is resolved. For Z and unresolved denominators report absolute error and drift. Recommend resolution thresholds, a joint rule for selecting a checkpoint, stopping patience, physical tolerances and a policy for non-finite predictions. Show how the rule prevents an improvement in one field from concealing failure in the other. Retain all failed trajectories in the accounting. Resample whole families within well classes for uncertainty intervals.
+
+The evaluation plan should cover the following tests.
+
+- **Local predictions.** Compare both fields with copying, linear extrapolation and quadratic extrapolation on exact histories. Define the treatment of short prefixes. Report the initial response, changes of drive and free motion separately.
+- **Response to the field.** At the second switch of P or D, retain the same prefix and state through the switch time. Change only the potential beginning on that interval. Compare pulse removal with continuation, and addition of the second Gaussian with continuation of the first alone. Evaluate the difference between predicted branches against the reference difference after 1, 4 and 8 steps. For matched parameters the counterfactual references may use C and L translated by the waiting time. Verify equality at the branch point. Give both model branches the same actual preceding history.
+- **Stability.** Start two continuations from a moving prefix under the same field. Perturb the last state slightly while preserving particle number and monitor their separation. Report this sensitivity separately from the autonomous error from rest.
+- **Physical diagnostics.** Record particle number, negative mass, central flux, left population and link feasibility. With centred lattice divergence `D_x` on links and zero wall flux, evaluate `(n[k+1]-n[k])/h + D_x((j[k]+j[k+1])/2)` on model and reference. The endpoint average introduces quadrature error. Use the reference residual at the same step size as a numerical comparison.
+
+## 6. Subsequent studies
+
+Describe these studies as separately costed follow-ups. Jack will decide whether to proceed after the primary result.
+
+- **Memory.** Compare full history with one, two and eight interval rows plus the preparation. Ensure earlier information cannot pass indirectly through hidden rows or cached keys. Include a feed-forward control using only the present state and potential. Keep supervision and evaluation matched.
+- **Interpretation.** Propose access to the embedding and the residual stream after each attention and feed-forward sublayer. Measure linear recovery of the next current change on held-out families against raw-input and untrained controls. The instantaneous current is already an input. Separate decoding from causal interventions.
+- **Time resolution.** Compare matched models at `h = 0.1, 0.05, 0.025` a.u. with 100, 200 and 400 intervals. Hold the spatial grid, physical duration, drive times and partitions fixed. Compare errors at common physical times. Retraining at each resolution measures the behaviour of the learning procedure. A convergence claim for fixed weights requires a distinct test.
+
+## 7. Requested response
+
+Begin with a one-page summary of the available data, scientific risks, resource estimates and decisions requiring Jack's review. Then set out the proposed work in dependency order. Give each stage an owner, files to create or reuse, commands, acceptance criteria, estimated cost and evidence to retain. Include versioned data and run paths, a proposed `experiments/E003/` layout and the point at which the state record would be updated.
+
+Plan a laboratory report in Markdown and PDF with a first-page statement of the result, numerical evidence, error distributions, representative failures and reproduction instructions. Include the monitoring views for exact-history predictions and autonomous trajectories. End with the first action proposed after approval and return the plan without executing it.
