@@ -344,7 +344,10 @@ async function poll() {
       if (state.run && listed.includes(state.run)) select.value = state.run;
     }
     if (!listed.length) { $("state").textContent = "no run yet"; return; }
-    if (!state.run || !listed.includes(state.run)) await loadRun(listed[0]);
+    // follow the newest run unless a run was picked by hand
+    if (!state.run || !listed.includes(state.run) || (!state.pinned && listed[0] !== state.run)) {
+      await loadRun(listed[0]); select.value = state.run;
+    }
     const run = state.run;
     const [status, live, weights, index] = await Promise.all([
       getJSON(`/data/${run}/status.json`).catch(() => null), getJSON(`/data/${run}/live.json`).catch(() => null),
@@ -384,7 +387,7 @@ async function poll() {
   } catch (error) { console.warn(error); }
 }
 
-$("run").addEventListener("change", (e) => loadRun(e.target.value).then(poll));
+$("run").addEventListener("change", (e) => { state.pinned = true; loadRun(e.target.value).then(poll); });
 $("show-dw").addEventListener("click", () => { state.showChange = true; $("show-dw").classList.add("on"); $("show-w").classList.remove("on"); drawWeights(); });
 $("show-w").addEventListener("click", () => { state.showChange = false; $("show-w").classList.add("on"); $("show-dw").classList.remove("on"); drawWeights(); });
 $("epoch-slider").addEventListener("input", (e) => { state.follow = false; $("follow").classList.remove("on"); drawShowcase(Number(e.target.value)); });

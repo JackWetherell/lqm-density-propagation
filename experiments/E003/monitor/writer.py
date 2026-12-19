@@ -34,6 +34,7 @@ import torch
 import torch.nn.functional as F
 
 import e3_rollout as rollout
+import e3_score
 from e3_model import N_FEATURES, N_LINKS, N_RATES, N_SITES
 
 LIVE_PERIOD_S = 1.0
@@ -131,6 +132,7 @@ class Monitor:
         self.identity = identity or {}
         self.clock = clock
         self.tick = 0
+        self.example_index, self.walk_k = 0, None    # the live walk: which example, which interval next
         self.last_live = self.last_weights = float("-inf")
         self.initial: dict[str, torch.Tensor] = {}
         self.previous: dict[str, torch.Tensor] = {}
@@ -225,6 +227,7 @@ class Monitor:
         write_json(self.directory / "evaluation" / "index.json",
                    {"history": [self.curve(e) for e in state["history"]], "best": state["best"]})
         self.weights(model, state["update"])
+        self.live(model, state["update"], epoch)      # a second live frame per epoch, after the evaluation
         self.status(state, "running", state["update"], epoch)
 
     def finish(self, model, state: dict) -> None:
@@ -279,11 +282,17 @@ class Monitor:
         """One interval row of one trajectory through the model: what it reads and what it writes."""
         if not self.live_examples:
             return
-        example = self.live_examples[(self.tick // 100) % len(self.live_examples)]
-        k = self.tick % 100
-        self.tick += 1
+        example = self.live_examples[self.example_index % len(self.live_examples)]
         split = self.splits[example["split"]]
         i = example["index"]
+        if self.walk_k is None:   # start three intervals before the drive first changes, not in quiet frames
+            driven = np.flatnonzero(split.labels[i] != e3_score.PHASES.index("quiet"))
+            self.walk_k = max(0, int(driven[0]) - 3) if driven.size else 0
+        k = self.walk_k
+        self.walk_k += 1
+        if self.walk_k >= split.u.shape[1]:
+            self.walk_k, self.example_index = None, self.example_index + 1
+        self.tick += 1
         rows = split.rows[i:i + 1, : k + 2]                                  # preparation + T_0 ... T_k
         was_training = model.training
         model.eval()
