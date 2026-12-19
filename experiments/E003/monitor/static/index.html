@@ -43,7 +43,7 @@
         <figure><figcaption>j (127 links)</figcaption><canvas id="h-j"></canvas><small id="s-hj"></small></figure>
         <figure><figcaption>v₀ + u (128 sites)</figcaption><canvas id="h-v"></canvas><small id="s-hv"></small></figure>
       </div>
-      <figcaption class="rowcap">Newest row as the model reads it: density | current | total potential, 383 values</figcaption>
+      <figcaption class="rowcap">Newest row k + 1 as one 383-value token (density | current | total potential). Every row above feeds the forecast through attention; this one is the query, so its output is the forecast, and the update adds to its n and j.</figcaption>
       <div class="rowstrip"><canvas id="r-n"></canvas><canvas id="r-j"></canvas><canvas id="r-v"></canvas></div>
       <small id="s-row"></small>
     </div>
