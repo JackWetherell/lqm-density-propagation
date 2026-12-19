@@ -105,15 +105,19 @@ def synthetic(seed: int, n_families: int = 3) -> dict:
 def perturb(n: np.ndarray, j: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray]:
     """Perturbed copies with frame 0 exact, as a rollout has.
 
-    The density gains a number drift of 2 % by the last frame (so number errors sit far above
-    round-off), 1 % multiplicative noise, and additive noise of 5e-4 of each frame's peak, which
-    makes negative density in the tails and at the edge of the bulk. The current gets 5 %
-    multiplicative and 1e-4 additive noise, which makes infeasible links.
+    The density gains or loses (alternately by trajectory) a number drift of 2 % by the last
+    frame, so number errors sit far above round-off and have both signs; 1 % multiplicative
+    noise; and additive noise of 5e-4 of each frame's peak, which makes negative density in the
+    tails and at the edge of the bulk. The current gets 5 % multiplicative and 1e-4 additive
+    noise, which makes infeasible links. (Both signs of the drift were added after a mutant
+    without the absolute value in the lead's number error passed every test.)
     """
     rng = np.random.default_rng(seed)
     k = np.arange(n.shape[-2])[:, None] / (n.shape[-2] - 1)
+    sign = np.where(np.arange(n.size // (n.shape[-1] * n.shape[-2])) % 2, -1.0, 1.0)
+    sign = sign.reshape(n.shape[:-2] + (1, 1))
     peak = n.max(axis=-1, keepdims=True)
-    pred_n = (n * (1 + 0.02 * k + 0.01 * rng.standard_normal(n.shape))
+    pred_n = (n * (1 + 0.02 * sign * k + 0.01 * rng.standard_normal(n.shape))
               + 5e-4 * peak * rng.standard_normal(n.shape))
     pred_j = j * (1 + 0.05 * rng.standard_normal(j.shape)) + 1e-4 * rng.standard_normal(j.shape)
     pred_n[..., 0, :] = n[..., 0, :]
@@ -174,6 +178,10 @@ def test_closed_form_separates_the_frame_range_faults():
     lead = S.ratio(pred[None], ref[None], RMIN)
     assert lead["R"][0] == float(numerator / denominator)
     assert lead["absolute"][0] == float(numerator / 100)
+    # drift is measured from the prediction's own frame 0, which differs from the reference's
+    # here (added after a mutant measuring it from the reference frame 0 passed every test)
+    drift = Fraction(100**2, 2**6) + Fraction(100, 2**8)
+    assert got["drift"] == float(drift) and lead["drift"][0] == float(drift)
 
 
 def test_resolution_is_inclusive_at_the_threshold():
@@ -291,6 +299,11 @@ def test_physical_exact_cases():
     tie_j[5, 3] = math.nextafter(1.0, 2.0)
     assert si.physical_diagnostics(tie_n, tie_j, tie_n, np.zeros((101, 127)), 0.25, H_AU,
                                    TAIL)["feasibility"]["all"] == 1
+    # the same tie through e3_score (added after a mutant with >= in the lead passed every test)
+    for value, expected in ((1.0, 0), (math.nextafter(1.0, 2.0), 1)):
+        tie_j[5, 3] = value
+        lead = S.physical(tie_n[None], tie_j[None], tie_n[None], H_AU, 0.25, TAIL)
+        assert lead["feasibility_violations_bulk"][0] == expected
 
 
 def test_continuity_residual_vanishes_for_a_trapezoid_flow():
