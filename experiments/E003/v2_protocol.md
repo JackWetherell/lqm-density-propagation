@@ -49,7 +49,7 @@ The switch times a = 0.1 A and b = 0.1 J a.u. are physical. At a finer step the 
 | --- | --- | --- |
 | `v2-h100-pre-001` | Pre-flight in RAM: all 240 ground states, admission, smallest gap, closest initial densities across splits | G2 |
 | `v2-h100-001` | Generation of all 1,200 trajectories | G2 |
-| `v2-h100-001/check-001` | The check of section 6 | G2 |
+| `check-001` of `v2-h100-001` | The check of section 6, written beside the run in `runs/E003/checks/v2-h100-001/check-001/` | G2 |
 | `v2-h100-r01` | Clean-clone repeat by `claude-repro`, compared with `v2-h100-001` | G2 |
 | `v2-walls-001` | Finite-box sensitivity: walls at ±20.9 and ±40.9 bohr by the spectral route, training and validation families only, numbers only | G2 |
 
