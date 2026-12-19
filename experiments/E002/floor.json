@@ -1,0 +1,456 @@
+{
+ "by_class": {
+  "asymmetric": {
+   "same_grid": 7.090269037956674e-14,
+   "undriven_drift": 1.147019710447523e-13
+  },
+  "single": {
+   "same_grid": 1.3841145924415756e-13,
+   "undriven_drift": 5.052964896590177e-14
+  },
+  "symmetric": {
+   "same_grid": 4.775362234525097e-13,
+   "undriven_drift": 8.992107698920584e-14
+  }
+ },
+ "experiment": "E002b",
+ "floor": 1e-12,
+ "not_part_of_the_floor": {
+  "note": "smallest S(H) over the 36 driven trajectories of the subset, from the stored densities already loaded, to show the margin of the resolved rule",
+  "smallest_S": [
+   {
+    "S": 0.001638225345714394,
+    "drive": "T+",
+    "family": "V1A001",
+    "horizon_au": 1,
+    "ratio_to_ten_floors": 163822534.57143942
+   },
+   {
+    "S": 0.004286196756149045,
+    "drive": "W",
+    "family": "V1S016",
+    "horizon_au": 4,
+    "ratio_to_ten_floors": 428619675.6149045
+   },
+   {
+    "S": 0.004175162931978477,
+    "drive": "W",
+    "family": "V1S016",
+    "horizon_au": 8,
+    "ratio_to_ten_floors": 417516293.19784766
+   },
+   {
+    "S": 0.004185219142096146,
+    "drive": "W",
+    "family": "V1S016",
+    "horizon_au": 16,
+    "ratio_to_ten_floors": 418521914.20961463
+   },
+   {
+    "S": 0.003918011650760905,
+    "drive": "W",
+    "family": "V1A001",
+    "horizon_au": 32,
+    "ratio_to_ten_floors": 391801165.0760905
+   }
+  ]
+ },
+ "provenance": {
+  "drive_id_fields": [
+   "B+=B+",
+   "B-=B-",
+   "L=L",
+   "T+=T+",
+   "T-=T-",
+   "W=W",
+   "Z=Z"
+  ],
+  "family_table_sha256": "2ec30b4c87cfa7836a54047ad8996c96b9ecdc9d12a5ed20087b42df7c8b8a8d",
+  "git_blobs": {
+   "box_independent.py": "db89cb677c07aaaa228a57f7f8eddc5f4bcb17cd",
+   "independent.py": "661cee111e24aa1912613f608c79b9b44b990a66",
+   "score_independent.py": "8d463e5b52b2d97df06b8459d8ca16b2be65a371",
+   "v1_independent.py": "0c01a1d0f9ec9a8f90f713c1890e4e7e2eeb2892"
+  },
+  "numpy": "2.4.6",
+  "precision": "float64",
+  "python": "3.11.4",
+  "threads": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1"
+ },
+ "same_grid": {
+  "definition": "largest D on the crop, over all 641 frames, between the stored density and v1_independent.reference on the fixed validation subset",
+  "largest": {
+   "class": "symmetric",
+   "drive": "T-",
+   "family": "V1D009",
+   "frame": 338,
+   "largest_D_crop": 4.775362234525097e-13
+  },
+  "largest_at_frame0": 4.2477676597191935e-13,
+  "largest_input_difference": {
+   "u": 0.0,
+   "v0": 0.0,
+   "x": 0.0
+  },
+  "largest_on_full_grid": 4.775546885628338e-13,
+  "per_trajectory": [
+   {
+    "class": "single",
+    "drive": "Z",
+    "family": "V1S006",
+    "frame": 639,
+    "largest_D_crop": 1.7642748623089736e-14
+   },
+   {
+    "class": "single",
+    "drive": "T+",
+    "family": "V1S006",
+    "frame": 640,
+    "largest_D_crop": 1.3841145924415756e-13
+   },
+   {
+    "class": "single",
+    "drive": "T-",
+    "family": "V1S006",
+    "frame": 639,
+    "largest_D_crop": 1.353264413544835e-13
+   },
+   {
+    "class": "single",
+    "drive": "B+",
+    "family": "V1S006",
+    "frame": 599,
+    "largest_D_crop": 5.449924114037238e-14
+   },
+   {
+    "class": "single",
+    "drive": "B-",
+    "family": "V1S006",
+    "frame": 597,
+    "largest_D_crop": 4.630890029186911e-14
+   },
+   {
+    "class": "single",
+    "drive": "L",
+    "family": "V1S006",
+    "frame": 640,
+    "largest_D_crop": 9.139764119358621e-14
+   },
+   {
+    "class": "single",
+    "drive": "W",
+    "family": "V1S006",
+    "frame": 637,
+    "largest_D_crop": 3.749438853481452e-14
+   },
+   {
+    "class": "single",
+    "drive": "Z",
+    "family": "V1S016",
+    "frame": 5,
+    "largest_D_crop": 6.406896317780659e-15
+   },
+   {
+    "class": "single",
+    "drive": "T+",
+    "family": "V1S016",
+    "frame": 614,
+    "largest_D_crop": 7.897820928469863e-14
+   },
+   {
+    "class": "single",
+    "drive": "T-",
+    "family": "V1S016",
+    "frame": 547,
+    "largest_D_crop": 7.195533553889145e-14
+   },
+   {
+    "class": "single",
+    "drive": "B+",
+    "family": "V1S016",
+    "frame": 614,
+    "largest_D_crop": 1.2768403446623857e-13
+   },
+   {
+    "class": "single",
+    "drive": "B-",
+    "family": "V1S016",
+    "frame": 614,
+    "largest_D_crop": 1.1437467272133925e-13
+   },
+   {
+    "class": "single",
+    "drive": "L",
+    "family": "V1S016",
+    "frame": 615,
+    "largest_D_crop": 4.3199344074434416e-14
+   },
+   {
+    "class": "single",
+    "drive": "W",
+    "family": "V1S016",
+    "frame": 619,
+    "largest_D_crop": 2.000031793291299e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "Z",
+    "family": "V1D009",
+    "frame": 53,
+    "largest_D_crop": 4.2559963479724204e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "T+",
+    "family": "V1D009",
+    "frame": 0,
+    "largest_D_crop": 4.2477676597191935e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "T-",
+    "family": "V1D009",
+    "frame": 338,
+    "largest_D_crop": 4.775362234525097e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "B+",
+    "family": "V1D009",
+    "frame": 0,
+    "largest_D_crop": 4.2477676597191935e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "B-",
+    "family": "V1D009",
+    "frame": 148,
+    "largest_D_crop": 4.553441393230202e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "L",
+    "family": "V1D009",
+    "frame": 4,
+    "largest_D_crop": 4.257533375394e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "W",
+    "family": "V1D009",
+    "frame": 327,
+    "largest_D_crop": 4.374212095340717e-13
+   },
+   {
+    "class": "symmetric",
+    "drive": "Z",
+    "family": "V1D016",
+    "frame": 1,
+    "largest_D_crop": 7.119462124482571e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "T+",
+    "family": "V1D016",
+    "frame": 35,
+    "largest_D_crop": 7.33977289754876e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "T-",
+    "family": "V1D016",
+    "frame": 0,
+    "largest_D_crop": 7.070879898677647e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "B+",
+    "family": "V1D016",
+    "frame": 35,
+    "largest_D_crop": 7.33977289754876e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "B-",
+    "family": "V1D016",
+    "frame": 0,
+    "largest_D_crop": 7.070879898677647e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "L",
+    "family": "V1D016",
+    "frame": 22,
+    "largest_D_crop": 7.2135137447199e-14
+   },
+   {
+    "class": "symmetric",
+    "drive": "W",
+    "family": "V1D016",
+    "frame": 30,
+    "largest_D_crop": 7.240159232657182e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "Z",
+    "family": "V1A001",
+    "frame": 9,
+    "largest_D_crop": 4.720075082835867e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "T+",
+    "family": "V1A001",
+    "frame": 517,
+    "largest_D_crop": 7.090269037956674e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "T-",
+    "family": "V1A001",
+    "frame": 58,
+    "largest_D_crop": 4.605524714980573e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "B+",
+    "family": "V1A001",
+    "frame": 399,
+    "largest_D_crop": 6.459070345514779e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "B-",
+    "family": "V1A001",
+    "frame": 611,
+    "largest_D_crop": 5.2959460461196066e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "L",
+    "family": "V1A001",
+    "frame": 542,
+    "largest_D_crop": 6.567174092162906e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "W",
+    "family": "V1A001",
+    "frame": 56,
+    "largest_D_crop": 4.816401980908168e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "Z",
+    "family": "V1A006",
+    "frame": 639,
+    "largest_D_crop": 2.5439664158594326e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "T+",
+    "family": "V1A006",
+    "frame": 381,
+    "largest_D_crop": 2.991871891224046e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "T-",
+    "family": "V1A006",
+    "frame": 532,
+    "largest_D_crop": 4.281386391937532e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "B+",
+    "family": "V1A006",
+    "frame": 625,
+    "largest_D_crop": 2.7875688182540827e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "B-",
+    "family": "V1A006",
+    "frame": 552,
+    "largest_D_crop": 4.143693942641459e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "L",
+    "family": "V1A006",
+    "frame": 393,
+    "largest_D_crop": 2.204739081087409e-14
+   },
+   {
+    "class": "asymmetric",
+    "drive": "W",
+    "family": "V1A006",
+    "frame": 589,
+    "largest_D_crop": 2.7540353346256804e-14
+   }
+  ],
+  "subset": {
+   "drives": [
+    "Z",
+    "T+",
+    "T-",
+    "B+",
+    "B-",
+    "L",
+    "W"
+   ],
+   "families": {
+    "asymmetric": [
+     "V1A001",
+     "V1A006"
+    ],
+    "single": [
+     "V1S006",
+     "V1S016"
+    ],
+    "symmetric": [
+     "V1D009",
+     "V1D016"
+    ]
+   },
+   "rule": "the first two validation families of each class in sorted ID order, all seven drives",
+   "trajectories": 42
+  },
+  "subset_sha256": "9d35bcee9db1e500d2707a299a2c0a796b3be61fd8663b00862861d767684a49",
+  "trajectories": 42
+ },
+ "sealed_split": {
+  "archives_opened": 246,
+  "distinct_archives_opened": 240,
+  "test_archives_opened": 0
+ },
+ "set_by": "the 1e-12 minimum",
+ "source_run": [
+  "v1-1e-001"
+ ],
+ "ten_times_floor": 1e-11,
+ "terms": {
+  "minimum": 1e-12,
+  "same_grid_disagreement": 4.775362234525097e-13,
+  "undriven_drift": 1.147019710447523e-13
+ },
+ "undriven_drift": {
+  "definition": "largest D(n[t], n[0]) on the crop over the stored Z trajectory of every training and validation family",
+  "families_by_split": {
+   "train": 168,
+   "validation": 36
+  },
+  "largest": {
+   "class": "asymmetric",
+   "family": "V1A062",
+   "frame": 640,
+   "largest_D_crop": 1.147019710447523e-13,
+   "split": "train"
+  },
+  "median_over_families": 2.4597163469341388e-14,
+  "smallest_over_families": 1.796895542038975e-15,
+  "trajectories": 204
+ },
+ "units": "D is dimensionless: (dx / 2) * sum |a - b| over crop columns 140..267, dx = 0.2 bohr",
+ "what": "numerical floor of the selection score (brief.md, section 5), frozen before fitting"
+}
