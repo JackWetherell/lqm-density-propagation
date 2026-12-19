@@ -62,10 +62,13 @@
     </div>
     <div class="panel">
       <h4>Output · two rates, then the physical update</h4>
-      <figure><figcaption>Density rate zₙ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zn" class="plot"></canvas></figure>
-      <figure><figcaption>Current rate zⱼ: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption><canvas id="o-zj" class="plot"></canvas></figure>
-      <figure><figcaption>Next density n<sub>k+1</sub> and next current j<sub>k+1</sub>: <i class="k solver"></i> solver <i class="k model"></i> model</figcaption>
-        <div class="two"><canvas id="o-dn" class="plot"></canvas><canvas id="o-j" class="plot"></canvas></div></figure>
+      <p class="hint small">Left, the rate the model predicts on the newest row; right, the next state it gives, q<sub>k+1</sub> = q<sub>k</sub> + h s<sub>q</sub> z<sub>q</sub>. <i class="k solver"></i> solver <i class="k model"></i> model</p>
+      <div class="two">
+        <figure><figcaption>Density rate zₙ</figcaption><canvas id="o-zn" class="plot"></canvas></figure>
+        <figure><figcaption>Next density n<sub>k+1</sub> (bohr⁻¹)</figcaption><canvas id="o-n" class="plot"></canvas></figure>
+        <figure><figcaption>Current rate zⱼ</figcaption><canvas id="o-zj" class="plot"></canvas></figure>
+        <figure><figcaption>Next current j<sub>k+1</sub> (a.u.)</figcaption><canvas id="o-j" class="plot"></canvas></figure>
+      </div>
       <small id="s-out"></small>
     </div>
   </div>

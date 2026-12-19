@@ -180,7 +180,7 @@ function drawLive(live, index, k) {
   drawLines($("o-zj"), xl, [{ y: tj, colour: C.ink }, { y: zj, colour: C.orange, dash: [5, 3] }], { range: m._rzj, ticks: [-12, 0, 12] });
   const hn = sc.h_au * sc.s_n, hj = sc.h_au * sc.s_j;
   // next density in full, on the same axis as the cuts below: 0 to the trajectory's peak
-  drawLines($("o-dn"), xs, [{ y: tn.map((v, i) => rn[i] + hn * v), colour: C.ink }, { y: zn.map((v, i) => rn[i] + hn * v), colour: C.orange, dash: [5, 3] }],
+  drawLines($("o-n"), xs, [{ y: tn.map((v, i) => rn[i] + hn * v), colour: C.ink }, { y: zn.map((v, i) => rn[i] + hn * v), colour: C.orange, dash: [5, 3] }],
     { range: [-0.05 * m._nTop, 1.1 * m._nTop], ticks: [-12, 0, 12] });
   drawLines($("o-j"), xl, [{ y: tj.map((v, i) => rj[i] + hj * v), colour: C.ink }, { y: zj.map((v, i) => rj[i] + hj * v), colour: C.orange, dash: [5, 3] }], { range: m._rj, ticks: [-12, 0, 12] });
   let en = 0, ej = 0, cn = 0, cj = 0;
