@@ -40,7 +40,7 @@ The brief (experiments/E003/brief.md) and Jack's approved plan (plan.md) fixed t
 | Independent causality tests (claude-model) | pass; 32 of 33 planted faults caught | test_e3_causality.py |
 | Evaluation reproduces training's scores | bit for bit on all 10 checkpoints | metrics.json |
 | Review of this evaluation | pending | review/e3_review.md |
-| Clean-clone repeat of a training run | pending | STATE.md |
+| Clean-clone repeat of a training run | seed 43 retrained and re-evaluated in a clean clone of b67fc98 by claude-repro: every number of the 101-evaluation history and all 61 weight tensors of the best checkpoint bit-identical; evaluation files byte-identical; same verdict | STATE.md |
 
 The seven runs were made at revisions e08cc64 to ed55ad7. Between those revisions only the monitor's page and writer changed (made while the runs went on, at Jack's request); the writer only reads the model, and a test shows training is bit for bit the same with it on or off.
 

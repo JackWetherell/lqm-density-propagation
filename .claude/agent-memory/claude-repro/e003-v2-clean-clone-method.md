@@ -13,3 +13,7 @@ metadata:
 - Run dir holds `record.json`, `log.txt`, `trajectories/`; pre-flight dir holds only `preflight.json`. `record.json["sessions"][0]` has code_sha, wall_s, thread_env.
 - Compare by file name; family split comes from `experiments/E001/v1_families.csv` (columns `id`, `split`). Run the script with `python3 -I`.
 - Clone tree stays clean after the run (only ignored `runs/`, caches).
+
+## Added 2026-12-19 (E003 training)
+
+- An E003 training run takes about 4.3 min wall on the RTX 4090, the evaluation of one seed about 1 min, and the E003 suite about 94 s. Training was bit-deterministic on that GPU with torch 2.16.0: compare history entries and weight tensors with `torch.equal`, not checkpoint file hashes, which differ in non-weight content.
