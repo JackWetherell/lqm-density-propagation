@@ -186,7 +186,7 @@ function drawAttention(attention) {
     drawMap(div.querySelector("canvas.mean"), mean.data, mean.shape[0], mean.shape[1], 255, heatColour);
     div.querySelectorAll(".heads canvas").forEach((canvas, head) => {
       const part = frames.data.subarray(head * 64, head * 64 + 64);
-      drawMap(canvas, part, 8, 8, Math.max(...part), heatColour);
+      drawMap(canvas, part, 8, 8, 0.5, heatColour);   // each row sums to one; uniform attention is 0.125
     });
   });
 }
@@ -216,17 +216,6 @@ function drawWeights() {
     g.fillStyle = C.blue; layer.histogram.forEach((v, i) => { const height = v / top * canvas.height; g.fillRect(i * bw, canvas.height - height, bw - 1, height); });
   });
 }
-function recordMoved(weights) {
-  const groups = {};
-  weights.layers.forEach((layer) => { const stage = STAGE_OF(layer.name); (groups[stage] = groups[stage] || []).push(layer.moved); });
-  const last = state.moved.updates && state.moved.updates[state.moved.updates.length - 1];
-  if (last === weights.update) return;
-  state.moved.updates = (state.moved.updates || []).concat([weights.update]);
-  Object.entries(groups).forEach(([stage, values]) => {
-    state.moved[stage] = (state.moved[stage] || []).concat([values.reduce((a, b) => a + b, 0) / values.length]);
-  });
-}
-
 // ---- charts (uPlot)
 
 function chart(id, series, opts = {}) {
@@ -234,10 +223,12 @@ function chart(id, series, opts = {}) {
   const axis = { stroke: C.muted, grid: { stroke: C.line, width: 1 }, ticks: { stroke: C.line }, font: "11px system-ui", size: opts.log ? 58 : 50 };
   const plot = new uPlot({
     width, height: 220, cursor: { drag: { x: true, y: false } },
-    scales: { x: { time: false }, y: opts.log ? { distr: 3 } : {} },
+    scales: { x: { time: false }, y: {} },
     axes: [{ ...axis, size: 30, label: opts.x || "update", labelSize: 16, labelFont: "11px system-ui", values: (u, ticks) => ticks.map((v) => v >= 1000 ? v / 1000 + "k" : v) },
-           { ...axis, values: (u, ticks) => ticks.map((v) => v === 0 ? "0" : (Math.abs(v) < 1e-2 || Math.abs(v) >= 1e4 ? v.toExponential(0) : String(+v.toPrecision(3)))) }],
-    series: [{ label: opts.x || "update" }].concat(series.map((s, i) => ({ label: s.label, stroke: s.colour || SERIES[i % SERIES.length], width: s.width || 1.4, dash: s.dash, points: { show: !!s.points, size: 5 } }))),
+           // A logarithmic chart plots log10 of its values on a linear axis and labels the decades.
+           { ...axis, values: (u, ticks) => ticks.map((v) => opts.log ? (Number.isInteger(v) ? "1e" + v : (Number.isInteger(v * 2) ? "" : "")) : (v === 0 ? "0" : (Math.abs(v) < 1e-2 || Math.abs(v) >= 1e4 ? v.toExponential(0) : String(+v.toPrecision(3))))) }],
+    series: [{ label: opts.x || "update" }].concat(series.map((s, i) => ({ label: s.label, stroke: s.colour || SERIES[i % SERIES.length], width: s.width || 1.4, dash: s.dash, points: { show: !!s.points, size: 5 },
+      value: (u, v) => v == null ? "none" : (opts.log ? Math.pow(10, v).toExponential(2) : (Math.abs(v) < 1e-2 ? v.toExponential(2) : String(+v.toPrecision(4)))) }))),
     legend: { live: true },
   }, [[]].concat(series.map(() => [])), host);
   state.charts[id] = plot;
@@ -250,7 +241,7 @@ function thin(rows, limit = 4000) {
   if (out[out.length - 1] !== rows[rows.length - 1]) out.push(rows[rows.length - 1]);
   return out;
 }
-const positive = (v) => (v > 0 ? v : null);
+const positive = (v) => (v > 0 ? Math.log10(v) : null);   // for the logarithmic charts
 function buildCharts(meta) {
   ["p-loss", "p-lr", "p-grad", "p-moved", "p-r", "p-score"].forEach((id) => { $(id).innerHTML = ""; });
   chart("p-loss", [{ label: "loss" }, { label: "fit" }, { label: "overlap" }], { log: true });
@@ -276,7 +267,7 @@ function updateCharts() {
   const history = state.history || [];
   if (history.length) {
     const e = history.map((h) => h.epoch), goals = Object.values(state.meta.goals);
-    state.charts["p-r"].setData([e].concat(goals.map((_, i) => history.map((h) => positive(h.medians[i]))), goals.map((g) => history.map(() => g))));
+    state.charts["p-r"].setData([e].concat(goals.map((_, i) => history.map((h) => positive(h.medians[i]))), goals.map((g) => history.map(() => Math.log10(g)))));
     state.charts["p-score"].setData([e, history.map((h) => positive(h.score)), history.map((h) => positive(h.train_loss))]);
   }
 }
@@ -347,7 +338,7 @@ async function poll() {
       const lastRow = state.scalars[state.scalars.length - 1]; if (lastRow) $("loss").textContent = sci(lastRow.loss);
     }
     if (live) drawLive(live);
-    if (weights) { state.weights = weights; recordMoved(weights); drawWeights(); }
+    if (weights) { state.weights = weights; state.moved = weights.moved || {}; drawWeights(); }
     if (index) {
       state.history = index.history;
       $("best").textContent = index.best ? `${fix(index.best.score, 4)} at epoch ${index.best.epoch}` : "none";

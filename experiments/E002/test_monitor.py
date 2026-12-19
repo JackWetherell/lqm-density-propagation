@@ -31,11 +31,13 @@ def monitored(tmp_path, name="run", ticks=None):
                  "split_name": "validation"}]
     rollouts = [{"index": 1, "label": "F0 T+", "family": "F0", "cls": "single", "drive": "T+"}]
     clock = iter(ticks) if ticks is not None else None
-    monitor = Monitor(tmp_path / name / "monitor-files", examples, rollouts, toy.X, identity={"run_id": name},
+    # The monitor lives inside the run directory, which the trainer must be the one to create.
+    monitor = Monitor(tmp_path / name / "monitor", examples, rollouts, toy.X, identity={"run_id": name},
                       **({"clock": lambda: next(clock)} if clock else {}))
+    assert not (tmp_path / name).exists()
     state = T.train(toy.SETTINGS, toy.SCALES, toy.X, training, validation, toy.pairs(4), 1e-12,
-                    tmp_path / name / "run", record={"source": "test"}, monitor=monitor)
-    return tmp_path / name / "monitor-files", state
+                    tmp_path / name, record={"source": "test"}, monitor=monitor)
+    return tmp_path / name / "monitor", state
 
 
 def test_arrays_survive_the_encoding():
@@ -70,6 +72,10 @@ def test_the_monitor_writes_every_file_the_page_reads(tmp_path):
     weights = json.loads((directory / "weights.json").read_text())
     assert {layer["name"] for layer in weights["layers"]} >= {"embed.weight", "readout.weight", "condition_in.weight"}
     assert all(layer["moved"] > 0 for layer in weights["layers"])        # training moved every matrix
+    moved = weights["moved"]                                              # and the page gets the whole curve
+    assert moved["updates"][0] == 0 and moved["updates"][-1] == 6 and moved["updates"] == sorted(set(moved["updates"]))
+    assert set(moved) == {"updates", "embed", "block0", "condition", "readout"}
+    assert all(len(moved[stage]) == len(moved["updates"]) for stage in moved) and moved["embed"][0] == 0.0
     index = json.loads((directory / "validation" / "index.json").read_text())
     assert [entry["epoch"] for entry in index["history"]] == [1, 2, 3] and index["best"] == state["best"]
     epoch = json.loads((directory / "validation" / "epoch-003.json").read_text())
@@ -90,7 +96,7 @@ def test_training_with_the_real_monitor_is_bit_for_bit_the_training_without_it(t
             tmp_path / "plain", record={"source": "test"})
     monitored(tmp_path, "watched", ticks=(2.0 * i for i in range(10_000)))
     plain = torch.load(tmp_path / "plain" / "checkpoints" / "final.pt", weights_only=False)["model"]
-    watched = torch.load(tmp_path / "watched" / "run" / "checkpoints" / "final.pt", weights_only=False)["model"]
+    watched = torch.load(tmp_path / "watched" / "checkpoints" / "final.pt", weights_only=False)["model"]
     assert all(torch.equal(plain[key], watched[key]) for key in plain)
 
 

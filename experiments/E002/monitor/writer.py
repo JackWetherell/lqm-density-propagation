@@ -98,6 +98,13 @@ def stages(model) -> list[dict]:
     return listed
 
 
+def stage_of(parameter_name: str) -> str:
+    """Return the diagram stage a parameter belongs to."""
+    if parameter_name.startswith("blocks."):
+        return "block" + parameter_name.split(".")[1]
+    return "condition" if parameter_name.startswith("condition") else parameter_name.split(".")[0]
+
+
 class Monitor:
     """Writes the monitor's files for one run.
 
@@ -120,8 +127,7 @@ class Monitor:
 
     def __init__(self, directory: Path, examples: list[dict], rollouts: list[dict], x_bohr,
                  *, identity: dict | None = None, clock=time.monotonic) -> None:
-        self.directory = Path(directory)
-        (self.directory / "validation").mkdir(parents=True, exist_ok=True)
+        self.directory = Path(directory)   # created in `start`, after the trainer has made the run
         self.examples, self.rollouts = examples, rollouts
         self.x = np.asarray(x_bohr, dtype=np.float64)
         self.identity = identity or {}
@@ -133,10 +139,12 @@ class Monitor:
         self.pending: list[str] = []
         self.started = self.clock()
         self.recent: list[tuple[float, int]] = []
+        self.moved: dict[str, list] = {"updates": []}   # the change of each stage, over the run
 
     # ---- the trainer's four calls
 
     def start(self, model, state: dict) -> None:
+        (self.directory / "validation").mkdir(parents=True, exist_ok=True)
         self.initial = {name: p.detach().clone() for name, p in model.named_parameters() if p.ndim == 2}
         self.previous = {name: value.clone() for name, value in self.initial.items()}
         described = model.describe()
@@ -295,4 +303,11 @@ class Monitor:
                 "w": signed_thumbnail(matrix), "dw": signed_thumbnail(matrix - initial),
                 "histogram": [int(v) for v in histogram]})
             self.previous[name] = value.clone()
-        write_json(self.directory / "weights.json", {"update": update, "layers": layers})
+        if not self.moved["updates"] or self.moved["updates"][-1] != update:
+            by_stage: dict[str, list[float]] = {}
+            for layer in layers:
+                by_stage.setdefault(stage_of(layer["name"]), []).append(layer["moved"])
+            self.moved["updates"].append(update)
+            for stage, values in by_stage.items():
+                self.moved.setdefault(stage, []).append(sum(values) / len(values))
+        write_json(self.directory / "weights.json", {"update": update, "layers": layers, "moved": self.moved})
