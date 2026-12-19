@@ -356,8 +356,9 @@ def replace_archive(run: Run, tid: str, *, payload: dict | None = None, data: by
             np.savez(handle, **payload)
     else:
         path.write_bytes(data)
-    content = path.read_bytes()
     if follow:
+        content = path.read_bytes()
+
         def update(index: dict) -> None:
             for entry in index["trajectories"]:
                 if entry["trajectory_id"] == tid:
