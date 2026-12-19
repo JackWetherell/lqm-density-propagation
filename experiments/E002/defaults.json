@@ -1,0 +1,95 @@
+{
+ "experiment": "E002b",
+ "defaults_revision": 1,
+ "recorded": "2026-12-18",
+ "brief": "experiments/E002/brief.md, Revision 1 of 17 December 2026",
+ "settings": {
+  "consistency": 0.1,
+  "learning_rate": 0.0003,
+  "warmup_share": 0.05,
+  "weight_decay": 0.01,
+  "betas": [
+   0.9,
+   0.999
+  ],
+  "batch_pairs": 128,
+  "clip_norm": 1.0,
+  "max_epochs": 50,
+  "patience": 8,
+  "seed": 42,
+  "periodic_epochs": 5,
+  "precision": "float32",
+  "model": {
+   "n_points": 128,
+   "patch": 8,
+   "history": 8,
+   "width": 256,
+   "heads": 8,
+   "mlp_width": 1024,
+   "blocks": 4,
+   "condition_width": 32,
+   "dx_bohr": 0.2,
+   "dt_au": 0.05
+  }
+ },
+ "planned_updates": 51450,
+ "warmup_updates": 2572,
+ "sampler": {
+  "module": "experiments/E002/sampler.py",
+  "seed": 42,
+  "pairs_per_epoch": 131712,
+  "batches_per_epoch": 1029,
+  "per_driven_trajectory": {
+   "rest_k_0": 4,
+   "padded_k_1_to_6": 12,
+   "approaching_a_switch": 16,
+   "general_k_7_to_631": 96
+  },
+  "per_undriven_trajectory": 16,
+  "drawn": "with replacement, one generator from SeedSequence([seed, epoch])",
+  "half_weight": "a reversal (B) pair with k + 9 <= q, which duplicates its tilt partner; the tilt keeps weight 1"
+ },
+ "scales": {
+  "module": "experiments/E002/data.py fit_scales",
+  "y_rms": "all 641 frames of every training trajectory on the crop, undriven included",
+  "u_rms": "all 640 rows of every training trajectory on the crop, zero rows included",
+  "v0_rms": "one potential per training family",
+  "centring": "none"
+ },
+ "initialisation": "PyTorch defaults for every layer under torch.manual_seed(42). The drive conditioning is not zero-initialised.",
+ "selection": {
+  "score": "mean over the five horizons of the median over validation families of the mean R over a family's resolved drives",
+  "median_of_an_even_count": "mean of the two central families",
+  "tie": "exact equality keeps the earlier epoch",
+  "untrained_network": "saved as initial.pt and not eligible for selection",
+  "floor": 1e-12,
+  "floor_file": "experiments/E002/floor.json"
+ },
+ "validation": "all 252 validation trajectories from rest for 640 calls after every epoch; undriven ones are not in R",
+ "numerics": {
+  "precision": "float32",
+  "mixed_precision": false,
+  "compiled": false,
+  "matmul_tf32": false,
+  "attention": "torch.nn.functional.scaled_dot_product_attention"
+ },
+ "monitor": {
+  "live_examples": "the first training and the first validation family of each class in sorted order, drive B+",
+  "rollouts": "the first two validation families of each class in sorted order, drives B+ and L",
+  "effect_on_training": "none: tested bit for bit"
+ },
+ "choices_the_brief_left_open": [
+  "Warm-up length: 5 % of 51,450 is 2,572.5, taken as 2,572 updates.",
+  "Median over the 36 validation families: the mean of the two central values.",
+  "The conditioning network starts from PyTorch's default weights, not from zero.",
+  "The untrained network cannot be selected.",
+  "Tokens are built inside the model module, and the selection score in autonomous.py, checked against the reviewer's score_independent.py."
+ ],
+ "departures_from_the_brief": [],
+ "known_and_kept_as_the_brief_words_it": [
+  "For T, L and W the group 'approaching a switch' has at most eight eligible starts, and one for the families with m = 8, so its 16 draws repeat.",
+  "One drive scale for all drives: an active tilt row is about 5.5 scaled units, W about 0.7 and L about 0.3.",
+  "A duplicated B window has weight 0.5 and its T partner 1, so the pair counts 1.5.",
+  "The selection score reads only the first forecast of each call, which sees no later drive row, so it does not depend on the drive conditioning."
+ ]
+}
