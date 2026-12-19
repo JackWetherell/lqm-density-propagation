@@ -1,5 +1,6 @@
-# LQM project environment for CPU work: the packages the project uses directly, at the versions
-# used on Holly for E000 with Python 3.11.4.
+# LQM project environment: the packages the project uses directly, at the versions used on
+# Holly with Python 3.11.4. E000 and E001 need no GPU. torch, added for E002 on 2026-12-18, is the
+# Linux wheel that carries its own CUDA 13 runtime.
 #
 #   python3 -m venv .venv
 #   .venv/bin/python -m pip install -r requirements-lock.txt
@@ -12,3 +13,4 @@ numpy==2.4.6
 scipy==1.17.1
 matplotlib==3.11.2
 pytest==9.2.0
+torch==2.16.0
