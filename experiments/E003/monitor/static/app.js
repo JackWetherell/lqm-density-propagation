@@ -9,7 +9,8 @@ const PHASES = ["quiet", "onset", "switch", "free"];
 const $ = (id) => document.getElementById(id);
 const state = { run: null, meta: null, offset: 0, scalars: [], moved: {}, showChange: true, selected: null,
                 follow: true, shownEpoch: null, shown: null, charts: {}, lastUpdateSeen: 0, lastChange: Date.now(),
-                weights: null, history: [], cursor: 1, selectedBlock: null, contrib: null, sens: null };
+                weights: null, history: [], cursor: 1, selectedBlock: null, epoch: null, lastEpoch: null,
+                pool: null, poolEpochs: null, poolCache: new Map(), film: null, sensFile: null, member: null };
 
 // ---- helpers
 
@@ -122,11 +123,12 @@ function buildDiagram(meta) {
 }
 const STAGE_OF = (name) => name.startsWith("blocks.") ? "block" + name.split(".")[1] : (name === "marker" ? "embed" : name.split(".")[0]);
 
-// ---- input -> model -> output: the page plays a film of all 100 forecasts at its own pace
+// ---- input -> model -> output: films of a pool of trajectories, one file per saved epoch
 
-const LIVE_FRAME_MS = 80, CURSOR_FRAME_MS = 100;
-function liveExample(index) {
-  const m = state.meta.live[index];
+const LIVE_FRAME_MS = 80, CURSOR_FRAME_MS = 100, POOL_CACHE = 12;
+const pad3 = (e) => String(e).padStart(3, "0");
+function poolMember(index) {
+  const m = state.pool.members[index];
   if (!m._rows) {
     m._rows = decode(m.rows).data; m._targets = decode(m.targets).data;
     const R = 383, row = (r) => m._rows.subarray(r * R, (r + 1) * R);
@@ -136,7 +138,7 @@ function liveExample(index) {
       const q = row(r);
       m._fn.set(q.subarray(0, 128), r * 128); m._fj.set(q.subarray(128, 255), r * 127); m._fv.set(q.subarray(255, 383), r * 128);
     }
-    const F = 0.01, sc = state.meta.scales, T = m._targets;
+    const F = 0.01, T = m._targets;
     let zn = 0, zj = 0, nTop = 0;
     for (let k = 0; k < 100; k++) {
       for (let i = 0; i < 128; i++) zn = Math.max(zn, Math.abs(T[k * 255 + i]));
@@ -150,18 +152,52 @@ function liveExample(index) {
   }
   return m;
 }
-function tickLive() {
-  const live = state.live;
-  if (!live || !live.films || !state.meta || !state.meta.live || !state.meta.live.length) return;
-  if (state.liveIndex === undefined || state.liveIndex >= state.meta.live.length) { state.liveIndex = 0; state.liveK = null; }
-  const m = liveExample(state.liveIndex);
-  if (state.liveK === null || state.liveK === undefined) state.liveK = m.start;
-  try { drawLive(live, state.liveIndex, state.liveK); } catch (error) { console.warn(error); }
-  state.liveK += 1;
-  if (state.liveK >= 100) { state.liveIndex = (state.liveIndex + 1) % state.meta.live.length; state.liveK = null; }
+// The epoch whose file is shown: the newest when following, otherwise the latest saved at or before the chosen one.
+function savedAtOrBefore(saved, epoch) {
+  if (!saved || !saved.length) return null;
+  if (epoch === null) return saved[saved.length - 1];
+  let best = saved[0];
+  for (const e of saved) if (e <= epoch) best = e;
+  return best;
 }
-function drawLive(live, index, k) {
-  const m = liveExample(index), film = live.films[index], xs = state.xs, xl = state.xl, sc = state.meta.scales;
+function poolFile(kind, epoch) {
+  const cache = state.poolCache, key = `${kind}-${epoch}`;
+  if (cache.has(key)) { const hit = cache.get(key); cache.delete(key); cache.set(key, hit); return hit; }
+  const loading = getJSON(`/data/${state.run}/pool/${kind}-${pad3(epoch)}.json`).catch(() => null);
+  cache.set(key, loading);
+  while (cache.size > POOL_CACHE) cache.delete(cache.keys().next().value);
+  return loading;
+}
+// Fetch the film and C files for the chosen epoch; a later call wins if two overlap.
+async function selectPoolFiles() {
+  if (!state.pool || !state.poolEpochs) return;
+  const chosen = state.follow ? null : state.epoch;
+  const filmEpoch = savedAtOrBefore(state.poolEpochs.films, chosen), sensEpoch = savedAtOrBefore(state.poolEpochs.sensitivity, chosen);
+  if (state.film && state.film.epoch === filmEpoch && (state.sensFile ? state.sensFile.epoch : null) === sensEpoch) return;
+  const ticket = (state.poolTicket = (state.poolTicket || 0) + 1), run = state.run;
+  const [film, sens] = await Promise.all([filmEpoch === null ? null : poolFile("epoch", filmEpoch),
+                                          sensEpoch === null ? null : poolFile("sensitivity", sensEpoch)]);
+  if (ticket !== state.poolTicket || run !== state.run) return;
+  state.film = film; state.sensFile = sens;
+  syncSliders();
+}
+function pickMember() {
+  const n = state.pool.members.length, previous = state.member;
+  let next = Math.floor(Math.random() * n);
+  if (n > 1 && next === previous) next = (next + 1 + Math.floor(Math.random() * (n - 1))) % n;
+  state.member = next;
+}
+function tickLive() {
+  if (!state.pool || !state.film) return;
+  if (state.member === null || state.member === undefined || state.member >= state.pool.members.length) { pickMember(); state.liveK = null; }
+  const m = poolMember(state.member);
+  if (state.liveK === null || state.liveK === undefined) state.liveK = m.start;
+  try { drawLive(m, state.member, state.liveK); } catch (error) { console.warn(error); }
+  state.liveK += 1;
+  if (state.liveK >= 100) { pickMember(); state.liveK = null; }   // a new trajectory, drawn at random
+}
+function drawLive(m, index, k) {
+  const film = state.film.films[index], xs = state.xs, xl = state.xl, sc = state.meta.scales;
   if (!film._z) film._z = decode(film.z).data;
   // rows 0 … k + 1 are visible to the forecast from interval k
   drawMap($("h-n"), m._fn, 101, 128, m._nTop, heatColour, k + 2);
@@ -187,32 +223,29 @@ function drawLive(live, index, k) {
   for (let i = 0; i < 128; i++) { en += Math.abs(hn * (zn[i] - tn[i])); cn += Math.abs(hn * tn[i]); }
   for (let i = 0; i < 127; i++) { ej += Math.abs(hj * (zj[i] - tj[i])); cj += Math.abs(hj * tj[i]); }
   $("s-out").textContent = `one-step error ‖n̂ − n‖₁ ${sci(en)} against the true change ${sci(cn)} · ‖ĵ − j‖₁ ${sci(ej)} against ${sci(cj)}`;
-  $("example").textContent = `${m.label} · ${m.cls} · drive ${m.drive} · ${m.split} · interval k = ${k} (t = ${fix(k * sc.h_au, 1)} a.u.) · weights at update ${live.update}`;
+  $("example").textContent = `${m.label} · ${m.cls} · drive ${m.drive} · ${m.split} · interval k = ${k} (t = ${fix(k * sc.h_au, 1)} a.u.) · weights at epoch ${state.film.epoch} (update ${state.film.update})`;
   const levels = Object.fromEntries(Object.entries(film.activation_rms).map(([id, o]) => {
     if (!o._d) o._d = decode(o).data; return [id, o._d[k + 1]]; }));
   const reference = Math.max(...Object.values(levels), 1e-12);
   Object.entries(levels).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
-  drawContributions(index, k + 1);
-  drawSources(m, index, k + 1);
+  drawContributions(film, k + 1);
+  drawSources(m, film, k + 1);
   drawSensitivity(index, k + 1);
 }
-// B and C share one fixed log colour scale: 1e-4 is dark, 1 is white.
+// B and C share one fixed log colour scale: 1e-4 is dark, 1 is white. The pool stores B as uint8 codes on it.
 const LOG_FLOOR = -4;
 const logLevel = (v) => (v > 0 ? Math.max(0, Math.min(1, (Math.log10(v) - LOG_FLOOR) / -LOG_FLOOR)) : 0);
 const logHeat = (v) => heatColour(logLevel(v));
+const codeHeat = (q) => heatColour(q / 255);
+const codeValue = (q) => (q > 0 ? Math.pow(10, LOG_FLOOR * (1 - q / 255)) : 0);
 const rowName = (r) => (r === 0 ? "preparation row" : `row ${r} (frame ${r - 1})`);
-// B: one triangle per block, rows changed (down) by the rows they read (across), from contributions.json.
-function contributionFilm(index) {
-  const c = state.contrib; if (!c || !c.films[index]) return null;
-  const film = c.films[index];
+function contributionsOf(film) {
   if (!film._p) { film._p = decode(film.parts); film._w = decode(film.whole).data; }
   return film;
 }
-function drawContributions(index, query) {
-  const host = $("contrib"), film = contributionFilm(index);
-  $("contrib-note").hidden = !!film;
-  if (!film) { host.innerHTML = ""; return; }
-  const [blocks, L] = film._p.shape;
+// B: one square matrix per block, rows changed (down) by the rows they read (across).
+function drawContributions(film, query) {
+  const host = $("contrib"), c = contributionsOf(film), [blocks, L] = c._p.shape;
   if (host.children.length !== blocks) {
     host.innerHTML = "";
     for (let b = 0; b < blocks; b++) {
@@ -224,37 +257,32 @@ function drawContributions(index, query) {
   markBlock();
   for (let b = 0; b < blocks; b++) {
     const div = $("contrib-block" + b);
-    drawMap(div.querySelector("canvas"), film._p.data.subarray(b * L * L, (b + 1) * L * L), L, L, 1, logHeat, query + 1);
-    div.querySelector("small").textContent = `newest: ${fix(film._w[b * L + query], 2)}`;
+    drawMap(div.querySelector("canvas"), c._p.data.subarray(b * L * L, (b + 1) * L * L), L, L, 1, codeHeat, query + 1);
+    div.querySelector("small").textContent = `newest: ${fix(c._w[b * L + query], 2)}`;
   }
 }
 function markBlock() {
   document.querySelectorAll("#contrib .attrow").forEach((div, i) => div.classList.toggle("selected", state.selectedBlock === i));
 }
 // The newest row's line of B, added over the blocks (or the block clicked), laid over the input maps.
-function drawSources(m, index, query) {
-  const film = contributionFilm(index);
-  const total = new Float64Array(101);
-  if (film) {
-    const [blocks, L] = film._p.shape;
-    for (let b = 0; b < blocks; b++) {
-      if (state.selectedBlock !== null && state.selectedBlock !== b) continue;
-      for (let r = 0; r <= query; r++) total[r] += film._p.data[(b * L + query) * L + r];
-    }
+function drawSources(m, film, query) {
+  const c = contributionsOf(film), [blocks, L] = c._p.shape, total = new Float64Array(101);
+  for (let b = 0; b < blocks; b++) {
+    if (state.selectedBlock !== null && state.selectedBlock !== b) continue;
+    for (let r = 0; r <= query; r++) total[r] += codeValue(c._p.data[(b * L + query) * L + r]);
   }
   const lit = Array.from(total, logLevel);
   drawOverlay($("a-n"), m._fn, 128, m._nTop, heatColour, query + 1, lit);
   drawOverlay($("a-j"), m._fj, 127, m._sj, signedColour, query + 1, lit);
   drawOverlay($("a-v"), m._fv, 128, m._vTop, signedColour, query + 1, lit);
-  if (!film) { $("s-att").textContent = ""; return; }
   let best = 0;
   for (let r = 0; r < query; r++) if (total[r] > total[best]) best = r;
-  const which = state.selectedBlock === null ? `all ${film._p.shape[0]} blocks added` : `block ${state.selectedBlock + 1}`;
-  $("s-att").textContent = `${which} · largest earlier source: ${rowName(best)}, ${fix(total[best], 3)} · the newest row itself ${fix(total[query], 3)} · preparation row ${sci(total[0])}`;
+  const which = state.selectedBlock === null ? `all ${blocks} blocks added` : `block ${state.selectedBlock + 1}`;
+  $("s-att").textContent = `${which} · largest earlier source: ${rowName(best)}, ${fix(total[best], 2)} · the newest row itself ${fix(total[query], 2)} · preparation row ${sci(total[0])}`;
 }
-// C: share of each forecast's dependence on each input row, end to end, from sensitivity.json.
+// C: share of each forecast's dependence on each input row, end to end, at the nearest saved epoch.
 function drawSensitivity(index, query) {
-  const s = state.sens, film = s && s.films[index];
+  const s = state.sensFile, film = s && s.films[index];
   $("sens-note").hidden = !!film;
   const canvas = $("sens");
   if (!film) { drawMap(canvas, [], 101, 101, 1, logHeat, 0); $("s-sens").textContent = ""; return; }
@@ -264,8 +292,11 @@ function drawSensitivity(index, query) {
   let near = 0, far = 0;
   for (let r = 0; r < query; r++) { if (r >= query - 4) near += row[r]; else far += row[r]; }
   const pct = (v) => fix(100 * v, 1) + " %";
-  const stale = state.live && s.update !== state.live.update ? ` (the film shows update ${state.live.update})` : "";
-  $("s-sens").textContent = `weights at update ${s.update}, epoch ${s.epoch}${stale} · newest forecast: ${pct(row[query])} from its own row, ${pct(near)} from the 4 rows before, ${pct(far)} from further back`;
+  const other = state.film && s.epoch !== state.film.epoch ? ` (the nearest saved; the film is at epoch ${state.film.epoch})` : "";
+  const split = row[query] + near + far > 0
+    ? `newest forecast: ${pct(row[query])} from its own row, ${pct(near)} from the 4 rows before, ${pct(far)} from further back`
+    : "the forecast depends on no input yet (the readout starts at zero)";
+  $("s-sens").textContent = `C at epoch ${s.epoch}, update ${s.update}${other} · ${split}`;
 }
 // The input map dimmed, each row blended towards the highlight colour by its level from 0 to 1.
 function drawOverlay(canvas, values, columns, scale, colour, filled, lit) {
@@ -288,7 +319,6 @@ async function drawShowcase(epoch) {
   if (epoch === state.shownEpoch) return;
   state.shown = await getJSON(`/data/${state.run}/evaluation/epoch-${String(epoch).padStart(3, "0")}.json`);
   state.shownEpoch = epoch;
-  $("epoch-shown").textContent = `epoch ${epoch}`;
   $("show-at").textContent = `after epoch ${epoch}, update ${state.shown.update}`;
   const host = $("showcase"); host.innerHTML = "";
   state.shown.showcase.forEach((item, index) => {
@@ -446,9 +476,12 @@ function updateCharts() {
 // ---- polling
 
 async function loadRun(run) {
-  state.run = run; state.live = null; state.liveIndex = undefined; state.liveK = null; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = []; state.contrib = null; state.sens = null;
+  state.run = run; state.liveK = null; state.offset = 0; state.scalars = []; state.moved = {}; state.shownEpoch = null; state.shown = null; state.history = [];
+  state.follow = true; state.epoch = null; state.lastEpoch = null; state.pool = null; state.poolEpochs = null; state.poolCache = new Map();
+  state.film = null; state.sensFile = null; state.member = null; state.poolTicket = (state.poolTicket || 0) + 1;
   $("weights").innerHTML = ""; $("contrib").innerHTML = ""; $("showcase").innerHTML = "";
   state.meta = await getJSON(`/data/${run}/meta.json`);
+  state.pool = await getJSON(`/data/${run}/pool/index.json`).catch(() => null);   // the trajectories the film samples from
   state.xs = Array.from(decode(state.meta.x_sites).data); state.xl = Array.from(decode(state.meta.x_links).data);
   buildDiagram(state.meta); buildCharts(state.meta);
 }
@@ -465,13 +498,11 @@ async function poll() {
       await loadRun(listed[0]); select.value = state.run;
     }
     const run = state.run;
-    const [status, live, weights, index, contrib, sens] = await Promise.all([
-      getJSON(`/data/${run}/status.json`).catch(() => null), getJSON(`/data/${run}/live.json`).catch(() => null),
-      getJSON(`/data/${run}/weights.json`).catch(() => null), getJSON(`/data/${run}/evaluation/index.json`).catch(() => null),
-      getJSON(`/data/${run}/contributions.json`).catch(() => null), getJSON(`/data/${run}/sensitivity.json`).catch(() => null)]);
+    const [status, weights, index, poolEpochs] = await Promise.all([
+      getJSON(`/data/${run}/status.json`).catch(() => null), getJSON(`/data/${run}/weights.json`).catch(() => null),
+      getJSON(`/data/${run}/evaluation/index.json`).catch(() => null), getJSON(`/data/${run}/pool/epochs.json`).catch(() => null)]);
     if (run !== state.run) return;                // the run changed while these were loading
-    state.contrib = contrib;                      // B, rewritten with every film
-    if (sens && (!state.sens || sens.update !== state.sens.update)) state.sens = sens;   // C, every 10 epochs
+    state.poolEpochs = poolEpochs;
     const tail = await fetch(`/api/scalars/${run}?from=${state.offset}`, { cache: "no-store" });
     if (tail.ok) {
       state.offset = Number(tail.headers.get("X-Next-Offset") || state.offset);
@@ -489,30 +520,53 @@ async function poll() {
       $("eta").textContent = status.state === "finished" ? "done" : (status.updates_per_s ? "≤ " + duration((planned - status.update) / status.updates_per_s) : "unknown");
       const lastRow = state.scalars[state.scalars.length - 1]; if (lastRow) $("loss").textContent = sci(lastRow.loss);
     }
-    if (live && live.films) state.live = live;   // the film; tickLive plays it
-    $("live-note").hidden = !(live && !live.films);
+    $("live-note").hidden = !!state.pool;
     if (weights) { state.weights = weights; state.moved = weights.moved || {}; drawWeights(); }
     if (index) {
       state.history = index.history;
       const last = index.history[index.history.length - 1];
       $("score").textContent = last ? fix(last.rollout.validation.score, 4) : "none";
       $("best").textContent = index.best ? `${fix(index.best.score, 4)} at epoch ${index.best.epoch}` : "none";
-      const epochs = index.history.map((x) => x.epoch), slider = $("epoch-slider");
+      const epochs = index.history.map((x) => x.epoch);
       if (epochs.length) {
-        slider.min = epochs[0]; slider.max = epochs[epochs.length - 1];
-        if (state.follow) slider.value = epochs[epochs.length - 1];
-        await drawShowcase(Number(slider.value));
+        state.lastEpoch = epochs[epochs.length - 1];
+        if (state.follow) state.epoch = state.lastEpoch;
+        syncSliders();
+        await drawShowcase(state.epoch);
       }
     }
+    await selectPoolFiles();
     updateCharts();
   } catch (error) { console.warn(error); }
+}
+
+// ---- one chosen epoch for the model, input -> model -> output and exact-history sections
+
+function syncSliders() {
+  if (state.lastEpoch === null) return;
+  const last = state.lastEpoch, chosen = state.follow ? last : Math.min(state.epoch ?? last, last);
+  const filmEpoch = state.film ? state.film.epoch : null;
+  document.querySelectorAll(".epoch-control").forEach((control) => {
+    const range = control.querySelector(".epoch-range");
+    range.min = 0; range.max = last; range.value = chosen;
+    const note = control.dataset.part !== "show" && filmEpoch !== null && filmEpoch !== chosen ? ` · weights from epoch ${filmEpoch}, the nearest saved` : "";
+    control.querySelector(".epoch-label").textContent = `epoch ${chosen}${note}`;
+    control.querySelector(".follow-btn").classList.toggle("on", state.follow);
+  });
+}
+let epochTimer = null;
+function chooseEpoch(epoch) {
+  state.follow = false; state.epoch = epoch; syncSliders();
+  clearTimeout(epochTimer);
+  epochTimer = setTimeout(() => { drawShowcase(epoch); selectPoolFiles(); }, 60);   // once the slider settles
 }
 
 $("run").addEventListener("change", (e) => { state.pinned = true; loadRun(e.target.value).then(poll); });
 $("show-dw").addEventListener("click", () => { state.showChange = true; $("show-dw").classList.add("on"); $("show-w").classList.remove("on"); drawWeights(); });
 $("show-w").addEventListener("click", () => { state.showChange = false; $("show-w").classList.add("on"); $("show-dw").classList.remove("on"); drawWeights(); });
-$("epoch-slider").addEventListener("input", (e) => { state.follow = false; $("follow").classList.remove("on"); drawShowcase(Number(e.target.value)); });
-$("follow").addEventListener("click", () => { state.follow = true; $("follow").classList.add("on"); });
+document.querySelectorAll(".epoch-range").forEach((range) => range.addEventListener("input", (e) => chooseEpoch(Number(e.target.value))));
+document.querySelectorAll(".follow-btn").forEach((button) => button.addEventListener("click", (e) => {
+  e.preventDefault(); state.follow = true; syncSliders(); poll(); }));
 window.addEventListener("resize", () => Object.entries(state.charts).forEach(([id, plot]) => plot.setSize({ width: $(id).clientWidth, height: 220 })));
 setInterval(() => { state.cursor = state.cursor >= 100 ? 1 : state.cursor + 1; drawCuts(); }, CURSOR_FRAME_MS);
 setInterval(tickLive, LIVE_FRAME_MS);

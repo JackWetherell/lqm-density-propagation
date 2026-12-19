@@ -27,14 +27,16 @@
 <main>
 <section>
   <h2>The model <small id="params"></small></h2>
-  <p class="hint">Each box is a stage with the shape of what leaves it. L is the number of visible rows: 101 in training, growing from 2 to 101 in a rollout. The bar under a box is the size of its activations for the row shown below. Click a box to see its weights.</p>
+  <p class="hint">Each box is a stage with the shape of what leaves it. L is the number of visible rows: 101 in training, growing from 2 to 101 in a rollout. The bar under a box is the size of its activations for the row shown below, with the weights of the epoch chosen here. The three epoch sliders on this page move together. Click a box to see its weights.</p>
+  <label class="slider epoch-control" data-part="model">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button></label>
   <div id="diagram"></div>
 </section>
 
 <section>
   <h2>Input → model → output <small id="example"></small></h2>
-  <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units.</p>
-  <p id="live-note" class="hint note" hidden>This run was written before the live view became a film (commit cca4720), so this panel stays empty for it. Pick a later run in the menu above.</p>
+  <p class="hint">A trajectory drawn at random from a pool of training and validation trajectories (two for each driven drive in each split, fixed for the run), played at about twelve rows a second from just before its drive first changes; when it ends another is drawn. The weights are those of the epoch chosen with the slider, the newest when following; dragging it keeps the same trajectory and frame. Weights are saved after every epoch from now on, but runs trained before this keep them every 10 epochs, so the film shows the nearest earlier saved epoch. The model reads every visible row (time runs down) and predicts two rates on the last one. The maps are exactly what the model reads, row by row: density n, current j and total potential v₀ + u, with the preparation row [n₀, 0, v₀] on top. Density runs dark to bright from zero to its peak; elsewhere blue is negative and red positive. Every panel keeps one scale for the whole trajectory, never below 0.01 in its units.</p>
+  <label class="slider epoch-control" data-part="io">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button></label>
+  <p id="live-note" class="hint note" hidden>This run has no pool of films. Write one from its saved checkpoints with monitor/inspect_run.py --run runs/E003/train/&lt;run&gt;.</p>
   <div class="io3">
     <div class="panel">
       <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>
@@ -58,7 +60,6 @@
       <p class="hint small attnote">The input maps again, dimmed, level with the input. Each row is lit by how much it changes the newest row inside the model: the newest row of the block matrices below, added over the blocks (or only the block you clicked), on the same log scale.</p>
       <h4 class="overlay-head">B · Inside the model: what each row takes from earlier rows</h4>
       <div id="contrib"></div>
-      <p id="contrib-note" class="hint note" hidden>No contributions file for this run: it was trained before view B existed. Write one with monitor/inspect_run.py.</p>
       <p class="hint small attnote">One square matrix per block, rows by rows. Down: the row being updated, from the preparation row at the top. Across: the row it reads, from the preparation row on the left to itself on the diagonal. Brightness: how much that block's attention changes the row's internal vector using what it reads from that row (attention weight × value, the four heads added together), as a fraction of the vector's length. Black above the diagonal: no row can read a later one, so only the lower triangle can light up. Rows fill in as the film plays; the lowest lit row is the newest. Log scale, 10⁻⁴ dark to 1 white. Under each block: how much its attention changes the newest row, from all rows together. Click a block to show it alone above.</p>
     </div>
     <div class="panel">
@@ -74,8 +75,8 @@
       <h4 class="overlay-head">C · End to end: what each forecast depends on</h4>
       <canvas id="sens"></canvas>
       <small id="s-sens"></small>
-      <p id="sens-note" class="hint note" hidden>No sensitivity file for this run yet. Training writes one at epoch 0, every 10 epochs and at the end; for runs trained before view C existed, write one with monitor/inspect_run.py.</p>
-      <p class="hint small attnote">Down: the forecast made on each row, level in time with the input. Across: the input row it depends on. Brightness: that row's share of how sensitive the forecast is to its inputs, |∂z<sub>i</sub>/∂x<sub>r</sub>|², with every input in the model's own scaled units. Each row's shares add up to one. B shows what happens inside each block; C shows what actually reaches the output, through all four blocks and their MLPs. Same log scale as B. C is exact but slow, so it is recomputed every 10 epochs and may lag the film's weights.</p>
+      <p id="sens-note" class="hint note" hidden>No C for this run yet. Training leaves it out because it is slow; monitor/inspect_run.py adds it at the saved checkpoints after the run.</p>
+      <p class="hint small attnote">Down: the forecast made on each row, level in time with the input. Across: the input row it depends on. Brightness: that row's share of how sensitive the forecast is to its inputs, |∂z<sub>i</sub>/∂x<sub>r</sub>|², with every input in the model's own scaled units. Each row's shares add up to one. B shows what happens inside each block; C shows what actually reaches the output, through all four blocks and their MLPs. Same log scale as B. C is exact but slow, so it exists only at the saved checkpoints, added after the run; between them it shows the nearest earlier one.</p>
     </div>
   </div>
 </section>
@@ -83,7 +84,7 @@
 <section>
   <h2>Exact history beside autonomous propagation <small id="show-at"></small></h2>
   <p class="hint">Fixed training and validation trajectories after each evaluation. Exact history: every step starts from the solver's state. Autonomous: from rest on the model's own states, the only new input being the potential. Maps run time down and space across, one colour scale per field set by the solver. The line cuts follow a cursor that moves ten frames a second. The step-error charts are logarithmic, with copying, linear and quadratic extrapolation on exact histories as references.</p>
-  <label class="slider">Evaluation <input type="range" id="epoch-slider" min="0" max="0" value="0"> <b id="epoch-shown">none</b> <button id="follow" class="on">follow latest</button> <span id="cursor-at"></span></label>
+  <label class="slider epoch-control" data-part="show">Epoch <input type="range" class="epoch-range" min="0" max="0" value="0"> <b class="epoch-label">none</b> <button class="follow-btn on">follow latest</button> <span id="cursor-at"></span></label>
   <div id="showcase"></div>
 </section>
 

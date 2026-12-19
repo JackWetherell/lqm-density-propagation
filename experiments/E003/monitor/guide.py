@@ -9,8 +9,8 @@ shows, its matrices, its shape and an analogy with a language model.
     .venv/bin/python experiments/E003/monitor/guide.py --monitor http://127.0.0.1:8766 \
         --run e003-lr1e-3-s46 --frame 45 --out vizualisation/E003-monitor-guide.pdf
 
-Needs Google Chrome and a monitor server with a run that has contributions.json and
-sensitivity.json. Uses websocket-client, already in the locked environment.
+Needs Google Chrome and a monitor server with a run that has a pool of films (pool/), with
+view C at the epoch shown if part 7 is to show it. Uses websocket-client, already in the locked environment.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ PARTS = {   # part: CSS selectors whose boxes are joined
 }
 
 
-def shoot(monitor: str, run: str, frame: int, chrome: str, port: int = 9333) -> tuple[bytes, dict]:
+def shoot(monitor: str, run: str, frame: int, chrome: str, member: str | None = None, port: int = 9333) -> tuple[bytes, dict]:
     """Screenshot of the section (PNG bytes, 2x) and each part's box in CSS pixels from the section's corner."""
     import websocket
 
@@ -77,15 +77,19 @@ def shoot(monitor: str, run: str, frame: int, chrome: str, port: int = 9333) -> 
         call("Page.navigate", url=monitor)
         for _ in range(100):
             time.sleep(0.2)
-            if evaluate("typeof state !== 'undefined' && !!(state.live && state.contrib && state.sens)"):
+            if evaluate("typeof state !== 'undefined' && !!(state.pool && state.film)"):
                 break
         else:
-            raise RuntimeError("the page never loaded a film with both views")
+            raise RuntimeError("the page never loaded a pool film")
         evaluate(f"""(async () => {{
             state.pinned = true;
             if (state.run !== {json.dumps(run)}) {{ await loadRun({json.dumps(run)}); await poll(); }}
             for (let i = 1; i < 100000; i++) clearInterval(i);   // stop the film, the cursor and the polling
-            state.liveIndex = 0; drawLive(state.live, 0, {frame});
+            await selectPoolFiles();
+            const wanted = {json.dumps(member)}, members = state.pool.members;
+            const index = wanted === null ? 0 : members.findIndex((m) => m.label === wanted);
+            if (index < 0) throw new Error("no pool member " + wanted + "; the pool has " + members.map((m) => m.label).join(", "));
+            state.member = index; drawLive(poolMember(index), index, {frame});
         }})()""")
         shown = evaluate("document.getElementById('example').textContent")
         if f"interval k = {frame} " not in shown or run not in evaluate("state.run"):
@@ -143,8 +147,7 @@ PARTS_TEXT = [
      "One value per row, length L. LLM: prompt words lit by how much they fed the last token.",
      [("What it shows", "The input maps again, dimmed. Each row r is lit by how much it changes the newest row's "
        "vector inside the model, added over the four blocks (or only the block clicked). Log scale, 10⁻⁴ dark to "
-       "1 white. In this frame the newest row takes about 170 times more from the rows since the drive switched on "
-       "(row 27 onwards, median 7 × 10⁻²) than from the quiet rows before (4 × 10⁻⁴)."),
+       "1 white."),
       ("In matrices", "The newest row of the block matrices of part 4, added over blocks: Σ_b B_b[k+1, r]. Each "
        "value is the length of the piece c(k+1 ← r) that attention moves from row r into the newest row, over the "
        "length of the newest row's vector entering that block."),
@@ -360,7 +363,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--monitor", default="http://127.0.0.1:8766/")
     parser.add_argument("--run", default="e003-lr1e-3-s46")
-    parser.add_argument("--frame", type=int, default=45, help="Interval k of the first live trajectory to show")
+    parser.add_argument("--frame", type=int, default=45, help="Interval k of the trajectory to show")
+    parser.add_argument("--member", default=None, help="Label of the pool trajectory to show, such as 'V1A001 D'; the first by default")
     parser.add_argument("--chrome", default=shutil.which("google-chrome-stable") or "google-chrome")
     parser.add_argument("--work", type=Path, required=True, help="Directory for the screenshot, part boxes and crops")
     parser.add_argument("--reuse", action="store_true", help="Lay out the PDF from an earlier screenshot in --work")
@@ -368,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     args.work.mkdir(parents=True, exist_ok=True)
     if not args.reuse:
-        png, layout = shoot(args.monitor, args.run, args.frame, args.chrome)
+        png, layout = shoot(args.monitor, args.run, args.frame, args.chrome, args.member)
         (args.work / "section.png").write_bytes(png)
         (args.work / "layout.json").write_text(json.dumps(layout, indent=1))
     layout = json.loads((args.work / "layout.json").read_text())
