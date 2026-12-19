@@ -4,7 +4,7 @@ Lab report for run e003-001, prepared by Claude (lead developer) for Jack Wether
 
 ## Result
 
-A causal transformer that reads the whole history of density, link current and applied potential, and predicts the two rates of change, propagates both fields from the ground state for 100 steps (10 a.u.) on 36 unseen static potentials far better than a frozen state. Pooled over five seeds, the median over validation families is R_n = 0.111 [0.095, 0.128] and R_j = 0.143 [0.114, 0.162], where a frozen state scores 1 (95 % intervals from 10,000 resamples of whole families within well classes). Every seed beats the frozen state in both fields under the rule frozen before training. The current sets the checkpoint score in every seed.
+A causal transformer that reads the whole history of density, link current and applied potential, and predicts the two rates of change, propagates both fields from the ground state for 100 steps (10 a.u.) on 36 unseen static potentials far better than a frozen state. Pooled over five seeds, the median over validation families is R_n = 0.111 [0.095, 0.128] and R_j = 0.143 [0.114, 0.162], where a frozen state scores 1 (95 % intervals from 10,000 resamples of whole families within well classes). Every seed beats the frozen state in both fields under the rule frozen before training, at its 'useful' level (below 0.5); only two single seeds reach 'strong' (below 0.1) in the density. The learning rate and the checkpoint epoch were both chosen on validation, and the pooled interval holds the seeds fixed. The current sets the checkpoint score.
 
 | Measure (validation unless stated) | Density n | Current j |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The brief (experiments/E003/brief.md) and Jack's approved plan (plan.md) fixed t
 | Independent scorer (claude-numerics-model) | agrees with e3_score to 1.1e-14; 4 findings fixed | e3_score_independent.py |
 | Independent causality tests (claude-model) | pass; 32 of 33 planted faults caught | test_e3_causality.py |
 | Evaluation reproduces training's scores | bit for bit on all 10 checkpoints | metrics.json |
-| Review of this evaluation | pending | review/e3_review.md |
+| Review of this evaluation | claude-numerics-model: headline numbers and verdict sound; all numbers recomputed independently from the saved states agree to 6e-16, flag counts exactly; accounting as specified; flags qualified | review/e3_review.md |
 | Clean-clone repeat of a training run | seed 43 retrained and re-evaluated in a clean clone of b67fc98 by claude-repro: every number of the 101-evaluation history and all 61 weight tensors of the best checkpoint bit-identical; evaluation files byte-identical; same verdict | STATE.md |
 
 The seven runs were made at revisions e08cc64 to ed55ad7. Between those revisions only the monitor's page and writer changed (made while the runs went on, at Jack's request); the writer only reads the model, and a test shows training is bit for bit the same with it on or off.
@@ -138,7 +138,7 @@ Stability: a perturbation of relative size 1e-3 at 10 steps after the second swi
 | Continuity residual above 10 times the solver's | 151 to 166 | 180 |
 | Median continuity ratio to the solver | 63.858 to 67.336 | 933.533 to 1130.751 |
 
-The largest particle-number error is 2.4e-3, well inside its flag. The continuity residual is the clearest physical failure: the predicted density and current do not satisfy the lattice continuity equation to anything like the solver's finite-step level, although the training data does. Under the frozen tail level the tails hold 70% of sites, so the tail flags fire on every trajectory, including Z; the split at 1e-3 of the peak puts most of the box in the tails, and whether that is the split intended is a question for Jack.
+The largest particle-number error is 2.4e-3, well inside its flag. The continuity residual is the clearest physical failure: the predicted density and current do not satisfy the lattice continuity equation to anything like the solver's finite-step level, although the training data does. Under the frozen tail level the tails hold 70% of sites, so the tail flags fire on every trajectory, including Z; the split at 1e-3 of the peak puts most of the box in the tails, and whether that is the split intended is a question for Jack. The continuity flags also fire by construction: on Z the solver's residual is round-off, so any model exceeds ten times it, and in the bulk the model's residual (about 0.15 s_n) against the solver's quadrature residual (about 0.004 s_n) is what a rate error of about ten per cent implies. The reviewer reads these flags as a measure of how far continuity is learnt overall, not as isolated failures, and proposes, as written after the results, to report tail violations as fractions and to exclude Z from the continuity ratio.
 
 ![Physical diagnostics of the autonomous rollouts, bulk and tails.](figures/physical.png)
 

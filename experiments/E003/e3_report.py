@@ -143,7 +143,9 @@ def build(metrics: dict, evidence: dict) -> Document:
           f"the median over validation families is R_n = {interval(pooled['interval_R_n'])} and "
           f"R_j = {interval(pooled['interval_R_j'])}, where a frozen state scores 1 (95 % intervals from "
           "10,000 resamples of whole families within well classes). Every seed beats the frozen state in both "
-          "fields under the rule frozen before training. The current sets the checkpoint score in every seed.")
+          "fields under the rule frozen before training, at its 'useful' level (below 0.5); only two single seeds "
+          "reach 'strong' (below 0.1) in the density. The learning rate and the checkpoint epoch were both chosen "
+          "on validation, and the pooled interval holds the seeds fixed. The current sets the checkpoint score.")
     doc.table(["Measure (validation unless stated)", "Density n", "Current j"], [
         ["Pooled median R, 95 % interval", interval(pooled["interval_R_n"]), interval(pooled["interval_R_j"])],
         ["Median R per seed (5 seeds)", span(pooled["seed_medians"]["n"]), span(pooled["seed_medians"]["j"])],
@@ -305,7 +307,12 @@ def build(metrics: dict, evidence: dict) -> Document:
           "finite-step level, although the training data does. Under the frozen tail level the tails hold "
           f"{best[SEEDS[0]]['physical']['tail_share']['sites']:.0%} of sites, so the tail flags fire on every "
           "trajectory, including Z; the split at 1e-3 of the peak puts most of the box in the tails, and "
-          "whether that is the split intended is a question for Jack.")
+          "whether that is the split intended is a question for Jack. The continuity flags also fire by "
+          "construction: on Z the solver's residual is round-off, so any model exceeds ten times it, and in the "
+          "bulk the model's residual (about 0.15 s_n) against the solver's quadrature residual (about 0.004 s_n) "
+          "is what a rate error of about ten per cent implies. The reviewer reads these flags as a measure of "
+          "how far continuity is learnt overall, not as isolated failures, and proposes, as written after the "
+          "results, to report tail violations as fractions and to exclude Z from the continuity ratio.")
     doc.figure("physical.png", "Physical diagnostics of the autonomous rollouts, bulk and tails.")
 
     doc.h(2, "7. Representative and worst trajectories")
