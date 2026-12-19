@@ -410,8 +410,9 @@ def summarise(result: dict) -> str:
     """Markdown tables of held and missed counts by split. Test: counts only."""
     lines = ["| Guard | Frozen | Train held | Validation held | Test pass / fail |",
              "| --- | --- | --- | --- | --- |"]
-    keys = sorted({k for g in result["values"].values() for k in g}
-                  | set(result["test_pass_fail"]))
+    ruled = set(pass_rules("single")) | set(pass_rules("symmetric"))
+    keys = sorted(({k for g in result["values"].values() for k in g}
+                   | set(result["test_pass_fail"])) & ruled)
     for key in keys:
         cells = []
         frozen = ""
