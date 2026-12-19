@@ -202,11 +202,12 @@ function drawAttention(attention, query) {
     div.addEventListener("click", () => { state.attBlock = state.attBlock === i ? null : i; markAttBlock(); });
   });
   markAttBlock();
+  // one column per head, rows running down from the preparation row like the input maps
   attention.forEach((item, b) => {
     if (!item._d) item._d = decode(item).data;
-    const [heads, L] = item.shape, strip = new Float32Array(heads * 101);
-    for (let h = 0; h < heads; h++) for (let r = 0; r <= query; r++) strip[h * 101 + r] = item._d[(h * L + query) * L + r];
-    drawMap($("att-block" + b).querySelector("canvas"), strip, heads, 101, 255, heatColour);
+    const [heads, L] = item.shape, strip = new Float32Array(101 * heads);
+    for (let h = 0; h < heads; h++) for (let r = 0; r <= query; r++) strip[r * heads + h] = item._d[(h * L + query) * L + r];
+    drawMap($("att-block" + b).querySelector("canvas"), strip, 101, heads, 255, heatColour, query + 1);
   });
 }
 function markAttBlock() {

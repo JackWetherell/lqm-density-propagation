@@ -49,10 +49,10 @@
     </div>
     <div class="panel middle">
       <h4>Attention of the newest row</h4>
-      <p class="hint small">Each strip is one head; left is the preparation row, right is the newest row. Brighter means more weight on that row, scaled per head to its largest weight.</p>
       <div id="attention"></div>
+      <p class="hint small attnote">Each column is one head; rows run down from the preparation row to the newest row, level with the input. Brighter means more weight on that row, scaled per head to its largest weight. Click a block to show only its heads in the overlay below; click it again for all blocks.</p>
       <h4 class="overlay-head">Total attention over the input</h4>
-      <p class="hint small">The input maps again, dimmed, with each row lit by the attention the newest row pays to it, summed over heads and scaled to the brightest row. Attention picks whole rows, so a row is lit across all three fields. Click a block above to show only its heads; click it again for all blocks.</p>
+      <p class="hint small">The input maps again, dimmed, with each row lit by the attention the newest row pays to it, summed over heads and scaled to the brightest row. Attention picks whole rows, so a row is lit across all three fields.</p>
       <div class="maps3">
         <figure><figcaption>n</figcaption><canvas id="a-n"></canvas></figure>
         <figure><figcaption>j</figcaption><canvas id="a-j"></canvas></figure>

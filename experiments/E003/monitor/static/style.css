@@ -71,10 +71,12 @@ i.solver { background: var(--ink); } i.model { background: var(--orange); } i.re
 .rowstrip { display: grid; grid-template-columns: 128fr 127fr 128fr; gap: 3px; }
 .rowstrip canvas { height: 22px; }
 .hint.small { font-size: 11.5px; margin: 0 0 8px; }
-#attention { display: grid; gap: 8px; }
-.attrow b { font-size: 11.5px; color: var(--muted); font-weight: 600; } .attrow canvas { height: 46px; }
-.attrow { cursor: pointer; border-radius: 6px; padding: 2px 4px; border: 1px solid transparent; }
-.attrow:hover { border-color: var(--line); } .attrow.selected { border-color: var(--aqua); } .attrow.selected b { color: var(--aqua); }
+#attention { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+/* label and canvas sized like the input maps' figcaption and canvas, so rows line up across the panels */
+.attrow { cursor: pointer; }
+.attrow b { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-bottom: 4px; } .attrow canvas { height: 300px; }
+.attrow:hover b { color: var(--ink); } .attrow.selected b { color: var(--aqua); } .attrow.selected canvas { outline: 1px solid var(--aqua); outline-offset: 1px; }
+.attnote { margin-top: 8px; }
 .overlay-head { margin-top: 16px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .panel canvas.plot { height: 120px; }
