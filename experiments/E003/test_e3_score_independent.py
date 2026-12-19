@@ -556,9 +556,7 @@ def test_my_reading_of_the_findings_cases():
     assert si.physical_diagnostics(shifted, j, n, j, DX_BOHR, H_AU, TAIL)["number_error"] < 1e-13
 
 
-@pytest.mark.xfail(strict=True, reason="Finding 1: e3_score.physical returns NaN, not inf, for a "
-                   "prediction holding NaN, so a level test such as number_error > 1e-2 is False "
-                   "and the failed trajectory raises no physical flag")
+# Finding 1 of claude-numerics-model, a strict xfail until e3_score was fixed on 2026-12-19.
 def test_finding_1_nan_prediction_must_not_read_as_physically_clean():
     n, j = _one_trajectory()
     pred_n = n.copy()
@@ -568,9 +566,7 @@ def test_finding_1_nan_prediction_must_not_read_as_physically_clean():
     assert out["negative_mass_bulk"][0] > THRESHOLDS["negative_mass"]
 
 
-@pytest.mark.xfail(strict=True, reason="Finding 2: e3_score.selection_score raises when a family "
-                   "has no resolved density but returns a score when it has no resolved current, "
-                   "because Python's max(x, nan) is x and max(nan, x) is nan")
+# Finding 2 of claude-numerics-model, a strict xfail until e3_score was fixed on 2026-12-19.
 def test_finding_2_unresolved_field_is_treated_alike_in_both_fields():
     n, j = _one_trajectory()
 
@@ -587,9 +583,7 @@ def test_finding_2_unresolved_field_is_treated_alike_in_both_fields():
     assert no_density[0] == no_current[0]
 
 
-@pytest.mark.xfail(strict=True, reason="Finding 3 (convention): e3_score.ratio scores R = inf when "
-                   "only frame 0 of the prediction is non-finite; the definition sums k = 1..K, "
-                   "where this prediction is exact")
+# Finding 3 of claude-numerics-model, a strict xfail until e3_score was fixed on 2026-12-19.
 def test_finding_3_frame_zero_is_not_part_of_R():
     n, _ = _one_trajectory()
     start = n.copy()
@@ -597,9 +591,7 @@ def test_finding_3_frame_zero_is_not_part_of_R():
     assert S.ratio(start[None], n[None], RMIN)["R"][0] == 0.0
 
 
-@pytest.mark.xfail(strict=True, reason="Finding 4 (convention): e3_score.physical takes its maxima "
-                   "and counts over frames 0..K, so the given frame 0 enters the number error, the "
-                   "negative mass and the feasibility count of the predicted states")
+# Finding 4 of claude-numerics-model, a strict xfail until e3_score was fixed on 2026-12-19.
 def test_finding_4_physical_diagnostics_cover_predicted_frames_only():
     n, j = _one_trajectory()
     shifted = n.copy()

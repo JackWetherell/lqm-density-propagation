@@ -60,7 +60,7 @@ class Settings:
     precision: str = "float32"
     train_rollout_every: int = 5
     checkpoint_every: int = 10
-    resolved_min: float = 1e-8
+    resolved_min: float = 1e-4   # frozen in review/e3_thresholds.json
     tail_level: float = 1e-3
     dx_bohr: float = 0.2
 

@@ -40,7 +40,7 @@ def ratio(pred: np.ndarray, ref: np.ndarray, resolved_min: float) -> dict[str, n
     pred, ref = np.asarray(pred, np.float64), np.asarray(ref, np.float64)
     if pred.shape != ref.shape or pred.ndim != 3:
         raise ValueError(f"Shapes {pred.shape} and {ref.shape} must agree and be (T, K + 1, d)")
-    finite = np.isfinite(pred).all(axis=(1, 2))
+    finite = np.isfinite(pred[:, 1:]).all(axis=(1, 2))   # frame 0 is given, not predicted
     numerator = np.where(finite, one_norm_errors(pred, ref)[:, 1:].sum(axis=1), np.inf)
     denominator = one_norm_errors(ref, ref[:, :1])[:, 1:].sum(axis=1)
     resolved = denominator >= resolved_min
@@ -73,7 +73,8 @@ def selection_score(scores: dict[str, dict], families: Sequence[str], drives: Se
     mean_n = family_means(scores["n"]["R"], families, drives)
     mean_j = family_means(scores["j"]["R"], families, drives)
     ids = list(mean_n)
-    worse = np.array([max(mean_n[f], mean_j[f]) for f in ids])
+    # np.maximum propagates NaN from either field, where Python's max(x, nan) would return x
+    worse = np.maximum(np.array([mean_n[f] for f in ids]), np.array([mean_j[f] for f in ids]))
     if np.isnan(worse).any():
         raise ValueError("A family has no resolved driven trajectory in one field")
     return {"score": float(np.median(worse)),
@@ -158,27 +159,34 @@ def physical(n: np.ndarray, j: np.ndarray, n_ref: np.ndarray, h_au: float, dx_bo
     """Per trajectory physical diagnostics of states (T, K+1, ...), bulk and tails apart.
 
     The tail masks come from the reference density at each frame, so the split is the same
-    for every model evaluated on that trajectory.
+    for every model evaluated on that trajectory. Number, negative mass and feasibility cover
+    the predicted frames 1 ... K; frame 0 is given. The continuity residual covers every step,
+    the first included. A trajectory with any non-finite predicted value has every diagnostic
+    set to infinity, so it can never read as physically clean (claude-numerics-model, F1).
     """
     n, j, n_ref = (np.asarray(a, np.float64) for a in (n, j, n_ref))
     sites, links = tail_masks(n_ref, tail_level)
-    negative = np.clip(-n, 0.0, None) * dx_bohr
-    excess = dx_bohr**2 * j**2 - n[..., :-1] * n[..., 1:]
-    violated = excess > 0
+    bad = ~(np.isfinite(n[..., 1:, :]).all(axis=(-1, -2)) & np.isfinite(j[..., 1:, :]).all(axis=(-1, -2)))
+    pn, pj, ps, pl = n[..., 1:, :], j[..., 1:, :], sites[..., 1:, :], links[..., 1:, :]
+    negative = np.clip(-pn, 0.0, None) * dx_bohr
+    violated = dx_bohr**2 * pj**2 - pn[..., :-1] * pn[..., 1:] > 0
     residual = continuity_residual(n, j, h_au, dx_bohr)
     mid_sites = sites[..., 1:, :] | sites[..., :-1, :]
     with np.errstate(invalid="ignore"):
         out = {
-            "number_error": np.abs(dx_bohr * n.sum(axis=-1) - 1.0).max(axis=-1),
-            "negative_mass_bulk": (negative * ~sites).sum(axis=-1).max(axis=-1),
-            "negative_mass_tail": (negative * sites).sum(axis=-1).max(axis=-1),
-            "feasibility_violations_bulk": (violated & ~links).sum(axis=(-1, -2)),
-            "feasibility_violations_tail": (violated & links).sum(axis=(-1, -2)),
+            "number_error": np.abs(dx_bohr * pn.sum(axis=-1) - 1.0).max(axis=-1),
+            "negative_mass_bulk": (negative * ~ps).sum(axis=-1).max(axis=-1),
+            "negative_mass_tail": (negative * ps).sum(axis=-1).max(axis=-1),
+            "feasibility_violations_bulk": (violated & ~pl).sum(axis=(-1, -2)).astype(np.float64),
+            "feasibility_violations_tail": (violated & pl).sum(axis=(-1, -2)).astype(np.float64),
             "continuity_rms_bulk": np.sqrt(np.nanmean(np.where(~mid_sites, residual, np.nan) ** 2, axis=(-1, -2))),
             "continuity_rms_tail": np.sqrt(np.nanmean(np.where(mid_sites, residual, np.nan) ** 2, axis=(-1, -2))),
             "left_population": dx_bohr * n[..., X_SITES < 0].sum(axis=-1),
             "central_current": j[..., CENTRAL_LINK],
         }
+    for key in ("number_error", "negative_mass_bulk", "negative_mass_tail", "feasibility_violations_bulk",
+                "feasibility_violations_tail", "continuity_rms_bulk", "continuity_rms_tail"):
+        out[key] = np.where(bad, np.inf, out[key])
     return out
 
 

@@ -83,3 +83,11 @@ Entry of 2026-12-19 (UTC). Methods, pitfalls and costs only. See also
   hundred archives of a few megabytes took under half a CPU-minute cold and about ten seconds
   warm.
 - My guess of where a round-off residual peaks missed again. Give such guesses low weight.
+
+## Added 2026-12-19 (E003)
+
+- Python's `max(x, nan)` returns x but `max(nan, x)` returns nan; `nanmean` silently drops NaN predictions from a region. Map non-finite values to infinity before comparing with a level.
+- For each disagreement with a reviewed code, write a strict xfail asserting only on that code, keep my side of the case in a separate passing test, and confirm the failure reason with `--runxfail`.
+- Running mutants of the other code through agreement tests finds their blind spots: perturbations that keep frame 0 exact, drifts of one sign and data without exact ties cannot see frame-0, abs and `>=` faults. Add a shifted frame 0, drifts of both signs, and a dyadic tie.
+- When predicting the smallest response to a local drive, ask where the drive acts relative to where the density sits.
+- The sharp data-alignment guard is "the first change above round-off is at the onset interval", per field; a globally normalised continuity residual separates a one-frame shift only weakly.

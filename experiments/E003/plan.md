@@ -14,6 +14,11 @@ Jack approved this plan on 18 December 2026 ("Proceed with E003 as proposed"), w
 - Update the monitor accordingly, in particular its input, model and output section.
 - Autonomous propagation on the model's own predictions, as an integrator, is the property under test. Training with rollouts is a later question.
 
+## Errata
+
+- **2026-12-19.** Section 2 says the driven training denominators are at least 9. That came from P trajectories only. Over all driven training trajectories the smallest are 1.45 (density, `V1A017.1e.v2h100.L`) and 0.90 (current, `V1A033.1e.v2h100.L`): L and D in asymmetric double wells, where the bump sits beside a well that holds little density (found by `claude-numerics-model`). Z denominators are at most 2.4 × 10⁻¹¹. The reviewer froze `resolved_min` at 10⁻⁴, not the 10⁻⁸ proposed here; both classify Dataset v2 identically. Frozen values: [review/e3_thresholds.json](review/e3_thresholds.json).
+- **2026-12-19.** Section 3 says the switch rows are about 1 % of the loss. On the training set they are 0.6 % of the density loss and 6.8 % of the current loss under copying, because the onset current rate is the peak force.
+
 The gates of section 1 still apply: data generation (G2), the measured runs (G3), any follow-up (G4) and the sealed test benchmark (G5) each wait for Jack's go-ahead.
 
 ## 1. One-page summary
