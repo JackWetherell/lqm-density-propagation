@@ -24,6 +24,7 @@ Conventions (frozen in `review/e3_predictions.md`, section 1):
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 
@@ -36,8 +37,11 @@ FIELDS = ("n", "j")
 
 
 def _fsum(values: np.ndarray) -> float:
-    """Correctly rounded sum of every element of a float64 array."""
-    return math.fsum(np.asarray(values, dtype=np.float64).ravel().tolist())
+    """Correctly rounded sum of every element of a float64 array, read in bounded chunks."""
+    flat = np.asarray(values, dtype=np.float64).ravel()
+    step = 1 << 20
+    chunks = (flat[i:i + step].tolist() for i in range(0, flat.size, step))
+    return math.fsum(itertools.chain.from_iterable(chunks))
 
 
 def _finite(a: np.ndarray) -> bool:
@@ -159,7 +163,7 @@ def family_worst(entry: dict) -> float:
 
 
 def median(values: Sequence[float]) -> float:
-    """Median by sorting; +inf sorts last, NaN is not allowed. Even count: mean of the middle two."""
+    """Median by sorting; +inf sorts last and NaN is refused; even count: mean of the middle two."""
     vals = sorted(values)
     if not vals:
         return math.nan
@@ -337,7 +341,9 @@ def site_divergence(j_link: np.ndarray, dx_bohr: float) -> np.ndarray:
     return (padded[..., 1:] - padded[..., :-1]) / dx_bohr
 
 
-def continuity_residual(n: np.ndarray, j_link: np.ndarray, h_au: float, dx_bohr: float) -> np.ndarray:
+def continuity_residual(
+    n: np.ndarray, j_link: np.ndarray, h_au: float, dx_bohr: float
+) -> np.ndarray:
     """Trapezoid residual (n_{k+1} - n_k)/h + D_x((j_k + j_{k+1})/2), shape (frames - 1, 128)."""
     n = np.asarray(n, dtype=np.float64)
     j_link = np.asarray(j_link, dtype=np.float64)
@@ -416,7 +422,8 @@ def physical_diagnostics(
         "all": int(np.sum(violated)),
     }
     feasibility_excess = {}
-    for r, mask in (("bulk", violated & ~link_tail), ("tail", violated & link_tail), ("all", violated)):
+    masks = (("bulk", violated & ~link_tail), ("tail", violated & link_tail), ("all", violated))
+    for r, mask in masks:
         feasibility_excess[r] = float(excess[mask].max()) if mask.any() else 0.0
     cont_tail = site_tail[:-1] | site_tail[1:]
     c_model = _region_sum(np.abs(continuity_residual(pred_n, pred_j, h_au, dx_bohr)), cont_tail)
