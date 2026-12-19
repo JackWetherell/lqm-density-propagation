@@ -257,3 +257,18 @@ def test_rollout_from_exact_prefix_is_used_for_branches_not_solver_states_after_
     same = R.branches(model, validation.n[i], validation.j[i], validation.v0[i], validation.u[i],
                       validation.u[i], b.branch_frame, 8)
     assert torch.equal(same["n_actual"], same["n_alternative"])
+
+
+def test_weight_decay_applies_to_matrices_only():
+    model = M.Model(SMALL, SCALES, H)
+    groups = T.optimiser(model, T.Settings()).param_groups
+    decayed = {id(p) for p in groups[0]["params"]}
+    assert groups[0]["weight_decay"] == 0.01 and groups[1]["weight_decay"] == 0.0
+    for name, p in model.named_parameters():
+        assert (id(p) in decayed) == (p.ndim >= 2), name
+    assert id(model.marker) not in decayed and id(model.readout.bias) not in decayed
+
+
+def test_summaries_keep_absent_and_nonfinite_values_apart():
+    out = T.summarise(np.array([0.5, np.nan, np.inf, 1.5]))
+    assert out == {"median": 1.5, "max": 1.5, "nonfinite": 1, "absent": 1}

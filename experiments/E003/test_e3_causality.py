@@ -545,12 +545,7 @@ def test_exact_normalised_rates_reconstruct_the_solver_states():
         assert_reconstructs(swapped, n, j)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "e3_train.train builds the model with Model(...).to(device=device, dtype=dtype), which rounds "
-    "the float64 buffers h_au, s_n, s_j and sigma_* to float32; casting them back to float64 "
-    "afterwards keeps the rounded values (h_au 0.10000000149011612, s_n 0.004800000227987766). "
-    "The checkpoint's buffers then differ from its own state['scales'], and exact rates miss the "
-    "solver state by a relative 6.2e-8 of each density increment. Finding for the lead."))
+# Was a strict xfail (finding F1 of claude-model), fixed in e3_train.train on 2026-12-19.
 @NO_TAILS
 def test_a_training_checkpoint_keeps_the_scales_and_step_it_was_given(tmp_path):
     n, j, v0, u = trajectory(batch=2, intervals=6, seed=13)

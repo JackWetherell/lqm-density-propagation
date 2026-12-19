@@ -154,11 +154,17 @@ def exact_record(model: Model, split: Split) -> dict:
 
 
 def summarise(values: np.ndarray) -> dict[str, float]:
+    """Median over present values, largest finite value, and counts of infinite and absent ones.
+
+    NaN marks an absent value (an unresolved ratio, or a trajectory without tail sites) and is left
+    out of the median. Infinity marks a non-finite prediction and stays in the median.
+    """
     values = np.asarray(values, np.float64)
+    present = values[~np.isnan(values)]
     finite = values[np.isfinite(values)]
-    return {"median": float(np.median(values)) if values.size else float("nan"),
+    return {"median": float(np.median(present)) if present.size else float("nan"),
             "max": float(finite.max()) if finite.size else float("nan"),
-            "nonfinite": int((~np.isfinite(values)).sum())}
+            "nonfinite": int(np.isinf(values).sum()), "absent": int(np.isnan(values).sum())}
 
 
 def rollout_record(model: Model, split: Split, settings: Settings, h_au: float) -> tuple[dict, np.ndarray, np.ndarray]:
@@ -251,8 +257,11 @@ def train(settings: Settings, scales: dict[str, float], h_au: float, training: S
 
     torch.manual_seed(settings.seed)
     model = Model(settings.model, scales, h_au).to(device=device, dtype=dtype)
-    for name in ("sigma_n", "sigma_j", "sigma_v", "s_n", "s_j", "h_au"):
-        setattr(model, name, getattr(model, name).to(torch.float64))
+    # `.to(dtype=...)` casts float64 buffers too, and casting back cannot restore the lost bits,
+    # so the scales and the step are set again from their source values (claude-model, F1).
+    for name in ("sigma_n", "sigma_j", "sigma_v", "s_n", "s_j"):
+        setattr(model, name, torch.tensor(float(scales[name]), dtype=torch.float64, device=device))
+    model.h_au = torch.tensor(float(h_au), dtype=torch.float64, device=device)
     optim = optimiser(model, settings)
     count = training.rows.shape[0]
     per_epoch = count // settings.batch_trajectories

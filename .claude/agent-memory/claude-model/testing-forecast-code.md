@@ -54,3 +54,12 @@ metadata:
 
 - The branch head moved three commits during the task, because the lead committed other workers' files. The base commit in a task is where the work started, not a promise. Re-run the test command last and report the head it ran at.
 - Editing my own files through a script instead of the Edit tool makes the harness report them as changed on disk. Check line counts against the edit before going on.
+
+## Added 2026-12-19 (E003)
+
+- Monkeypatching a function the model calls inside `forward` (`causal_mask`, `apply_rope`) plants an unmasked attention, a mask built from positions, or rotation of queries only, without editing the code under test.
+- `register_forward_pre_hook` records each call's rows and positions inside a rollout; compare each bitwise with the data layer's builder on the generated prefix.
+- PyTorch 2.16.0 SDPA on CPU: perturbations that keep the shape leave earlier rows bitwise equal in float32; different sequence lengths do not (about 2e-6 in float32, 4e-15 in float64), so compare truncated passes in float64 with a tolerance.
+- An untrained model with a zero readout hides row-alignment faults; give the readout non-zero weights in cross-checks.
+- Planted faults in another author's modules: copy their modules and your tests to scratch and point PYTHONPATH at the originals for the rest; pytest prepends the test directory, so the copies win.
+- `np.errstate` does not silence `nanmean`'s "Mean of empty slice"; use `pytest.mark.filterwarnings` with the message.
