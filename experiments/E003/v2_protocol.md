@@ -67,7 +67,9 @@ Every check is run on all 1,200 trajectories. Test families receive pass or fail
 | Stationarity | Z drift within tolerance | |
 | Timing | P and D equal Z through frame A and first differ at A + 1; C and L differ from Z at frame 1 | One-row shift |
 | Delay identities | P for A ≤ k ≤ J equals C delayed by A frames; D for A ≤ k ≤ J equals L delayed | |
-| No state on disk | Every array in every archive is real; the run directory holds only the expected files | |
+| Diagnostics | `norm2`, `X`, `X2`, `N_left` equal their recomputation from `n`; `E_int` is zero; `E_kin` conserves the interval Hamiltonian's energy across each interval and gives the ground-state eigenvalue at frame 0; all within 1e-10 | `E_kin` shifted by 1 Ha, `X` sign-flipped |
+| No state on disk | Every array in every archive is real, and the screen of E001's `validate` flags no file | |
+| Layout | The run directory holds exactly `record.json`, `log.txt` and the manifest's archives, and every archive carries the run's ID | A stray array, an archive outside the manifest, an archive of another run |
 | Recorded, not judged | Trapezoid continuity residual of the reference, `(n_{k+1} - n_k)/h + D_x((j_k + j_{k+1})/2)`, as the level a model is compared with | |
 
 **Tolerances.** Frozen by `claude-numerics` from the equations before any trajectory existed, in [review/v2_predictions.md](review/v2_predictions.md) (SHA-256 `a08b788b2d609859ff5bfc091708599731a55816fd4df04a6f2091ad9f4e1703`). All absolute, float64.
@@ -83,6 +85,6 @@ Every check is run on all 1,200 trajectories. Test families receive pass or fail
 | Delay identities on the run's own arrays (A ≤ k ≤ J only) | 1e-10 |
 | First frame after a switch must differ from Z in the current by more than | 1e-8 (the lead's, 100 times the current tolerance) |
 
-The reviewer's further guards (first-step and second-switch response ratios, continuity ratio, energy inequalities) are part of its review, not of this check.
+The reviewer's further guards (first-step and second-switch response ratios, continuity ratio, energy inequalities) are part of its review, not of this check. The diagnostics and layout checks were added after the reviewer's review ([review/v2_review.md](review/v2_review.md), section 5.3) found that the first check (`check-001`) did not read the stored diagnostics, hold the file set, or record its provenance. `check-002` is the first check with them.
 
 **Finite-box sensitivity.** Reported by drive and field as the distance to the wider boxes as a share of the response. The closed box at ±12.9 bohr is the system by design, so this is context for the model error and decides nothing.

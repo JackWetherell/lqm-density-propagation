@@ -23,6 +23,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import scipy
+import scipy.linalg
 
 HERE = Path(__file__).resolve().parent
 if str(HERE.parent / "E001") not in sys.path:
@@ -35,7 +37,9 @@ log = logging.getLogger(__name__)
 DX_BOHR = 0.2
 DRIVES = ("Z", "C", "P", "L", "D")
 CHECKS = ("integrity", "grid_and_drive", "two_routes", "number", "initial_state", "stationarity",
-          "timing", "delay_identities", "no_state_on_disk")
+          "timing", "delay_identities", "diagnostics", "no_state_on_disk", "layout")
+VALUE_CHECKS = tuple(c for c in CHECKS if c not in ("integrity", "no_state_on_disk", "layout"))
+LAYOUT = ("record.json", "log.txt")
 TABLE_COLUMNS = ("ordinal", "id", "class", "split", "s", "A", "J", "a_au", "b_au",
                  "slope_ha_per_bohr", "c_right_bohr", "c_left_bohr")
 
@@ -50,6 +54,8 @@ TOLERANCES: dict[str, float | None] = {
     "initial_current_abs": 1e-14,  # max |j_0|, and frame 0 common to the five drives
     "z_drift_abs": 1e-10,        # max_k max_i |n_k - n_0| under Z
     "identity_abs": 1e-10,       # delay identities on the run's own arrays
+    # Added after the reviewer's review (review/v2_review.md, section 5.3), at the reviewer's 1e-10:
+    "diagnostics_abs": 1e-10,    # stored norm2, X, X2, N_left, E_kin identities, E_int = 0
     # The lead's, not the reviewer's: the first frame after a switch must differ from Z by more
     # than 100 times the two-route current tolerance, so a departure is never rounding.
     "onset_min": 1e-8,
@@ -93,10 +99,38 @@ def load(path: Path) -> dict[str, np.ndarray]:
         return {key: archive[key] for key in archive.files}
 
 
+def ground_energy(x: np.ndarray, v0: np.ndarray) -> float:
+    """Lowest eigenvalue of the three-point lattice Hamiltonian T + diag(v0), hartree."""
+    dx = float(x[1] - x[0])
+    return float(scipy.linalg.eigh_tridiagonal(1.0 / dx**2 + v0, np.full(x.size - 1, -0.5 / dx**2),
+                                               eigvals_only=True, select="i", select_range=(0, 0))[0])
+
+
+def diagnostics_errors(a: dict, e0: float) -> dict[str, float]:
+    """Largest error of each stored diagnostic against what the stored density and potentials imply.
+
+    norm2, X, X2 and N_left are recomputed from n. E_int must be zero for one electron. E_kin is
+    held by two exact identities: the energy of the interval Hamiltonian T + v0 + u_k is the same
+    at t_k and t_{k+1}, and at frame 0 the total energy is the ground-state eigenvalue.
+    """
+    x, n, dx = a["x"], a["n"], DX_BOHR
+    v = a["v0"][None, :] + a["u"]                                     # (K, 128)
+    interval_energy = lambda frames: a["E_kin"][frames] + dx * np.einsum("ki,ki->k", v, n[frames])
+    return {
+        "norm2": float(np.abs(a["norm2"] - dx * n.sum(axis=1)).max()),
+        "X": float(np.abs(a["X"] - dx * n @ x).max()),
+        "X2": float(np.abs(a["X2"] - dx * n @ x**2).max()),
+        "N_left": float(np.abs(a["N_left"] - dx * n[:, x < 0].sum(axis=1)).max()),
+        "E_int": float(np.abs(a["E_int"]).max()),
+        "E_kin_conserved": float(np.abs(interval_energy(slice(1, None)) - interval_energy(slice(0, -1))).max()),
+        "E_kin_ground": abs(float(a["E_kin"][0] + dx * a["v0"] @ n[0]) - e0),
+    }
+
+
 def family_checks(family: str, archives: dict[str, dict], reference: Callable, row: dict,
-                  tolerances: dict) -> tuple[dict[str, bool], dict[str, float], list[str]]:
+                  tolerances: dict, h_au: float = 0.1) -> tuple[dict[str, bool], dict[str, float], list[str]]:
     """All value checks of one family's five trajectories. Returns pass flags, measures, reasons."""
-    ok = {name: True for name in CHECKS if name not in ("integrity", "no_state_on_disk")}
+    ok = {name: True for name in VALUE_CHECKS}
     measures: dict[str, float] = {}
     reasons: list[str] = []
 
@@ -105,8 +139,13 @@ def family_checks(family: str, archives: dict[str, dict], reference: Callable, r
         reasons.append(f"{family}: {check}: {why}")
 
     A, J = int(row["A"]), int(row["J"])
+    e0 = ground_energy(archives["Z"]["x"], archives["Z"]["v0"])
     for drive, a in archives.items():
-        ref = reference(family, drive, allow_held_out=True)  # integrity of every split is mandatory
+        ref = reference(family, drive, h_au, allow_held_out=True)  # integrity of every split is mandatory
+        for name, error in diagnostics_errors(a, e0).items():
+            measures[f"{drive}.diagnostics.{name}"] = error
+            if not error <= tolerances["diagnostics_abs"]:
+                fail("diagnostics", f"{drive} {name} disagrees by {error:.3e}")
         grid = max(float(np.abs(a[key] - ref[key]).max()) for key in ("x", "t", "v0", "u"))
         measures[f"{drive}.grid_abs"] = grid
         if not grid <= tolerances["grid_abs"]:
@@ -201,12 +240,13 @@ def check(run_dir: Path, check_id: str, out_root: Path, *, reference: Callable, 
             if any(np.iscomplexobj(v) for v in a.values()):
                 flags["no_state_on_disk"] = False
                 reasons.append(f"{family}: no_state_on_disk: {drive} holds a complex array")
-            if str(a["family_id"][()]) != family or str(a["drive_id"][()]) != drive:
+            if (str(a["family_id"][()]) != family or str(a["drive_id"][()]) != drive
+                    or str(a["run_id"][()]) != run_dir.name):
                 flags["integrity"] = False
                 reasons.append(f"{family}: integrity: {drive} carries other IDs")
             archives[drive] = a
         if len(archives) == len(DRIVES):
-            ok, measures, why = family_checks(family, archives, reference, row, tolerances)
+            ok, measures, why = family_checks(family, archives, reference, row, tolerances, h_au)
             flags.update(ok)
             if split == "test":       # sealed: which check failed, never by how much
                 why = [f"{family}: {name}: failed" for name, good in ok.items() if not good]
@@ -215,15 +255,22 @@ def check(run_dir: Path, check_id: str, out_root: Path, *, reference: Callable, 
                 by_split[split][family] = measures
                 residuals[family] = {drive: continuity_rms(a, h_au) for drive, a in archives.items()}
         else:
-            for name in CHECKS:
-                if name not in ("integrity", "no_state_on_disk"):
-                    flags[name] = False
+            for name in VALUE_CHECKS:
+                flags[name] = False
+        flags.pop("layout", None)
         results[family] = {"split": split, "passed": flags}
     screen = validate.audit_scratch_tree(run_dir)
     if screen["state_files"]:
         reasons.append(f"run directory: no_state_on_disk: {screen['state_files']} file(s) could hold a state")
-    passed = {name: all(r["passed"][name] for r in results.values()) for name in CHECKS}
+    expected = set(LAYOUT) | {f"trajectories/{e['file']}" for e in record["manifest"]}
+    present = {p.relative_to(run_dir).as_posix() for p in run_dir.rglob("*") if p.is_file()}
+    layout_ok = present == expected and len(record["manifest"]) == 5 * len(table)
+    if not layout_ok:
+        reasons.append(f"run directory: layout: {len(present - expected)} unexpected and "
+                       f"{len(expected - present)} missing file(s)")
+    passed = {name: all(r["passed"][name] for r in results.values()) for name in CHECKS if name != "layout"}
     passed["no_state_on_disk"] = passed["no_state_on_disk"] and screen["state_files"] == 0
+    passed["layout"] = layout_ok
     passed["drive_table"] = table_agrees
     verdict = "PASS" if all(passed.values()) else "REVIEW"
     worst = {}
@@ -231,6 +278,7 @@ def check(run_dir: Path, check_id: str, out_root: Path, *, reference: Callable, 
         keys = sorted({key for m in families.values() for key in m})
         worst[split] = {key: max(m[key] for m in families.values() if key in m) for key in keys}
     outcome = {"run_id": run_dir.name, "check_id": check_id, "verdict": verdict, "checks": passed,
+               "provenance": provenance(), "h_au": h_au,
                "tolerances": tolerances, "trajectories": 5 * len(results),
                "families": {"total": len(results), "failed": sorted(f for f, r in results.items() if not all(r["passed"].values()))},
                "reasons": reasons, "worst_train_validation": worst,
@@ -240,6 +288,17 @@ def check(run_dir: Path, check_id: str, out_root: Path, *, reference: Callable, 
     out.mkdir(parents=True)
     (out / "outcome.json").write_text(json.dumps(blocks.strict_json(outcome), indent=1) + "\n", encoding="utf-8")
     return outcome
+
+
+def provenance() -> dict:
+    """Code revision, dirty flag, command and package versions of this check."""
+    import platform
+    import subprocess
+
+    git = lambda *a: subprocess.run(("git", *a), cwd=HERE, capture_output=True, text=True).stdout.strip()
+    return {"revision": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain")),
+            "argv": sys.argv, "python": platform.python_version(), "numpy": np.__version__,
+            "scipy": scipy.__version__}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -33,6 +33,7 @@ def small_run(tmp_path: Path, relabel_test: str | None = None) -> tuple[Path, Pa
     for e in entries:
         shutil.copy(RUN / "trajectories" / e["file"], run / "trajectories" / e["file"])
     (run / "record.json").write_text(json.dumps({"h_au": record.get("h_au", 0.1), "manifest": entries}))
+    (run / "log.txt").write_text("copied for a test\n")
     with (HERE / "v2_drives.csv").open(newline="") as handle:
         rows = [r for r in csv.DictReader(handle) if r["id"] in FAMILIES]
     if relabel_test:
@@ -138,3 +139,43 @@ def test_unfrozen_tolerances_are_refused(tmp_path):
     with pytest.raises(RuntimeError):
         v2_check.check(tmp_path, "c", tmp_path, reference=None, reviewer_table=[], frozen_table=tmp_path,
                        tolerances=dict(v2_check.TOLERANCES, density_abs=None))
+
+
+# The reviewer's reproductions of the gaps it found (review/v2_review.md, section 5.3), M01 to M05.
+
+def test_wrong_stored_diagnostics_fail(tmp_path):
+    for name, change in (("E_kin", lambda a: a.__setitem__("E_kin", a["E_kin"] + 1.0)),
+                         ("X", lambda a: a.__setitem__("X", -a["X"]))):
+        root = tmp_path / name
+        run, table, reviewer = small_run(root)
+        plant(run, "V1A002", "L", change)
+        outcome = run_check(root, run, table, reviewer)
+        assert outcome["verdict"] == "REVIEW" and not outcome["checks"]["diagnostics"], name
+        assert outcome["checks"]["two_routes"]
+
+
+@pytest.mark.parametrize("stray", ["trajectories/extra.npy", "trajectories/V1S001.1e.v2h100.Q.npz", "notes.txt"])
+def test_a_file_outside_the_layout_fails(tmp_path, stray):
+    run, table, reviewer = small_run(tmp_path)
+    path = run / stray
+    if stray.endswith(".npy"):
+        np.save(path, np.random.default_rng(0).random((101, 256)))
+    elif stray.endswith(".npz"):
+        shutil.copy(next((run / "trajectories").glob("*.npz")), path)
+    else:
+        path.write_text("x")
+    outcome = run_check(tmp_path, run, table, reviewer)
+    assert outcome["verdict"] == "REVIEW" and not outcome["checks"]["layout"]
+
+
+def test_an_archive_of_another_run_fails_integrity(tmp_path):
+    run, table, reviewer = small_run(tmp_path)
+    plant(run, "V1S001", "C", lambda a: a.__setitem__("run_id", np.array("v2-h100-999")))
+    outcome = run_check(tmp_path, run, table, reviewer)
+    assert outcome["verdict"] == "REVIEW" and not outcome["checks"]["integrity"]
+
+
+def test_the_outcome_records_its_provenance(tmp_path):
+    outcome = run_check(tmp_path, *small_run(tmp_path))
+    assert len(outcome["provenance"]["revision"]) == 40 and "numpy" in outcome["provenance"]
+    assert outcome["h_au"] == 0.1
