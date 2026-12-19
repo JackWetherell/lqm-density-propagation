@@ -102,14 +102,14 @@ function drawBars(canvas, groups, labels) {
 
 function buildDiagram(meta) {
   const stages = meta.stages, main = stages.filter((s) => s.id !== "condition");
-  const bw = 132, bh = 96, gap = 22, top = 18, width = main.length * (bw + gap) + 20, height = top + bh + 150;
+  const bw = 150, bh = 96, gap = 18, top = 18, width = main.length * (bw + gap) + 20, height = top + bh + 150;
   let svg = `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${C.grey}"/></marker></defs>`;
   const at = {};
   const box = (s, x, y) => {
     at[s.id] = { x, y };
     const count = s.parameters ? s.parameters.toLocaleString("en-GB") + " parameters" : "no parameters";
     const words = s.detail.split(" "), lines = [""];
-    words.forEach((word) => { if ((lines[lines.length - 1] + " " + word).length > 25) lines.push(word); else lines[lines.length - 1] += (lines[lines.length - 1] ? " " : "") + word; });
+    words.forEach((word) => { if ((lines[lines.length - 1] + " " + word).length > 28) lines.push(word); else lines[lines.length - 1] += (lines[lines.length - 1] ? " " : "") + word; });
     return `<g class="stage" data-id="${s.id}"><rect class="box" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8"/>
       <text x="${x + 10}" y="${y + 19}" font-weight="600">${s.label}</text>
       <text class="shape" x="${x + 10}" y="${y + 36}">${s.shape}</text>
@@ -169,7 +169,7 @@ function drawLive(live) {
   const e = live.example;
   $("example").textContent = `${e.label} · ${e.cls} · ${e.split_name} · start k = ${live.k} (t = ${fix(live.t_au, 2)} a.u.) · weights at update ${live.update}`;
   const reference = Math.max(...Object.values(live.activation_rms), 1e-12);
-  Object.entries(live.activation_rms).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(112 * Math.sqrt(value / reference))); });
+  Object.entries(live.activation_rms).forEach(([id, value]) => { const bar = $("level-" + id); if (bar) bar.setAttribute("width", String(130 * Math.sqrt(value / reference))); });
   drawAttention(live.attention);
 }
 function drawAttention(attention) {
