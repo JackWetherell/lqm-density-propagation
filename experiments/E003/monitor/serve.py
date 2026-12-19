@@ -68,8 +68,9 @@ def make_handler(runs: Path):
             if parts[0] == "static":
                 return self.file(inside(STATIC, "/".join(parts[1:])))
             if parts == ["api", "runs"]:
-                found = sorted((path.parent.parent.name for path in runs.glob("*/monitor/meta.json")),
-                               reverse=True)
+                # newest first, by when each run's monitor started, so the page follows the latest run
+                metas = sorted(runs.glob("*/monitor/meta.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+                found = [path.parent.parent.name for path in metas]
                 return self.send(200, json.dumps({"runs": found}).encode(), TYPES[".json"])
             if parts[0] == "data" and len(parts) >= 3:
                 return self.file(inside(monitor_directory(runs, parts[1]), "/".join(parts[2:])))

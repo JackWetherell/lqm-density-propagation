@@ -138,3 +138,20 @@ def test_the_server_serves_nothing_outside_the_monitor_files(server, path):
 def test_the_server_binds_to_this_machine_only():
     import inspect
     assert '("127.0.0.1", args.port)' in inspect.getsource(serve.main)
+
+
+def test_the_server_lists_the_newest_run_first(tmp_path):
+    import os
+    runs = tmp_path / "runs"
+    for name, stamp in (("b-old", 1000), ("a-new", 3000), ("c-middle", 2000)):
+        (runs / name / "monitor").mkdir(parents=True)
+        meta = runs / name / "monitor" / "meta.json"
+        meta.write_text("{}")
+        os.utime(meta, (stamp, stamp))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), serve.make_handler(runs))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        listed = json.loads(get(f"http://127.0.0.1:{httpd.server_address[1]}/api/runs")[1])["runs"]
+    finally:
+        httpd.shutdown()
+    assert listed == ["a-new", "c-middle", "b-old"]

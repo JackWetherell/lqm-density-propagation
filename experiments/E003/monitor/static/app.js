@@ -393,6 +393,7 @@ async function poll() {
       const lastRow = state.scalars[state.scalars.length - 1]; if (lastRow) $("loss").textContent = sci(lastRow.loss);
     }
     if (live && live.films) state.live = live;   // the film; tickLive plays it
+    $("live-note").hidden = !(live && !live.films);
     if (weights) { state.weights = weights; state.moved = weights.moved || {}; drawWeights(); }
     if (index) {
       state.history = index.history;

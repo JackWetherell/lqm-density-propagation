@@ -34,6 +34,7 @@
 <section>
   <h2>Input → model → output <small id="example"></small></h2>
   <p class="hint">Every interval row of a fixed trajectory, played at about twelve rows a second from just before the drive first changes, with the newest weights (refreshed about once a second). The model reads every visible row (time runs down) and predicts two rates on the last one. History maps show the change of density from the ground state, the current and the drive u; the model itself reads absolute density, current and total potential v₀ + u. Blue is negative, red positive.</p>
+  <p id="live-note" class="hint note" hidden>This run was written before the live view became a film (commit cca4720), so this panel stays empty for it. Pick a later run in the menu above.</p>
   <div class="io3">
     <div class="panel">
       <h4>Input · rows 0 … k + 1 <span id="phase" class="tag"></span></h4>

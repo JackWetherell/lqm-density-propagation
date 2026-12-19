@@ -86,3 +86,4 @@ i.solver { background: var(--ink); } i.model { background: var(--orange); } i.re
 .field canvas.plot { height: 110px; margin-top: 6px; } .field small { color: var(--muted); font-size: 11px; }
 i.exact { background: var(--aqua); } i.lin { background: #c792ea; } i.quad { background: #e6c95c; }
 @media (max-width: 1300px) { .io3, .showmaps { grid-template-columns: 1fr; } }
+.hint.note { color: var(--orange); }
