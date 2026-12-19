@@ -661,7 +661,20 @@ def compact(evaluations: dict, pooled_summary: dict, sweep_record: list[dict], r
                 "physical_train": None if ev.get("physical_train") is None else
                 {k: v2 for k, v2 in ev["physical_train"].items() if k != "flags"}
                 | {"flags": {k: {"count": f["count"]} for k, f in ev["physical_train"]["flags"].items()}},
+                "matches_training_history": v["matches_training_history"],
             }
+            if name != "best":
+                # Other checkpoints are for comparison: their primary numbers and flag counts only.
+                kept = entry[name]
+                entry[name] = {"epoch": kept["epoch"], "train": kept["train"],
+                               "matches_training_history": kept["matches_training_history"],
+                               "validation": {k: kept["validation"][k] for k in (
+                                   "checkpoint_score", "median_R_n", "median_R_j", "interval_R_n", "interval_R_j",
+                                   "interval_score", "verdict", "nonfinite_count", "by_drive")},
+                               "local": {"loss": {"model": kept["local"]["loss"]["model"]}},
+                               "field_change": {q: {s: {d: kept["field_change"][q][s][d]["median"] for d in ("P", "D")}
+                                                    for s in map(str, BRANCH_STEPS)} for q in FIELDS},
+                               "physical": {"flags": kept["physical"]["flags"], "any_flag": kept["physical"]["any_flag"]}}
         seeds[run_id] = entry
     curve_summary = {}
     for run_id, c in curves_by_run.items():
@@ -733,6 +746,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--index", type=Path, default=run_e003.INDEX)
     parser.add_argument("--scales", type=Path, default=run_e003.SCALES)
     parser.add_argument("--thresholds", type=Path, default=run_e003.THRESHOLDS)
+    parser.add_argument("--family-table", type=Path, help="Another family table, for tests on a synthetic run")
+    parser.add_argument("--drive-table", type=Path, help="Another drive table, for tests on a synthetic run")
+    parser.add_argument("--family-table-sha256", help="The pinned hash of --family-table")
     parser.add_argument("--no-train", action="store_true", help="Skip the rollouts of the training families")
     parser.add_argument("--bootstrap-seed", type=int, default=BOOTSTRAP_SEED)
     parser.add_argument("--resamples", type=int, default=RESAMPLES)
@@ -747,7 +763,9 @@ def main(argv: list[str] | None = None) -> int:
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(0)
     started = time.perf_counter()
-    loaded = run_e003.load(args.device, args.data_run, args.index)
+    tables = {key: value for key, value in (("family_table", args.family_table), ("drive_table", args.drive_table),
+                                            ("family_table_sha256", args.family_table_sha256)) if value is not None}
+    loaded = run_e003.load(args.device, args.data_run, args.index, tables)
     h, stacks = loaded["h"], loaded["stacks"]
     scales = run_e003.read_scales(args.scales, loaded["source"])
     thresholds = json.loads(args.thresholds.read_text(encoding="utf-8"))
