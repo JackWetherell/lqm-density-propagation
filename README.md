@@ -1,23 +1,36 @@
 # LQM | Joint propagation of electron density and current
 
-E003 investigates whether a causal transformer trained on individual time steps can propagate the density and particle current of a driven electron in an unfamiliar potential. The model starts in the ground state and predicts both fields for 10 atomic units of time. During propagation the only new input is the prescribed scalar potential.
+Can a transformer with one attention layer propagate a driven electron as accurately as the four-block model? **E004** compares the two models over 100 successive steps on the same one-dimensional wells. A second analysis measures how each forecast responds to earlier density, current and potential values at different positions.
 
-The central question is how much information about earlier motion remains useful once the model has access to the instantaneous current. We will compare the full history with restricted histories and test the response to a change of field at fixed initial conditions.
+**Status.** E004 is specified and awaits execution. The four-block [E003 validation study](experiments/E003/report-e003-001/report.md) obtained median relative errors of 0.111 for density and 0.143 for current, pooled over five seeds. A frozen state scores 1. The 36 test families remain sealed.
 
-**Project status.** E003 is at the proposal stage. The next deliverable is an implementation and validation plan for review.
-
-| Document | Contents |
+| Starting point | Contents |
 | --- | --- |
-| [Research proposal](Project-Proposal.pdf) | Physical motivation, hypotheses, methods and criteria for interpreting the results |
-| [Model architecture](vizualisation/LQM-Architecture.pdf) | Spatial sampling, tensor dimensions, attention, training and autonomous propagation |
-| [Planning brief for Claude](UPDATE.md) | Data specification, implementation requirements and evidence to include in the plan |
-| [Project workflow](Project-Workflow.pdf) | Responsibilities, review and reproducibility |
+| [E004 experiment](experiments/E004/) | [Prompt for Claude](experiments/E004/prompt.md), [execution brief](experiments/E004/brief.md) and [worked sensitivity example](experiments/E004/E004-monitor-guide.pdf) |
+| [Research proposal](Project-Proposal.pdf) | Physical motivation, hypotheses, methods and limits of the comparison |
+| [Model architecture](vizualisation/LQM-Architecture.pdf) | Tokens, attention, parameter count, training and autonomous propagation |
+| [Project workflow](Project-Workflow.pdf) and [state record](STATE.md) | Responsibilities, review, experiment history and reproduction |
+
+## Experimental comparison
+
+| Property | E003 | E004 |
+| --- | ---: | ---: |
+| Transformer blocks | 4 | 1 |
+| Attention heads per block | 4 | 4 |
+| Hidden width / feed-forward width | 256 / 1,024 | 256 / 1,024 |
+| Trainable parameters | 3,323,647 | 954,367 |
+| Peak learning rate for the five compared seeds | 0.001 | 0.001 |
+| Updates per seed | 3,500 | 3,500 |
+
+Both models can read every earlier frame. In a single block, attention reads the embedding of each earlier frame directly. Additional blocks allow a frame to carry information gathered from other times. Removing three blocks also reduces model capacity. The comparison fixes width and update count, with no claim of equal compute.
+
+E004 reuses the [Dataset v2 protocol](experiments/E003/v2_protocol.md), [index](experiments/E003/dataset-v2/index.json), [training scales](experiments/E003/dataset-v2/scales.json) and [evaluation thresholds](experiments/E003/review/e3_thresholds.json). The source data and comparator checkpoints remain read-only. New measurements belong under `runs/E004/` and reviewed evidence under `experiments/E004/`.
 
 ## Physical system and Dataset v2
 
-One electron evolves in a closed one-dimensional box under a scalar potential. We use Hartree atomic units and a three-point kinetic operator. The 128 interior sites run from −12.7 to 12.7 bohr at a spacing of 0.2 bohr. The wavefunction vanishes at the walls, one spacing beyond each end. The initial step size is $h=0.1$ a.u.
+One electron evolves in a closed one-dimensional box under a scalar potential. We use Hartree atomic units and a three-point kinetic operator. The 128 interior sites run from −12.7 to 12.7 bohr at a spacing of 0.2 bohr. The wavefunction vanishes at the walls, one spacing beyond each end. The time step is $h=0.1$ a.u.
 
-The reference calculation uses iDEA. We retain the density $n$ at each site and the particle current $j$ between neighbouring sites. Positive current denotes flow towards increasing $x$. The two wall currents vanish. The sign and normalisation follow from the lattice continuity equation.
+The existing reference trajectories were calculated with iDEA and checked by independent spectral propagation. We retain the density $n$ at each site and the particle current $j$ between neighbouring sites. Positive current denotes flow towards increasing $x$. The two wall currents vanish. The sign and normalisation follow from the lattice continuity equation.
 
 $$
 n_i=|\psi_i|^2,\qquad j_{i+1/2}=\frac{\operatorname{Im}(\psi_i^*\psi_{i+1})}{\Delta x},\qquad
@@ -56,7 +69,7 @@ Let $v_k=v^{\mathrm{stat}}+u_k$ be the total potential on $[t_k,t_{k+1})$. Each 
 
 The mask uses row order, including the diagonal. The two initial rows have the same physical time but different visible histories. Spatial coordinates follow from the fixed order of sites and links.
 
-A shared 383 to 256 affine projection feeds four pre-normalised transformer blocks. Each contains four attention heads of width 64, rotary position embeddings on queries and keys, and a feed-forward layer of width 1,024. A final LayerNorm and a shared 256 to 255 projection yield the two normalised rates. With the output projection and its bias initialised to zero, the initial prediction copies both input fields. Including biases and the preparation marker, the network has **3,323,647 trainable parameters**.
+The E004 embedding projects 383 values to 256 features. The single pre-normalised block has four 64-dimensional attention heads, rotary positions on queries and keys, and a GELU feed-forward network of width 1,024. Both sublayers have residual connections. The final LayerNorm and an independent 256 to 255 affine projection produce 128 density rates and 127 current rates. The readout weights and bias start at zero, so the initial forecast copies both fields.
 
 ### Training
 
@@ -68,7 +81,7 @@ $$
 
 The objective gives equal weight to the two mean squared errors, each averaged over its own spatial components. A single forward pass evaluates all 100 supervised rows against exact causal histories. Predicted states enter the history only during autonomous evaluation.
 
-The proposed budget is 24 trajectories per batch, 35 AdamW updates per epoch and at most 100 epochs. Early stopping and checkpoint selection use autonomous validation trajectories.
+Train from scratch with seeds 42 to 46. Each run uses 24 trajectories per batch, 35 AdamW updates per epoch and 100 epochs. Use the peak rate selected in E003, with 175 warm-up updates followed by cosine decay. Select the earliest epoch achieving the minimum validation median of the worse of each family's two mean driven errors. Epoch zero is excluded.
 
 ### Autonomous propagation
 
@@ -85,7 +98,21 @@ $$
 
 An exact trajectory scores zero. A trajectory held at its initial state scores one. Report absolute errors for Z and for each unresolved response. Record particle number, negative density, central current, left population, the continuity residual and any instability. Compare the residual with the solver at the same sampling interval.
 
-The paired field tests remove or maintain a gradient and add or withhold a second local perturbation after identical histories. The interpretation study compares restricted histories and tests the accessibility of the next current change at each layer. The temporal refinement study uses $h=0.05$ and $0.025$ a.u. at fixed duration and spatial resolution.
+Use the E003 paired field changes, perturbation tests, exact-history baselines and autonomous diagnostics. Estimate the difference in median errors, E004 minus E003, with matched families and seeds. Resample whole families within each well class. A negative difference favours the single block. The learning rate was originally chosen on E003 validation.
+
+## Spatial and temporal sensitivity
+
+The [E003 monitor](vizualisation/E003-monitor-guide.pdf) measures how sensitive a forecast is to each input row. E004 keeps the two spatial indices and field labels before summing the squared derivatives. Choose an exact-history forecast at $t_k$ and an earlier input at $t_m$. The six maps resolve the three input fields $b$ into the two output rates $a$.
+
+$$
+J^{a\leftarrow b}_{kmpq} =
+\frac{\partial z^a_k(x_p)}{\partial \widetilde X^b_m(x_q)},
+\quad a\in\{n,j\},\quad b\in\{n,j,v\}.
+$$
+
+The signed maps show where a change in a scaled input raises or lowers a predicted rate. The joint map groups squared derivatives by lag $(k-m)h$ and separation $|x_p-x_q|$. Current lives halfway between sites. A density and its neighbouring current therefore have separation 0.1 bohr. Show preparation separately, since it shares time zero with the first interval. Summing the six contributions and all distances at each lag must recover the corresponding entry of the original C matrix.
+
+The monitor measures local sensitivity on solver histories. Establishing how much history improves prediction would require models trained with restricted contexts. These sensitivities alone cannot identify an exchange-correlation memory kernel.
 
 ## Repository and environment
 
@@ -107,6 +134,7 @@ Keep raw data, local runs and model checkpoints outside version control. Wavefun
 | [E000](experiments/E000/report.md) | Calibration of the iDEA adapter against an independent two-electron reference. The maximum density distance on the specified grid was approximately $6.0\times10^{-14}$. |
 | [E001](experiments/E001/report-v1-1e/report.md) | A [pilot](experiments/E001/report-r2/report.md) and [box study](experiments/E001/report-box-r2/report.md) preceded [Dataset v1](experiments/E001/v1_protocol.md), comprising 1,680 one-electron trajectories on 408 sites over 32 a.u. |
 | [E002](experiments/E002/brief.md) | The static study E002a was deferred. E002b used eight frames of spatial patches to forecast eight induced densities. Both trials stopped after 11 epochs. Their best validation scores were approximately 1.008 and 1.033, with a frozen reference of 1. See the [run record](STATE.md) and [figures](experiments/E002/figures-e002b-001). |
+| [E003](experiments/E003/report-e003-001/report.md) | Four-block, joint density and current propagation on Dataset v2. The [original brief](experiments/E003/brief.md), [architecture](https://github.com/JackWetherell/lqm-density-propagation/blob/493ccc90fcf46e6bfab5d0cc0d4e8b027019f560/vizualisation/LQM-Architecture.pdf), [proposal](https://github.com/JackWetherell/lqm-density-propagation/blob/493ccc90fcf46e6bfab5d0cc0d4e8b027019f560/Project-Proposal.pdf) and [monitor guide](vizualisation/E003-monitor-guide.pdf) document this baseline. |
 
 ## Appendix B. Reproduction of the E000 reference
 
