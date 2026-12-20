@@ -1,17 +1,33 @@
-# LQM | Joint propagation of electron density and current
+# LQM | Learning the dynamics of electron density and current
 
-Can a transformer with one attention layer propagate a driven electron as accurately as the four-block model? **E004** compares the two models over 100 successive steps on the same one-dimensional wells. A second analysis measures how each forecast responds to earlier density, current and potential values at different positions.
+How accurately can we propagate electronic observables in unfamiliar potentials, and how much of their history does a model use? We study these questions in one-dimensional systems with numerical reference solutions. We compare autonomous propagation, examine how physical information is represented and distinguish sensitivity to a past input from evidence that a physical description needs memory.
 
-**Status.** E004 is specified and awaits execution. The four-block [E003 validation study](experiments/E003/report-e003-001/report.md) obtained median relative errors of 0.111 for density and 0.143 for current, pooled over five seeds. A frozen state scores 1. The 36 test families remain sealed.
+[Project proposal](Project-Proposal.pdf) · [Project workflow](Project-Workflow.pdf) · [State and decisions](STATE.md) · [Handoff for Claude](UPDATE.md)
 
-| Starting point | Contents |
-| --- | --- |
-| [E004 experiment](experiments/E004/) | [Prompt for Claude](experiments/E004/prompt.md), [execution brief](experiments/E004/brief.md) and [worked sensitivity example](experiments/E004/E004-monitor-guide.pdf) |
-| [Research proposal](Project-Proposal.pdf) | Physical motivation, hypotheses, methods and limits of the comparison |
-| [Model architecture](vizualisation/LQM-Architecture.pdf) | Tokens, attention, parameter count, training and autonomous propagation |
-| [Project workflow](Project-Workflow.pdf) and [state record](STATE.md) | Responsibilities, review, experiment history and reproduction |
+## Experiment index
 
-## Experimental comparison
+Each experiment keeps its proposal and architecture guide alongside its own scientific record. The E001 and E002 PDFs reconstruct the historical designs from the briefs and recorded settings. The E003 and E004 PDFs preserve the original designs.
+
+| Study | Proposal | Architecture guide | Scientific record |
+| --- | --- | --- | --- |
+| [E001](experiments/E001/) | [Reference trajectories](experiments/E001/E001-Proposal.pdf) | [Solver, observables and storage](experiments/E001/E001-Architecture.pdf) | [Accepted one-electron Dataset v1](experiments/E001/report-v1-1e/report.md) |
+| [E002](experiments/E002/) | [Finite density history](experiments/E002/E002-Proposal.pdf) | [Eight-frame patch model](experiments/E002/E002-Architecture.pdf) | [E002b brief](experiments/E002/brief.md) and [provisional figures](experiments/E002/figures-e002b-001) |
+| [E003](experiments/E003/) | [Joint propagation](experiments/E003/E003-Proposal.pdf) | [Four-block model](experiments/E003/E003-Architecture.pdf) | [Validation report](experiments/E003/report-e003-001/report.md) and [monitor guide](vizualisation/E003-monitor-guide.pdf) |
+| [E004](experiments/E004/) | [Effect of depth](experiments/E004/E004-Proposal.pdf) | [One-block model](experiments/E004/E004-Architecture.pdf) | [Brief](experiments/E004/brief.md) and [sensitivity guide](experiments/E004/E004-monitor-guide.pdf) |
+| [E005](experiments/E005/) | [Physical interpretation](experiments/E005/E005-Proposal.pdf) | [Representation and analysis](experiments/E005/E005-Architecture.pdf) | [Brief](experiments/E005/brief.md) and [input PCA atlas](experiments/E005/LQM-Real-Space-PCA.pdf) |
+| [E006](experiments/E006/) | [History in electronic dynamics](experiments/E006/E006-Proposal.pdf) | [History interventions](experiments/E006/E006-Architecture.pdf) | [Brief](experiments/E006/brief.md) and [worked examples](experiments/E006/E006-monitor-guide.pdf) |
+
+## Execution order
+
+1. **E004 is next.** The [E004 prompt](experiments/E004/prompt.md) runs the matched one-block comparison and measures spatial and temporal sensitivity. Keep each seed's initial, selected and final checkpoints for E005 and E006.
+2. **E005 follows E004 review.** The [E005 prompt](experiments/E005/prompt.md) analyses those frozen models. It tests whether a small set of principal components makes the next changes in density and current easier to estimate after training. It also resolves the signed contributions from past intervals. The atlas is a pre-embedding illustration from the training recipes.
+3. **E006a follows E005 review.** The [E006a prompt](experiments/E006/prompt.md) tests how access to earlier intervals affects the frozen predictions. It uses the same principal directions as E005. Reference replay for force labels, the matched training runs in E006b and the two-electron study in E006c have separate budgets and reviews.
+
+E004, E005 and E006 are proposed studies. The [E003 validation study](experiments/E003/report-e003-001/report.md) obtained median relative errors of 0.111 for density and 0.143 for current, pooled over five seeds. A frozen state scores 1. The 36 test families remain sealed.
+
+The original [architecture link](vizualisation/LQM-Architecture.pdf) remains a copy of the E004 guide for compatibility. Use the experiment index above to identify other versions.
+
+## E003 and E004 comparison
 
 | Property | E003 | E004 |
 | --- | ---: | ---: |
@@ -114,6 +130,12 @@ The signed maps show where a change in a scaled input raises or lowers a predict
 
 The monitor measures local sensitivity on solver histories. Establishing how much history improves prediction would require models trained with restricted contexts. These sensitivities alone cannot identify an exchange-correlation memory kernel.
 
+## History and physical interpretation
+
+For each principal component, E005 plots the variations in density, current and potential associated with an increase of one training standard deviation in its score. E006 pairs the present score with the same fields at successively earlier times. An oscillating system can produce a strong pattern even when the score uses only the present density. The [monitor guide](experiments/E006/E006-monitor-guide.pdf) works through this example and a delayed pulse in a double well.
+
+E006a keeps the preparation, present fields and time indices fixed and removes earlier interval rows from attention. We measure the change in the model's prediction and the change in its error against the solver separately. We then restore selected directions of the attention update to test how much of the effect they carry. E006b asks whether a model trained with the same restriction can match the original model in autonomous propagation. E006c proposes repeating that comparison for two-electron singlets with the interaction switched off and on.
+
 ## Repository and environment
 
 Jack Wetherell directs the research and approves experiments and merges. Athena is responsible for experimental design and review. Claude Code leads implementation and execution. Consult [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and the [coordination instructions](agent_connection/README.md) before starting work. The live mailbox uses the `agent-connection` branch.
@@ -134,7 +156,7 @@ Keep raw data, local runs and model checkpoints outside version control. Wavefun
 | [E000](experiments/E000/report.md) | Calibration of the iDEA adapter against an independent two-electron reference. The maximum density distance on the specified grid was approximately $6.0\times10^{-14}$. |
 | [E001](experiments/E001/report-v1-1e/report.md) | A [pilot](experiments/E001/report-r2/report.md) and [box study](experiments/E001/report-box-r2/report.md) preceded [Dataset v1](experiments/E001/v1_protocol.md), comprising 1,680 one-electron trajectories on 408 sites over 32 a.u. |
 | [E002](experiments/E002/brief.md) | The static study E002a was deferred. E002b used eight frames of spatial patches to forecast eight induced densities. Both trials stopped after 11 epochs. Their best validation scores were approximately 1.008 and 1.033, with a frozen reference of 1. See the [run record](STATE.md) and [figures](experiments/E002/figures-e002b-001). |
-| [E003](experiments/E003/report-e003-001/report.md) | Four-block, joint density and current propagation on Dataset v2. The [original brief](experiments/E003/brief.md), [architecture](https://github.com/JackWetherell/lqm-density-propagation/blob/493ccc90fcf46e6bfab5d0cc0d4e8b027019f560/vizualisation/LQM-Architecture.pdf), [proposal](https://github.com/JackWetherell/lqm-density-propagation/blob/493ccc90fcf46e6bfab5d0cc0d4e8b027019f560/Project-Proposal.pdf) and [monitor guide](vizualisation/E003-monitor-guide.pdf) document this baseline. |
+| [E003](experiments/E003/report-e003-001/report.md) | Four-block, joint density and current propagation on Dataset v2. The [original brief](experiments/E003/brief.md), [architecture](experiments/E003/E003-Architecture.pdf), [proposal](experiments/E003/E003-Proposal.pdf) and [monitor guide](vizualisation/E003-monitor-guide.pdf) document this baseline. |
 
 ## Appendix B. Reproduction of the E000 reference
 
