@@ -1,4 +1,4 @@
-# Handoff for E004 and E005
+# Handoff for E004, E005 and E006
 
 Read the [project proposal](Project-Proposal.pdf), [workflow](Project-Workflow.pdf), [state record](STATE.md) and the coordination instructions in [CLAUDE.md](CLAUDE.md). The [experiment index](README.md#experiment-index) links each proposal and architecture guide.
 
@@ -14,4 +14,12 @@ After E004 review, send Claude the [E005 prompt](experiments/E005/prompt.md) wit
 
 E005 uses training and validation solver rows to compare the physical input, initial and trained embeddings and the two residuals. The [input atlas](experiments/E005/LQM-Real-Space-PCA.pdf) shows what is present before any transformer is applied. Return the paired rate estimates, signed maps and separate lab report. There is no E005 model fit or new data generation.
 
-Keep all 36 test families sealed across both experiments. Keep run outputs local and use distinct experiment directories, branches and review records.
+## Then run E006a
+
+After E005 review, give Claude the [E006a prompt](experiments/E006/prompt.md) and the reviewed E004 and E005 revisions. Read the [brief](experiments/E006/brief.md), [proposal](experiments/E006/E006-Proposal.pdf), [architecture](experiments/E006/E006-Architecture.pdf) and [monitor guide](experiments/E006/E006-monitor-guide.pdf). Reuse the original checkpoints, scales, principal directions and score conventions. Keep all other experiment directories read-only.
+
+Relate each present score to past physical fields. Measure how removing earlier interval rows affects the frozen predictor, then restore the difference along selected directions. Include the waiting-time and switch controls. Return a lab report with the paired validation errors, uncertainty and independent checks. Stop for review.
+
+Budget three extensions separately with Jack. The first replays solver trajectories for instantaneous force labels. E006b trains five matched models with restricted attention. E006c proposes paired singlet reference data and twenty fits across the two interaction strengths and two masks. The E006a prompt starts none of these extensions.
+
+Keep all 36 test families sealed across all three experiments. Keep run outputs local and use distinct experiment directories, branches and review records.

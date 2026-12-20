@@ -15,13 +15,15 @@ Each experiment keeps its proposal and architecture guide alongside its own scie
 | [E003](experiments/E003/) | [Joint propagation](experiments/E003/E003-Proposal.pdf) | [Four-block model](experiments/E003/E003-Architecture.pdf) | [Validation report](experiments/E003/report-e003-001/report.md) and [monitor guide](vizualisation/E003-monitor-guide.pdf) |
 | [E004](experiments/E004/) | [Effect of depth](experiments/E004/E004-Proposal.pdf) | [One-block model](experiments/E004/E004-Architecture.pdf) | [Brief](experiments/E004/brief.md) and [sensitivity guide](experiments/E004/E004-monitor-guide.pdf) |
 | [E005](experiments/E005/) | [Physical interpretation](experiments/E005/E005-Proposal.pdf) | [Representation and analysis](experiments/E005/E005-Architecture.pdf) | [Brief](experiments/E005/brief.md) and [input PCA atlas](experiments/E005/LQM-Real-Space-PCA.pdf) |
+| [E006](experiments/E006/) | [History in electronic dynamics](experiments/E006/E006-Proposal.pdf) | [History interventions](experiments/E006/E006-Architecture.pdf) | [Brief](experiments/E006/brief.md) and [worked examples](experiments/E006/E006-monitor-guide.pdf) |
 
 ## Execution order
 
-1. **E004 is next.** The [E004 prompt](experiments/E004/prompt.md) runs the matched one-block comparison and measures spatial and temporal sensitivity. Keep each seed's initial, selected and final checkpoints for E005.
+1. **E004 is next.** The [E004 prompt](experiments/E004/prompt.md) runs the matched one-block comparison and measures spatial and temporal sensitivity. Keep each seed's initial, selected and final checkpoints for E005 and E006.
 2. **E005 follows E004 review.** The [E005 prompt](experiments/E005/prompt.md) analyses those frozen models. It tests whether a small set of principal components makes the next changes in density and current easier to estimate after training. It also resolves the signed contributions from past intervals. The atlas is a pre-embedding illustration from the training recipes.
+3. **E006a follows E005 review.** The [E006a prompt](experiments/E006/prompt.md) tests how access to earlier intervals affects the frozen predictions. It uses the same principal directions as E005. Reference replay for force labels, the matched training runs in E006b and the two-electron study in E006c have separate budgets and reviews.
 
-Neither E004 nor E005 has results yet. The [E003 validation study](experiments/E003/report-e003-001/report.md) obtained median relative errors of 0.111 for density and 0.143 for current, pooled over five seeds. A frozen state scores 1. The 36 test families remain sealed.
+E004, E005 and E006 are proposed studies. The [E003 validation study](experiments/E003/report-e003-001/report.md) obtained median relative errors of 0.111 for density and 0.143 for current, pooled over five seeds. A frozen state scores 1. The 36 test families remain sealed.
 
 The original [architecture link](vizualisation/LQM-Architecture.pdf) remains a copy of the E004 guide for compatibility. Use the experiment index above to identify other versions.
 
@@ -127,6 +129,12 @@ $$
 The signed maps show where a change in a scaled input raises or lowers a predicted rate. The joint map groups squared derivatives by lag $(k-m)h$ and separation $|x_p-x_q|$. Current lives halfway between sites. A density and its neighbouring current therefore have separation 0.1 bohr. Show preparation separately, since it shares time zero with the first interval. Summing the six contributions and all distances at each lag must recover the corresponding entry of the original C matrix.
 
 The monitor measures local sensitivity on solver histories. Establishing how much history improves prediction would require models trained with restricted contexts. These sensitivities alone cannot identify an exchange-correlation memory kernel.
+
+## History and physical interpretation
+
+For each principal component, E005 plots the variations in density, current and potential associated with an increase of one training standard deviation in its score. E006 pairs the present score with the same fields at successively earlier times. An oscillating system can produce a strong pattern even when the score uses only the present density. The [monitor guide](experiments/E006/E006-monitor-guide.pdf) works through this example and a delayed pulse in a double well.
+
+E006a keeps the preparation, present fields and time indices fixed and removes earlier interval rows from attention. We measure the change in the model's prediction and the change in its error against the solver separately. We then restore selected directions of the attention update to test how much of the effect they carry. E006b asks whether a model trained with the same restriction can match the original model in autonomous propagation. E006c proposes repeating that comparison for two-electron singlets with the interaction switched off and on.
 
 ## Repository and environment
 

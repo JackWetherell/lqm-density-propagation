@@ -12,9 +12,11 @@
 
 ## Experiment documentation and planned follow-up
 
-The [project proposal](Project-Proposal.pdf) and [workflow](Project-Workflow.pdf) cover the research programme. The [index](README.md#experiment-index) links the separate proposals and architecture guides for E001 through E005. E001 and E002 are retrospective descriptions. The original E003 and E004 documents are preserved under their experiment IDs.
+The [project proposal](Project-Proposal.pdf) and [workflow](Project-Workflow.pdf) cover the research programme. The [index](README.md#experiment-index) links the separate proposals and architecture guides for E001 through E006. E001 and E002 are retrospective descriptions. The original E003 and E004 documents are preserved under their experiment IDs.
 
-After E004 review, [E005](experiments/E005/brief.md) will use its frozen initial, selected and final states for seeds 42–46. The [input atlas](experiments/E005/LQM-Real-Space-PCA.pdf) is an illustration from reconstructed training inputs. Model analysis has not started. Follow the [two handoffs](UPDATE.md) in order and keep the same test families sealed.
+After E004 review, [E005](experiments/E005/brief.md) will use its frozen initial, selected and final states for seeds 42–46. The [input atlas](experiments/E005/LQM-Real-Space-PCA.pdf) is an illustration from reconstructed training inputs. Model analysis has not started. Follow the [handoffs](UPDATE.md) in order and keep the same test families sealed.
+
+After E005 review, [E006a](experiments/E006/brief.md) will compare the same frozen forecasts with and without earlier interval rows, keeping the preparation. The [monitor guide](experiments/E006/E006-monitor-guide.pdf) illustrates the controls. The [prompt](experiments/E006/prompt.md) covers existing observables and checkpoints only. Reference replay for force labels, five restricted fits in E006b and the two-electron comparison in E006c remain proposals for separate decisions.
 
 ## E003 validation record
 
