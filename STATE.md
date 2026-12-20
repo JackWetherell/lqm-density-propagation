@@ -10,6 +10,12 @@
 | Branch and runs | After the handoff, Claude starts `claude/e004-single-block` from the merged brief. New code and compact evidence under `experiments/E004/`. Fresh local measurements under `runs/E004/`. |
 | Next owner | Jack reviews the brief and passes the prompt to Claude. Claude implements, tests and runs it. Athena reviews the evidence. Jack decides acceptance and merges. |
 
+## Experiment documentation and planned follow-up
+
+The [project proposal](Project-Proposal.pdf) and [workflow](Project-Workflow.pdf) cover the research programme. The [index](README.md#experiment-index) links the separate proposals and architecture guides for E001 through E005. E001 and E002 are retrospective descriptions. The original E003 and E004 documents are preserved under their experiment IDs.
+
+After E004 review, [E005](experiments/E005/brief.md) will use its frozen initial, selected and final states for seeds 42–46. The [input atlas](experiments/E005/LQM-Real-Space-PCA.pdf) is an illustration from reconstructed training inputs. Model analysis has not started. Follow the [two handoffs](UPDATE.md) in order and keep the same test families sealed.
+
 ## E003 validation record
 
 The [four-block plan](experiments/E003/plan.md), [lab report](experiments/E003/report-e003-001/report.md) and [review](experiments/E003/review/e3_review.md) remain the record of E003. The 36 validation families gave pooled medians of 0.111 for density and 0.143 for current. Local data, run IDs and provenance follow. The validation results do not settle continuity, the shortest useful history or performance on the test benchmark.
